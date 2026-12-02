@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.0] - 2026-12-02
+
+### Added
+
+- **Token Wrapped.** An all-time dashboard pop-up opens with a prompt, counts up the
+  token total with a settle animation and confetti, then reveals six concise highlights:
+  sessions and requests, estimated spend, top model, main project, longest streak, and
+  peak time. A tool-mix row rounds it out. A copy-image button generates a 1200×630 PNG
+  card with a PyPI QR code and snapshot date for pasting into any post. X and LinkedIn
+  buttons use the native share sheet when available and otherwise copy or download the
+  image and show direct composer links. The wrap can be reopened from the toolbar or
+  replayed.
+
 ## [1.22.0] - 2026-11-25
 
 ### Added

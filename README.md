@@ -13,6 +13,7 @@ writes a standalone browser dashboard.
 - Efficiency (cost per 1k lines), waste ledger with the Context Tax flow diagram to show
   where spend goes, leaks, runway/burn, and regression detection
 - Animated donuts, columns, treemaps, gauges, scatter plots, calendars, stacked areas, and heatmaps
+- An all-time **Token Wrapped** pop-up that counts up your tokens, surfaces concise highlights, and copies or shares a generated card with a PyPI QR code
 - Shareable JPG cards and browser PDF export
 - A cited telemetry/privacy panel: what each harness sends, where, and how to turn it off
 
@@ -35,10 +36,12 @@ codex-stats
 ```
 
 It writes `~/.cache/codex-stats/dashboard.html` and opens it in your browser. Set
-`XDG_CACHE_HOME` to move it. Inside the dashboard, use the tab row to switch tools and
-windows, the **Graphs / Stats** toggle to switch views, the search box to filter rows,
-**Data sources** to inspect ingest health, **Telemetry and privacy** to see what each
-harness sends off the machine, and the export menu for PDF and JPG cards.
+`XDG_CACHE_HOME` to move it. Inside the dashboard, the all-time **Token Wrapped** pop-up
+counts up your tokens and offers a copy-image button, share buttons for X and LinkedIn,
+and a save-image control; reopen it any time with the toolbar button. Use the tab row to
+switch tools and windows, the **Graphs / Stats** toggle to switch views, the search box to
+filter rows, **Data sources** to inspect ingest health, **Telemetry and privacy** to see
+what each harness sends off the machine, and the export menu for PDF and JPG cards.
 Press `G` or `S` anywhere outside a text field to switch between Graphs and Stats.
 
 ## Data sources

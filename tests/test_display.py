@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from codex_stats.cli import _build_scope, _build_window
 from codex_stats.display import (
+    WRAPPED_PYPI_URL,
     _compress_svg_assets,
     _fmt_idle,
     _format_branch_note,
@@ -28,6 +29,7 @@ from codex_stats.display import (
     _format_efficiency_panel,
     _format_provider_panel,
     _format_reasoning_hint,
+    _wrapped_payload,
     format_dashboard_html,
     format_dashboard_svg_assets,
 )
@@ -535,6 +537,68 @@ class DashboardStructureTest(unittest.TestCase):
         html = self._render([detail(branch="main")])
         self.assertIn("<h2>Branches</h2>", html)
         self.assertIn("<h2>Providers</h2>", html)
+
+
+class WrappedTest(unittest.TestCase):
+    def _dashboard(self, details: list[SessionDetails]) -> DashboardData:
+        return DashboardData(generated_at=NOW, windows=[window_for(details)])
+
+    def test_payload_uses_the_all_time_overview_totals(self) -> None:
+        payload = _wrapped_payload(
+            self._dashboard(
+                [
+                    detail(session_id="a", total_tokens=10_000),
+                    detail(session_id="b", project="beta", total_tokens=20_000),
+                ]
+            )
+        )
+        self.assertEqual(payload["totalTokens"], 30_000)
+        self.assertEqual(payload["sessions"], 2)
+        self.assertEqual(payload["requests"], 8)
+        self.assertEqual(payload["topModel"], "gpt-5.4")
+        self.assertIn(payload["topProject"], {"alpha", "beta"})
+        self.assertEqual(payload["pypiUrl"], WRAPPED_PYPI_URL)
+        self.assertEqual(payload["generatedAt"], NOW.isoformat())
+
+    def test_dashboard_renders_the_wrapped_dialog_and_image_share_actions(self) -> None:
+        html = format_dashboard_html(self._dashboard([detail()]))
+        self.assertIn("data-wrapped-dialog", html)
+        self.assertIn("Token Wrapped", html)
+        self.assertIn("Show my wrap", html)
+        self.assertIn('data-wrapped-share="x"', html)
+        self.assertIn('data-wrapped-share="linkedin"', html)
+        self.assertIn("data-wrapped-copy", html)
+        self.assertIn("Copy wrapped image", html)
+        self.assertIn("Share on X", html)
+        self.assertIn("Share on LinkedIn", html)
+        self.assertIn("data-wrapped-download", html)
+        self.assertIn("data-wrapped-share-status", html)
+        self.assertIn("renderWrappedCard", html)
+        self.assertIn("wrappedQrRows", html)
+        self.assertIn("wrapped-confetti", html)
+        self.assertIn("wrapped-share-links", html)
+        self.assertIn("navigator.share", html)
+        self.assertIn("ClipboardItem", html)
+        self.assertIn("wrapped-counter-settle", html)
+        self.assertIn("twitter.com/intent/tweet", html)
+        self.assertIn("linkedin.com/feed/?shareActive=true", html)
+        self.assertIn("pypi.org/project/codex-stats", html)
+
+    def test_empty_dashboard_still_renders_valid_wrapped_markup(self) -> None:
+        html = format_dashboard_html(self._dashboard([]))
+        parser = TagBalanceParser()
+        parser.feed(html)
+        self.assertEqual(parser.errors, [])
+        self.assertEqual(parser.stack, [])
+        self.assertIn("No token history yet", html)
+
+    def test_wrapped_payload_escapes_user_controlled_names(self) -> None:
+        payload = "</script><script>alert(3)</script>"
+        html = format_dashboard_html(
+            self._dashboard([detail(model=payload, project=payload)])
+        )
+        self.assertNotIn(payload, html)
+        self.assertIn("\\u003c/script\\u003e", html)
 
 
 class SvgAssetTest(unittest.TestCase):
