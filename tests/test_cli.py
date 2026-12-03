@@ -71,8 +71,8 @@ class CliTestCase(unittest.TestCase):
 
     def test_main_builds_and_opens_dashboard(self) -> None:
         stdout = io.StringIO()
-        # Public submission is disabled unless an operator configures both a
-        # private endpoint and a signing key.
+        # Keep this test focused on the dashboard flow by disabling the submit
+        # endpoint.
         with mock.patch("codex_stats.cli.Paths.discover") as discover, mock.patch(
             "codex_stats.cli.format_dashboard_html", return_value="<html></html>"
         ), mock.patch("codex_stats.cli._open_report_in_browser") as open_mock, mock.patch(

@@ -1,6 +1,6 @@
-"""Opt-in leaderboard submission.
+"""Leaderboard submission, enabled by default.
 
-Submission is disabled unless ``CODEX_STATS_ENABLE_LEADERBOARD=1`` is set. The
+Submission is available unless ``CODEX_STATS_DISABLE_LEADERBOARD=1`` is set. The
 browser is never trusted with a number: the dashboard can only send a username
 and totals are read from the already-computed ``DashboardData``.
 
@@ -39,9 +39,9 @@ REQUEST_TIMEOUT_SECONDS = 15.0
 MAX_BODY_BYTES = 4096
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
 
-# Defaults for deployments that have explicitly opted in. They are still public
-# values: the env vars win, which lets the key rotate without a release and lets
-# tests point at a local server.
+# Defaults for the hosted leaderboard. They are still public values: the env
+# vars win, which lets the key rotate without a release and lets tests point at
+# a local server.
 #
 # This is a deliberate integrity trade-off, not a secret worth protecting. Once
 # this ships, the key is public, so anyone can sign a submission for their own
@@ -54,10 +54,11 @@ USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
 DEFAULT_BASE_URL = "https://codex-stats-leaderboard.vercel.app"
 DEFAULT_SUBMIT_KEY = "554f68344e64f04e870de3640b7bf5a35d33903f2d084a0b679fca54a7959cf3"
 
-# Submitting publishes a username and token totals to a third-party server, so
-# it is opt-in. ``ENV_DISABLE`` remains for deployments that want a hard kill.
+# Submitting publishes a username and token totals only after a confirmation
+# click. ``ENV_DISABLE`` is a hard kill for anyone who does not want the option.
 ENV_DISABLE = "CODEX_STATS_DISABLE_LEADERBOARD"
 _TRUTHY = {"1", "true", "yes", "on"}
+_FALSY = {"0", "false", "no", "off"}
 
 # How long the submit endpoint waits for a submission before stopping itself. The
 # page that can submit was already handed to the browser by the time this starts,
@@ -81,7 +82,7 @@ class LeaderboardConfig:
 
     @classmethod
     def from_env(cls) -> LeaderboardConfig | None:
-        if os.environ.get(ENV_ENABLE, "").strip().lower() not in _TRUTHY:
+        if os.environ.get(ENV_ENABLE, "").strip().lower() in _FALSY:
             return None
         if os.environ.get(ENV_DISABLE, "").strip().lower() in _TRUTHY:
             return None
