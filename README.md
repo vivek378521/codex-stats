@@ -117,10 +117,10 @@ Unidentified models use a labeled mid-tier fallback rather than a flat rate.
 
 ## Leaderboard
 
-The leaderboard is opt-in. With `CODEX_STATS_ENABLE_LEADERBOARD=1`, the tool can submit
-your all-time totals (tokens, requests, sessions, estimated cost, and per-CLI token
-share) under a username you choose. Prompts, file names, project names, models, and
-timestamps are never sent. Use `CODEX_STATS_DISABLE_LEADERBOARD=1` to hard-disable it,
+The **Submit to Leaderboard** button is available by default. It submits your all-time
+totals (tokens, requests, sessions, estimated cost, and per-CLI token share) under a
+username you choose, only after you confirm. Prompts, file names, project names, models,
+and timestamps are never sent. Use `CODEX_STATS_DISABLE_LEADERBOARD=1` to hard-disable it,
 or `CODEX_STATS_LEADERBOARD_URL` to point at your own server.
 
 ## Notes

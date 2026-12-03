@@ -80,9 +80,10 @@ that people run occasionally.
 13. Export and embedding safety
     Dashboard JSON escapes `<`, `>`, `&`, and line separators before entering a script
     block, and opening the report falls back with a clear message when no browser is available.
-14. Opt-in leaderboard and CI gates
-    Leaderboard submission is off unless explicitly enabled. CI now runs lint, type checks,
-    tests, and branch coverage on Python 3.11 through 3.14.
+14. Visible leaderboard submission and CI gates
+    The dashboard offers leaderboard submission by default, with an explicit confirmation
+    before publishing and an environment variable for a hard opt-out. CI now runs lint,
+    type checks, tests, and branch coverage on Python 3.11 through 3.14.
 
 ## Explicitly Out of Scope
 

@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.2] - 2026-12-03
+
+### Changed
+
+- **Leaderboard submission is visible by default.** The dashboard now shows
+  **Submit to Leaderboard** without requiring an environment variable. Publishing still
+  requires an explicit confirmation, and `CODEX_STATS_DISABLE_LEADERBOARD=1` remains a
+  hard opt-out.
+
 ## [1.23.1] - 2026-12-03
 
 ### Added

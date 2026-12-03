@@ -168,11 +168,7 @@ class LeaderboardConfigTests(unittest.TestCase):
             else:
                 os.environ[name] = value
 
-    def test_is_disabled_with_no_operator_configuration(self) -> None:
-        self.assertIsNone(LeaderboardConfig.from_env())
-
-    def test_explicit_enable_uses_defaults(self) -> None:
-        os.environ[ENV_ENABLE] = "1"
+    def test_is_enabled_with_no_operator_configuration(self) -> None:
         config = LeaderboardConfig.from_env()
         self.assertIsNotNone(config)
         assert config is not None
@@ -180,7 +176,6 @@ class LeaderboardConfigTests(unittest.TestCase):
         self.assertEqual(config.submit_key, DEFAULT_SUBMIT_KEY.encode("utf-8"))
 
     def test_env_vars_override_the_baked_in_defaults(self) -> None:
-        os.environ[ENV_ENABLE] = "1"
         os.environ[ENV_BASE_URL] = "https://example.invalid"
         os.environ[ENV_SUBMIT_KEY] = "secret"
         config = LeaderboardConfig.from_env()
@@ -189,13 +184,16 @@ class LeaderboardConfigTests(unittest.TestCase):
         self.assertEqual(config.submit_key, b"secret")
 
     def test_can_be_disabled(self) -> None:
-        os.environ[ENV_ENABLE] = "1"
         for value in ("1", "true", "TRUE", "yes", "on"):
             os.environ[ENV_DISABLE] = value
             self.assertIsNone(LeaderboardConfig.from_env(), value)
 
+    def test_legacy_enable_false_disables(self) -> None:
+        for value in ("0", "false", "FALSE", "no", "off"):
+            os.environ[ENV_ENABLE] = value
+            self.assertIsNone(LeaderboardConfig.from_env(), value)
+
     def test_unrelated_disable_value_does_not_disable(self) -> None:
-        os.environ[ENV_ENABLE] = "1"
         for value in ("", "0", "false", "no", "maybe"):
             os.environ[ENV_DISABLE] = value
             os.environ[ENV_BASE_URL] = "https://example.vercel.app"
@@ -208,7 +206,6 @@ class LeaderboardConfigTests(unittest.TestCase):
         self.assertIsNone(LeaderboardConfig.from_env())
 
     def test_operator_variables_configure_submission(self) -> None:
-        os.environ[ENV_ENABLE] = "1"
         os.environ[ENV_BASE_URL] = "https://example.vercel.app"
         os.environ[ENV_SUBMIT_KEY] = "secret"
         config = LeaderboardConfig.from_env()
@@ -217,7 +214,6 @@ class LeaderboardConfigTests(unittest.TestCase):
         self.assertEqual(config.submit_key, b"secret")
 
     def test_trailing_slash_is_trimmed(self) -> None:
-        os.environ[ENV_ENABLE] = "1"
         os.environ[ENV_BASE_URL] = "https://example.vercel.app/"
         os.environ[ENV_SUBMIT_KEY] = "secret"
         config = LeaderboardConfig.from_env()
