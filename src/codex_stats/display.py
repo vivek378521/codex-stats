@@ -2279,37 +2279,37 @@ def _format_leaderboard_dialog() -> str:
 def _format_wrapped_css() -> str:
     return """
     .wrapped-open-button {
-      background: linear-gradient(135deg, #0f766e, #b45309);
-      color: #fff;
+      background: linear-gradient(135deg, var(--accent), var(--accent-2));
+      color: #fffaf2;
       font-weight: 800;
-      border: 1px solid rgba(15, 118, 110, 0.32);
-      box-shadow: 0 10px 24px rgba(15, 118, 110, 0.18);
+      border: 1px solid rgba(15, 118, 110, 0.28);
+      box-shadow: 0 10px 24px rgba(75, 56, 40, 0.14);
     }
     .wrapped-dialog {
-      width: min(880px, calc(100vw - 24px));
+      width: min(920px, calc(100vw - 24px));
       max-height: min(92vh, 860px);
       padding: 0;
-      border: 1px solid rgba(255, 247, 234, 0.16);
-      border-radius: 30px;
+      border: 1px solid rgba(72, 53, 36, 0.14);
+      border-radius: 32px;
       background:
-        radial-gradient(circle at 18% 12%, rgba(15, 118, 110, 0.5), transparent 34%),
-        radial-gradient(circle at 84% 4%, rgba(180, 83, 9, 0.46), transparent 32%),
-        linear-gradient(160deg, #17120e 0%, #0f1512 54%, #18100b 100%);
-      color: #fff7ea;
-      box-shadow: 0 40px 120px rgba(15, 10, 6, 0.55);
+        radial-gradient(circle at 12% 10%, rgba(15, 118, 110, 0.16), transparent 28%),
+        radial-gradient(circle at 88% 8%, rgba(180, 83, 9, 0.14), transparent 26%),
+        linear-gradient(180deg, #fffaf1 0%, var(--bg) 54%, var(--bg-deep) 100%);
+      color: var(--ink);
+      box-shadow: 0 40px 120px rgba(75, 56, 40, 0.22);
       overflow: hidden;
     }
     .wrapped-dialog[open] {
       animation: wrapped-dialog-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
     .wrapped-dialog::backdrop {
-      background: rgba(17, 12, 9, 0.7);
-      backdrop-filter: blur(9px);
+      background: rgba(48, 36, 28, 0.38);
+      backdrop-filter: blur(8px);
     }
     .wrapped-intro,
     .wrapped-stage {
       position: relative;
-      padding: 44px clamp(22px, 5vw, 50px);
+      padding: 44px clamp(22px, 5vw, 52px);
     }
     .wrapped-intro {
       min-height: min(58vh, 500px);
@@ -2340,35 +2340,40 @@ def _format_wrapped_css() -> str:
       height: 38px;
       padding: 0;
       border-radius: 999px;
-      background: rgba(255, 247, 234, 0.1);
-      color: #fff7ea;
-      border: 1px solid rgba(255, 247, 234, 0.16);
+      background: rgba(255, 250, 242, 0.92);
+      color: var(--ink);
+      border: 1px solid rgba(72, 53, 36, 0.14);
       font-size: 24px;
       line-height: 34px;
       text-align: center;
+      box-shadow: 0 8px 20px rgba(75, 56, 40, 0.08);
     }
     .wrapped-kicker {
       margin: 0 0 12px;
-      color: #7be0ce;
+      color: var(--accent);
       text-transform: uppercase;
       letter-spacing: 0.18em;
       font-size: 0.74rem;
       font-weight: 800;
     }
+    .wrapped-intro h2,
+    .wrapped-headline {
+      color: var(--ink);
+      font-family: var(--font-display);
+    }
     .wrapped-intro h2 {
       margin: 0;
-      max-width: 13ch;
-      font-family: var(--font-display);
-      font-size: clamp(2.2rem, 6vw, 4.2rem);
-      line-height: 0.96;
+      max-width: 12ch;
+      font-size: clamp(2.4rem, 6vw, 4.6rem);
+      line-height: 0.95;
       letter-spacing: -0.035em;
     }
     .wrapped-lede {
       margin: 18px 0 0;
       max-width: 54ch;
-      color: rgba(255, 247, 234, 0.7);
+      color: var(--muted);
       font-size: 1rem;
-      line-height: 1.6;
+      line-height: 1.65;
     }
     .wrapped-prompt-actions,
     .wrapped-actions {
@@ -2383,34 +2388,39 @@ def _format_wrapped_css() -> str:
     .wrapped-ghost {
       padding: 13px 20px;
       font-weight: 800;
+      border-radius: 999px;
     }
     .wrapped-primary {
-      background: linear-gradient(135deg, #f6d9a2, #f0a868);
-      color: #24150b;
-      box-shadow: 0 12px 30px rgba(240, 168, 104, 0.28);
+      background: linear-gradient(135deg, var(--accent), #139084);
+      color: #fffaf2;
+      border: 1px solid rgba(15, 118, 110, 0.24);
+      box-shadow: 0 12px 28px rgba(15, 118, 110, 0.2);
     }
     .wrapped-secondary {
-      background: #d9fff6;
-      color: #0d3b34;
-      box-shadow: 0 12px 30px rgba(123, 224, 206, 0.16);
+      background: rgba(255, 250, 242, 0.92);
+      color: var(--accent-2);
+      border: 1px solid rgba(180, 83, 9, 0.22);
+      box-shadow: 0 8px 20px rgba(75, 56, 40, 0.06);
     }
     .wrapped-ghost {
-      background: rgba(255, 247, 234, 0.08);
-      color: #fff7ea;
-      border: 1px solid rgba(255, 247, 234, 0.16);
+      background: rgba(255, 250, 242, 0.72);
+      color: var(--ink);
+      border: 1px solid rgba(72, 53, 36, 0.14);
     }
-    .wrapped-primary:disabled {
+    .wrapped-primary:disabled,
+    .wrapped-secondary:disabled,
+    .wrapped-ghost:disabled {
       cursor: not-allowed;
       opacity: 0.56;
       box-shadow: none;
     }
     .wrapped-empty {
       margin: 18px 0 0;
-      padding: 12px 14px;
-      border: 1px solid rgba(246, 217, 162, 0.26);
-      border-radius: 14px;
-      background: rgba(246, 217, 162, 0.08);
-      color: rgba(255, 247, 234, 0.76);
+      padding: 14px 16px;
+      border: 1px solid rgba(180, 83, 9, 0.18);
+      border-radius: 16px;
+      background: rgba(255, 250, 242, 0.78);
+      color: var(--muted);
       font-size: 0.92rem;
       line-height: 1.5;
     }
@@ -2422,28 +2432,28 @@ def _format_wrapped_css() -> str:
     }
     .wrapped-orbit span {
       position: absolute;
-      width: 320px;
-      height: 320px;
+      width: 360px;
+      height: 360px;
       border-radius: 999px;
-      filter: blur(12px);
-      opacity: 0.32;
+      filter: blur(14px);
+      opacity: 0.26;
       animation: wrapped-drift 13s ease-in-out infinite alternate;
     }
     .wrapped-orbit span:nth-child(1) {
-      left: -120px;
-      top: -90px;
-      background: radial-gradient(circle, rgba(15, 118, 110, 0.94), rgba(15, 118, 110, 0));
+      left: -140px;
+      top: -120px;
+      background: radial-gradient(circle, rgba(15, 118, 110, 0.55), rgba(15, 118, 110, 0));
     }
     .wrapped-orbit span:nth-child(2) {
-      right: -100px;
-      top: 12%;
-      background: radial-gradient(circle, rgba(240, 168, 104, 0.8), rgba(180, 83, 9, 0));
+      right: -120px;
+      top: 8%;
+      background: radial-gradient(circle, rgba(180, 83, 9, 0.42), rgba(180, 83, 9, 0));
       animation-delay: -4s;
     }
     .wrapped-orbit span:nth-child(3) {
-      left: 34%;
-      bottom: -180px;
-      background: radial-gradient(circle, rgba(123, 224, 206, 0.7), rgba(123, 224, 206, 0));
+      left: 32%;
+      bottom: -200px;
+      background: radial-gradient(circle, rgba(15, 118, 110, 0.22), rgba(15, 118, 110, 0));
       animation-delay: -8s;
     }
     .wrapped-counter {
@@ -2459,13 +2469,13 @@ def _format_wrapped_css() -> str:
       overflow-wrap: anywhere;
       transform-origin: left center;
       will-change: transform, filter, background-position;
-      background: linear-gradient(90deg, #f6d9a2, #7be0ce 56%, #f0a868);
+      background: linear-gradient(90deg, var(--accent), #1a9d90 52%, var(--accent-2));
       background-size: 200% 100%;
       background-position: 0% 50%;
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 0 34px rgba(123, 224, 206, 0.22));
+      filter: drop-shadow(0 8px 20px rgba(15, 118, 110, 0.12));
     }
     .wrapped-stage.is-counting .wrapped-counter {
       animation: wrapped-counter-pulse 1.7s ease-in-out infinite;
@@ -2477,7 +2487,7 @@ def _format_wrapped_css() -> str:
       position: relative;
       z-index: 1;
       margin: 16px 0 0;
-      color: rgba(255, 247, 234, 0.66);
+      color: var(--muted);
       font-size: 0.94rem;
     }
     .wrapped-reveal {
@@ -2491,8 +2501,7 @@ def _format_wrapped_css() -> str:
     .wrapped-headline {
       margin: 0;
       max-width: 30ch;
-      font-family: var(--font-display);
-      font-size: clamp(1.3rem, 3vw, 1.9rem);
+      font-size: clamp(1.35rem, 3vw, 2rem);
       line-height: 1.3;
     }
     .wrapped-stats {
@@ -2504,15 +2513,16 @@ def _format_wrapped_css() -> str:
     .wrapped-stat {
       min-width: 0;
       padding: 16px;
-      border: 1px solid rgba(255, 247, 234, 0.13);
-      border-radius: 18px;
-      background: rgba(255, 247, 234, 0.075);
+      border: 1px solid rgba(72, 53, 36, 0.12);
+      border-radius: 20px;
+      background: rgba(255, 252, 246, 0.84);
+      box-shadow: 0 10px 24px rgba(75, 56, 40, 0.06);
       animation: wrapped-card-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
       animation-delay: calc(var(--i, 0) * 70ms);
     }
     .wrapped-stat span {
       display: block;
-      color: rgba(255, 247, 234, 0.58);
+      color: var(--muted);
       text-transform: uppercase;
       letter-spacing: 0.1em;
       font-size: 0.7rem;
@@ -2521,6 +2531,7 @@ def _format_wrapped_css() -> str:
     .wrapped-stat strong {
       display: block;
       margin-top: 8px;
+      color: var(--ink);
       font-size: clamp(1.18rem, 2.5vw, 1.65rem);
       line-height: 1.14;
       overflow-wrap: anywhere;
@@ -2528,7 +2539,7 @@ def _format_wrapped_css() -> str:
     .wrapped-stat small {
       display: block;
       margin-top: 6px;
-      color: rgba(255, 247, 234, 0.56);
+      color: var(--muted);
       font-size: 0.8rem;
       line-height: 1.4;
     }
@@ -2540,7 +2551,7 @@ def _format_wrapped_css() -> str:
       margin-top: 16px;
     }
     .wrapped-tools-label {
-      color: rgba(255, 247, 234, 0.52);
+      color: var(--muted);
       font-size: 0.72rem;
       font-weight: 800;
       letter-spacing: 0.1em;
@@ -2548,15 +2559,16 @@ def _format_wrapped_css() -> str:
     }
     .wrapped-tool {
       padding: 7px 11px;
-      border: 1px solid rgba(255, 247, 234, 0.14);
+      border: 1px solid rgba(15, 118, 110, 0.16);
       border-radius: 999px;
-      background: rgba(255, 247, 234, 0.08);
-      color: rgba(255, 247, 234, 0.86);
+      background: rgba(15, 118, 110, 0.08);
+      color: var(--accent);
       font-size: 0.8rem;
+      font-weight: 700;
     }
     .wrapped-share-status {
       margin: 14px 0 0;
-      color: #7be0ce;
+      color: var(--accent);
       font-size: 0.85rem;
       font-weight: 700;
     }
@@ -2574,21 +2586,21 @@ def _format_wrapped_css() -> str:
     }
     .wrapped-share-links a {
       padding: 8px 12px;
-      border: 1px solid rgba(123, 224, 206, 0.34);
+      border: 1px solid rgba(15, 118, 110, 0.22);
       border-radius: 999px;
-      background: rgba(123, 224, 206, 0.1);
-      color: #d9fff6;
+      background: rgba(255, 250, 242, 0.86);
+      color: var(--accent);
       font-size: 0.82rem;
       font-weight: 800;
       text-decoration: none;
     }
     .wrapped-share-links a:hover {
-      background: rgba(123, 224, 206, 0.18);
+      background: rgba(15, 118, 110, 0.08);
       text-decoration: none;
     }
     .wrapped-actions button.is-done {
-      border-color: rgba(123, 224, 206, 0.7);
-      box-shadow: 0 0 0 3px rgba(123, 224, 206, 0.16), 0 12px 30px rgba(123, 224, 206, 0.2);
+      border-color: rgba(15, 118, 110, 0.34);
+      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12), 0 10px 24px rgba(15, 118, 110, 0.12);
     }
     .wrapped-actions button:disabled {
       cursor: wait;
@@ -2614,11 +2626,11 @@ def _format_wrapped_css() -> str:
     }
     .wrapped-footnote {
       margin: 18px 0 0;
-      color: rgba(255, 247, 234, 0.5);
+      color: var(--muted);
       font-size: 0.8rem;
     }
     .wrapped-footnote a {
-      color: #7be0ce;
+      color: var(--accent);
     }
     @keyframes wrapped-dialog-in {
       from { opacity: 0; transform: translateY(18px) scale(0.97); }
@@ -2634,29 +2646,29 @@ def _format_wrapped_css() -> str:
     }
     @keyframes wrapped-counter-pulse {
       0%, 100% {
-        filter: drop-shadow(0 0 30px rgba(123, 224, 206, 0.2));
-        transform: scale(0.994);
+        filter: drop-shadow(0 8px 18px rgba(15, 118, 110, 0.12));
+        transform: scale(0.995);
       }
       50% {
-        filter: drop-shadow(0 0 58px rgba(240, 168, 104, 0.34));
-        transform: scale(1.008);
+        filter: drop-shadow(0 12px 28px rgba(180, 83, 9, 0.18));
+        transform: scale(1.006);
       }
     }
     @keyframes wrapped-counter-settle {
       0% {
-        transform: scale(0.965);
+        transform: scale(0.972);
         background-position: 0% 50%;
-        filter: drop-shadow(0 0 28px rgba(123, 224, 206, 0.26));
+        filter: drop-shadow(0 8px 18px rgba(15, 118, 110, 0.14));
       }
       42% {
-        transform: scale(1.035);
+        transform: scale(1.03);
         background-position: 72% 50%;
-        filter: drop-shadow(0 0 70px rgba(240, 168, 104, 0.46));
+        filter: drop-shadow(0 14px 30px rgba(180, 83, 9, 0.2));
       }
       100% {
         transform: scale(1);
         background-position: 100% 50%;
-        filter: drop-shadow(0 0 34px rgba(123, 224, 206, 0.22));
+        filter: drop-shadow(0 8px 20px rgba(15, 118, 110, 0.12));
       }
     }
     @keyframes wrapped-confetti-drop {
@@ -2866,7 +2878,7 @@ def _format_wrapped_script(payload_json: str) -> str:
         if (!wrappedConfetti) return;
         if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
         wrappedConfetti.replaceChildren();
-        const colors = ["#f6d9a2", "#7be0ce", "#f0a868", "#d9fff6", "#ffcf70"];
+        const colors = ["#0f766e", "#b45309", "#f0a868", "#7be0ce", "#f6d9a2"];
         for (let index = 0; index < 24; index += 1) {
           const piece = document.createElement("span");
           piece.style.setProperty("--x", (4 + Math.random() * 92).toFixed(2) + "%");
@@ -2947,23 +2959,23 @@ def _format_wrapped_script(payload_json: str) -> str:
             return;
           }
           const background = context.createLinearGradient(0, 0, 1200, 630);
-          background.addColorStop(0, "#17120e");
-          background.addColorStop(0.54, "#0f1512");
-          background.addColorStop(1, "#18100b");
+          background.addColorStop(0, "#fffaf2");
+          background.addColorStop(0.54, "#f6efe3");
+          background.addColorStop(1, "#efe1cb");
           context.fillStyle = background;
           context.fillRect(0, 0, 1200, 630);
           function orb(x, y, radius, color) {
             const glow = context.createRadialGradient(x, y, 0, x, y, radius);
             glow.addColorStop(0, color);
-            glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+            glow.addColorStop(1, "rgba(246, 239, 227, 0)");
             context.fillStyle = glow;
             context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
           }
-          orb(140, 70, 360, "rgba(15, 118, 110, 0.8)");
-          orb(1080, 40, 320, "rgba(180, 83, 9, 0.75)");
-          orb(840, 700, 380, "rgba(123, 224, 206, 0.35)");
+          orb(140, 70, 360, "rgba(15, 118, 110, 0.16)");
+          orb(1080, 40, 320, "rgba(180, 83, 9, 0.14)");
+          orb(840, 700, 380, "rgba(15, 118, 110, 0.1)");
 
-          context.fillStyle = "#7be0ce";
+          context.fillStyle = "#b45309";
           context.font = "800 23px " + wrappedFont;
           context.fillText("CODEX STATS WRAPPED", 72, 88);
           const generated = wrappedData.generatedAt ? new Date(wrappedData.generatedAt) : null;
@@ -2975,7 +2987,7 @@ def _format_wrapped_script(payload_json: str) -> str:
             })
             : "All-time snapshot";
           context.textAlign = "right";
-          context.fillStyle = "rgba(255, 247, 234, 0.52)";
+          context.fillStyle = "rgba(108, 98, 88, 0.8)";
           context.font = "700 18px " + wrappedFont;
           context.fillText(snapshot.toUpperCase(), 1128, 88);
           context.textAlign = "left";
@@ -2983,13 +2995,13 @@ def _format_wrapped_script(payload_json: str) -> str:
           const total = Number(wrappedData.totalTokens) || 0;
           const totalText = fitWrappedText(context, wrappedCompact.format(total), 1056, 148, "800", wrappedFont);
           const totalFill = context.createLinearGradient(72, 120, 980, 250);
-          totalFill.addColorStop(0, "#f6d9a2");
-          totalFill.addColorStop(0.56, "#7be0ce");
-          totalFill.addColorStop(1, "#f0a868");
+          totalFill.addColorStop(0, "#b45309");
+          totalFill.addColorStop(0.52, "#0f766e");
+          totalFill.addColorStop(1, "#b45309");
           context.fillStyle = totalFill;
           context.font = "800 148px " + wrappedFont;
           context.fillText(totalText, 68, 238);
-          context.fillStyle = "rgba(255, 247, 234, 0.66)";
+          context.fillStyle = "rgba(108, 98, 88, 0.82)";
           context.font = "600 27px " + wrappedFont;
           context.fillText(wrappedNumber.format(total) + " all-time tokens", 72, 286);
 
@@ -3008,15 +3020,15 @@ def _format_wrapped_script(payload_json: str) -> str:
             const x = 72 + index * (cardWidth + gap);
             const y = 330;
             wrappedRoundRect(context, x, y, cardWidth, 118, 20);
-            context.fillStyle = "rgba(255, 247, 234, 0.075)";
+            context.fillStyle = "rgba(255, 252, 246, 0.82)";
             context.fill();
-            context.strokeStyle = "rgba(255, 247, 234, 0.14)";
+            context.strokeStyle = "rgba(72, 53, 36, 0.12)";
             context.lineWidth = 1.5;
             context.stroke();
-            context.fillStyle = "rgba(255, 247, 234, 0.54)";
+            context.fillStyle = "rgba(108, 98, 88, 0.84)";
             context.font = "800 16px " + wrappedFont;
             context.fillText(label, x + 18, y + 34);
-            context.fillStyle = "#fff7ea";
+            context.fillStyle = "#1f1a17";
             const fitted = fitWrappedText(context, value, cardWidth - 36, 32, "800", wrappedFont);
             context.font = "800 32px " + wrappedFont;
             context.fillText(fitted, x + 18, y + 82);
@@ -3029,9 +3041,12 @@ def _format_wrapped_script(payload_json: str) -> str:
           const qrX = 1128 - qrBox;
           const qrY = 462;
           wrappedRoundRect(context, qrX, qrY, qrBox, qrBox, 16);
-          context.fillStyle = "#fff7ea";
+          context.fillStyle = "#fffaf2";
           context.fill();
-          context.fillStyle = "#17120e";
+          context.strokeStyle = "rgba(72, 53, 36, 0.12)";
+          context.lineWidth = 1.5;
+          context.stroke();
+          context.fillStyle = "#1f1a17";
           wrappedQrRows.forEach((row, rowIndex) => {
             for (let column = 0; column < row.length; column += 1) {
               if (row[column] === "1") {
@@ -3058,19 +3073,19 @@ def _format_wrapped_script(payload_json: str) -> str:
             const share = totalToolTokens ? Math.round(((Number(tool.tokens) || 0) / totalToolTokens) * 100) : 0;
             return (tool.label || "Tool") + " " + share + "%";
           }).join(" · ");
-          context.fillStyle = "rgba(255, 247, 234, 0.78)";
+          context.fillStyle = "rgba(31, 26, 23, 0.82)";
           context.font = "600 23px " + wrappedFont;
           const highlights = fitWrappedText(context, highlightParts.join(" · "), 860, 23, "600", wrappedFont);
           context.fillText(highlights, 72, 504);
           if (toolText) {
-            context.fillStyle = "rgba(255, 247, 234, 0.54)";
+            context.fillStyle = "rgba(108, 98, 88, 0.9)";
             context.font = "600 21px " + wrappedFont;
             context.fillText(fitWrappedText(context, "Tool mix · " + toolText, 860, 21, "600", wrappedFont), 72, 540);
           }
-          context.fillStyle = "#7be0ce";
+          context.fillStyle = "#0f766e";
           context.font = "800 21px " + wrappedFont;
           context.fillText("codex-stats on PyPI", 72, 592);
-          context.fillStyle = "rgba(255, 247, 234, 0.5)";
+          context.fillStyle = "rgba(108, 98, 88, 0.82)";
           context.font = "600 20px " + wrappedFont;
           context.fillText("pypi.org/project/codex-stats", 304, 592);
           canvas.toBlob((blob) => resolve(blob), "image/png");

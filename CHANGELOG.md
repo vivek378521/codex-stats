@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.1] - 2026-12-03
+
+### Added
+
+- **Standalone desktop bundles.** Tagged releases now build downloadable macOS
+  (Apple Silicon and Intel), Windows, and Linux apps with PyInstaller. The bundles do
+  not require Python or `pipx` and open the same local dashboard in the default browser.
+  Release builds are produced by the `desktop` GitHub Actions workflow for macOS,
+  Windows, and Linux.
+
+### Changed
+
+- **Token Wrapped visual refresh.** The wrapped popup and generated share card now use
+  the dashboard's cream, teal, and amber palette instead of the previous dark theme.
+
 ## [1.23.0] - 2026-12-02
 
 ### Added
