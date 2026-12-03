@@ -29,6 +29,18 @@ Or with pip:
 python3 -m pip install codex-stats
 ```
 
+## Desktop app
+
+Tagged releases also publish standalone bundles that do not need Python installed:
+
+- macOS: `.dmg` and `.zip` for Apple Silicon and Intel
+- Windows: `.zip` with `CodexStats.exe`
+- Linux: `.tar.gz` with the `CodexStats` executable
+
+Download the bundle for your platform from the GitHub release, extract it, and open
+the app. The builds are unsigned, so macOS may require right-clicking the app and
+choosing **Open**, and Windows may show a SmartScreen warning.
+
 ## Run
 
 ```bash
@@ -133,5 +145,16 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 ruff check src tests
 mypy src/codex_stats
 ```
+
+Build a desktop bundle for the current platform with:
+
+```bash
+python -m pip install -e ".[packaging]"
+python packaging/build_app.py
+```
+
+Artifacts land in `dist/desktop/artifacts`. The `desktop` workflow builds macOS
+(Apple Silicon and Intel), Windows, and Linux bundles on tags and attaches them to the
+GitHub release.
 
 The roadmap lives in [docs/roadmap.md](docs/roadmap.md).
