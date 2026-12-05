@@ -56,6 +56,19 @@ filter rows, **Data sources** to inspect ingest health, **Telemetry and privacy*
 what each harness sends off the machine, and the export menu for PDF and JPG cards.
 Press `G` or `S` anywhere outside a text field to switch between Graphs and Stats.
 
+## Website buttons
+
+The leaderboard site serves one `curl | bash` runner:
+
+```bash
+curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash
+```
+
+It installs this package if it is missing, opens the full dashboard, and pops Token Wrapped
+automatically. `wrapped.sh` remains as a legacy alias for the same flow. Publishing happens
+only after you enter a name and click **Publish to leaderboard**;
+`CODEX_STATS_DISABLE_LEADERBOARD=1` still hard-disables it.
+
 ## Data sources
 
 | Tool | Location | Notes |
@@ -122,6 +135,11 @@ totals (tokens, requests, sessions, estimated cost, and per-CLI token share) und
 username you choose, only after you confirm. Prompts, file names, project names, models,
 and timestamps are never sent. Use `CODEX_STATS_DISABLE_LEADERBOARD=1` to hard-disable it,
 or `CODEX_STATS_LEADERBOARD_URL` to point at your own server.
+
+Each machine keeps one row. `codex-stats` stores an opaque per-machine device id in
+`~/.config/codex-stats/device-id` (or `$XDG_CONFIG_HOME/codex-stats/device-id`) so changing
+networks or interfaces does not create duplicate entries; submitting again with a new name
+renames that row. Set `CODEX_STATS_DEVICE_ID` (32 hex characters) to override the id.
 
 ## Notes
 

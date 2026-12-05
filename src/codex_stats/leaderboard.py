@@ -25,6 +25,7 @@ import urllib.request
 import uuid
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 from .models import DashboardData, DashboardWindow
@@ -34,10 +35,12 @@ PROTOCOL_VERSION = 1
 ENV_ENABLE = "CODEX_STATS_ENABLE_LEADERBOARD"
 ENV_BASE_URL = "CODEX_STATS_LEADERBOARD_URL"
 ENV_SUBMIT_KEY = "CODEX_STATS_LEADERBOARD_KEY"
+ENV_DEVICE_ID = "CODEX_STATS_DEVICE_ID"
 SUBMIT_ENDPOINT = "/api/submit"
 REQUEST_TIMEOUT_SECONDS = 15.0
 MAX_BODY_BYTES = 4096
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+DEVICE_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 
 # Defaults for the hosted leaderboard. They are still public values: the env
 # vars win, which lets the key rotate without a release and lets tests point at
@@ -129,14 +132,50 @@ def collect_all_time_stats(dashboard: DashboardData) -> LocalStats | None:
     )
 
 
+def _device_id_file() -> Path:
+    config_dir = Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "codex-stats"
+    return config_dir / "device-id"
+
+
+def _read_device_id() -> str:
+    try:
+        value = _device_id_file().read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        return ""
+    return value if DEVICE_ID_PATTERN.match(value) else ""
+
+
+def _write_device_id(value: str) -> None:
+    path = _device_id_file()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value + "\n", encoding="utf-8")
+        path.chmod(0o600)
+    except OSError:
+        return
+
+
 def device_id_for(submit_key: bytes) -> str:
     """A stable, opaque per-machine id.
 
-    The MAC address is read locally and never transmitted; only this HMAC of it
-    leaves the machine, so the raw hardware address is not stored anywhere.
+    The id is persisted under the config directory, so changing networks or
+    network interfaces does not make the same machine look like a new device and
+    split it into separate leaderboard rows. The MAC address is read locally and
+    never transmitted; on first run only its HMAC is derived, and that value is
+    stored. Set ``CODEX_STATS_DEVICE_ID`` to override it (32 lowercase hex).
     """
+    override = os.environ.get(ENV_DEVICE_ID, "").strip().lower()
+    if override:
+        if not DEVICE_ID_PATTERN.match(override):
+            raise ValueError(f"{ENV_DEVICE_ID} must be 32 lowercase hex characters.")
+        return override
+    stored = _read_device_id()
+    if stored:
+        return stored
     material = f"codex-stats-device:{uuid.getnode():012x}".encode("utf-8")
-    return hmac.new(submit_key, material, hashlib.sha256).hexdigest()[:32]
+    value = hmac.new(submit_key, material, hashlib.sha256).hexdigest()[:32]
+    _write_device_id(value)
+    return value
 
 
 def canonical_string(

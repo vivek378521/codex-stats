@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.3] - 2026-12-05
+
+### Fixed
+
+- **One leaderboard row per machine.** The device id used to key a submission is now
+  persisted in the config directory instead of being re-derived from the current network
+  interface MAC on every run. Changing networks, VPNs, or interfaces no longer makes the
+  same machine look like a new device and split it into duplicate rows. Existing rows are
+  not merged automatically. Set `CODEX_STATS_DEVICE_ID` (32 lowercase hex characters) to
+  override the id.
+
 ## [1.23.2] - 2026-12-03
 
 ### Changed
