@@ -56,6 +56,35 @@ filter rows, **Data sources** to inspect ingest health, **Telemetry and privacy*
 what each harness sends off the machine, and the export menu for PDF and JPG cards.
 Press `G` or `S` anywhere outside a text field to switch between Graphs and Stats.
 
+## Website buttons
+
+The leaderboard site serves two `curl | bash` runners, so you can see the browser flow and
+submit without installing anything by hand:
+
+```bash
+# Token Wrapped: calculate the all-time total and open the publish dialog
+curl -fsSL https://codex-stats-leaderboard.vercel.app/wrapped.sh | bash
+
+# Full dashboard: open it with Submit to Leaderboard enabled
+curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash
+```
+
+Both install this package if it is missing. `wrapped.sh` runs `codex-stats --calculate-total`;
+`run.sh` runs `codex-stats` with `CODEX_STATS_ENABLE_LEADERBOARD=1`. Builds without the
+total-only flow fall back to the full dashboard, where the **Token Wrapped** button opens the
+same wrap.
+
+You can also wire up a local `codexstats://` helper for the website buttons:
+
+```bash
+codex-stats --install-helper
+```
+
+The calculate button opens a confirm dialog and publishes only after you enter a name and
+click **Publish to leaderboard**. The dashboard button rebuilds and opens the full dashboard
+in a new browser tab. You can run `codex-stats --calculate-total` directly too. Publishing is
+opt-in per click; `CODEX_STATS_DISABLE_LEADERBOARD=1` still hard-disables it.
+
 ## Data sources
 
 | Tool | Location | Notes |
@@ -119,8 +148,9 @@ Unidentified models use a labeled mid-tier fallback rather than a flat rate.
 
 The leaderboard is opt-in. With `CODEX_STATS_ENABLE_LEADERBOARD=1`, the tool can submit
 your all-time totals (tokens, requests, sessions, estimated cost, and per-CLI token
-share) under a username you choose. Prompts, file names, project names, models, and
-timestamps are never sent. Use `CODEX_STATS_DISABLE_LEADERBOARD=1` to hard-disable it,
+share) under a username you choose. Prompts, file names, project names, and models stay
+local; a submission timestamp is sent only for replay protection. Use
+`CODEX_STATS_DISABLE_LEADERBOARD=1` to hard-disable it,
 or `CODEX_STATS_LEADERBOARD_URL` to point at your own server.
 
 ## Notes
