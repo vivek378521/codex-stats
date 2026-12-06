@@ -364,7 +364,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     if leaderboard:
         leaderboard_json = _json_for_script(leaderboard)
         leaderboard_button = (
-            '<button class="action-button" type="button" data-action="submit-leaderboard">'
+            '<button class="action-button primary" type="button" data-action="submit-leaderboard">'
             "Submit to Leaderboard</button>"
         )
         leaderboard_dialog = _format_leaderboard_dialog()
@@ -426,7 +426,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     .hero::after {{
       content: "";
       position: absolute;
-      right: -56px;
+      right: -16px;
       top: -46px;
       width: 220px;
       height: 220px;
@@ -486,42 +486,95 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     }}
     .toolbar {{
       display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-      justify-content: space-between;
-      align-items: center;
+      flex-direction: column;
+      gap: 10px;
       margin-top: 24px;
+      padding: 12px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      background: rgba(255, 255, 255, 0.58);
+      box-shadow: 0 10px 30px rgba(75, 56, 40, 0.06);
     }}
-    .tabs, .actions {{
+    .scope-tabs {{
       display: flex;
+      flex-wrap: nowrap;
+      gap: 4px;
+      align-items: center;
+      align-self: flex-start;
+      max-width: 100%;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.72);
+      overflow-x: auto;
+      scrollbar-width: none;
+      -webkit-overflow-scrolling: touch;
+    }}
+    .scope-tabs::-webkit-scrollbar {{
+      display: none;
+    }}
+    .filter-row {{
+      display: flex;
+      flex-wrap: nowrap;
+      gap: 10px 16px;
+      align-items: center;
+    }}
+    .filter-tabs {{
+      display: flex;
+      flex: 0 0 auto;
       flex-wrap: wrap;
       gap: 10px;
       align-items: center;
     }}
-    .tabs {{
-      gap: 8px;
-    }}
-    .scope-tabs, .range-tabs {{
+    .range-tabs, .view-tabs {{
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 4px;
       align-items: center;
+      padding: 5px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.72);
     }}
-    .scope-tabs {{
-      padding-right: 14px;
-      border-right: 1px solid var(--line);
+    .scope-tabs .scope-button,
+    .tab-button,
+    .view-button {{
+      min-height: 38px;
+      padding: 0 15px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 700;
+      white-space: nowrap;
     }}
     .scope-tabs .scope-button {{
-      padding: 13px 18px;
-      background: rgba(180, 83, 9, 0.10);
       color: var(--ink);
-      border: 1px solid rgba(180, 83, 9, 0.22);
-      font-weight: 700;
     }}
     .scope-tabs .scope-button.is-active {{
       background: var(--accent-2);
       color: #fff;
-      box-shadow: 0 12px 30px rgba(180, 83, 9, 0.24);
+    }}
+    .tab-button.is-active,
+    .view-button.is-active {{
+      background: var(--accent);
+      color: #fff;
+    }}
+    .scope-tabs .scope-button:hover,
+    .tab-button:hover,
+    .view-button:hover {{
+      background: rgba(15, 118, 110, 0.08);
+      color: var(--ink);
+      transform: none;
+    }}
+    .scope-tabs .scope-button.is-active:hover {{
+      background: var(--accent-2);
+      color: #fff;
+    }}
+    .tab-button.is-active:hover,
+    .view-button.is-active:hover {{
+      background: var(--accent);
+      color: #fff;
     }}
     button {{
       border: 0;
@@ -530,52 +583,66 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       font: inherit;
       transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
     }}
-    .tab-button {{
-      padding: 13px 20px;
-      background: rgba(255,255,255,0.74);
-      color: var(--ink);
-      border: 1px solid var(--line);
-      font-weight: 700;
-    }}
-    .tab-button.is-active {{
-      background: var(--accent);
-      color: #fff;
-      box-shadow: 0 12px 30px rgba(15, 118, 110, 0.22);
-    }}
     /* The dashboard carries two reads of the same window: a chart-first Graphs
        view and a numbers-first Stats view. Panels opt into one with data-view,
        and the body attribute decides which set is on screen. Panels without the
        attribute belong to both reads, so the hero and the shared analysis panels
        never disappear. */
-    .view-tabs {{
-      display: flex;
-      gap: 8px;
-      align-items: center;
-      padding-left: 14px;
-      border-left: 1px solid var(--line);
-    }}
-    .view-button {{
-      padding: 13px 20px;
-      background: rgba(255,255,255,0.74);
-      color: var(--ink);
-      border: 1px solid var(--line);
-      font-weight: 700;
-    }}
-    .view-button.is-active {{
-      background: var(--accent);
-      color: #fff;
-      box-shadow: 0 12px 30px rgba(15, 118, 110, 0.22);
-    }}
     body[data-view="visual"] [data-view="stats"] {{ display: none; }}
     body[data-view="stats"] [data-view="visual"] {{ display: none; }}
     /* Charts are hidden in Stats, so the remaining cards should use the full
        width instead of leaving half an empty grid column behind. */
     body[data-view="stats"] .chart-grid {{ grid-template-columns: 1fr; }}
+    .search-field {{
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex: 1 1 240px;
+      max-width: 320px;
+      min-width: 200px;
+      margin-left: auto;
+    }}
+    .search-icon {{
+      position: absolute;
+      left: 13px;
+      display: flex;
+      color: var(--muted);
+      pointer-events: none;
+    }}
+    .search-input {{
+      width: 100%;
+      min-width: 0;
+      height: 40px;
+      padding: 0 14px 0 36px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--panel-strong);
+      color: var(--ink);
+      font: inherit;
+    }}
+    .actions {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: flex-end;
+    }}
+    .action-group {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: flex-end;
+    }}
     .action-button {{
-      padding: 11px 16px;
+      min-height: 40px;
+      padding: 0 15px;
       background: var(--panel-strong);
       color: var(--ink);
       border: 1px solid var(--line);
+      font-size: 0.92rem;
+      font-weight: 600;
+      white-space: nowrap;
     }}
     .action-button.primary {{
       background: var(--accent-2);
@@ -633,8 +700,58 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     }}
     .copy-feedback {{
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      flex-basis: 100%;
       min-height: 1.2em;
+      text-align: right;
+    }}
+    .copy-feedback:empty {{
+      display: none;
+    }}
+    @media (max-width: 960px) {{
+      .toolbar {{
+        padding: 10px;
+        border-radius: 18px;
+      }}
+      .scope-tabs {{
+        align-self: stretch;
+      }}
+      .filter-row {{
+        flex-wrap: wrap;
+        align-items: stretch;
+      }}
+      .filter-tabs {{
+        width: 100%;
+      }}
+      .search-field {{
+        flex-basis: 100%;
+        max-width: none;
+        min-width: 0;
+        margin-left: 0;
+      }}
+      .actions {{
+        align-items: stretch;
+        justify-content: flex-start;
+      }}
+      .action-group {{
+        width: 100%;
+        justify-content: flex-start;
+      }}
+      .action-group .action-button,
+      .action-group .wrapped-open-button {{
+        flex: 1 1 auto;
+        justify-content: center;
+      }}
+      .action-group .export-wrap {{
+        flex: 1 1 auto;
+      }}
+      .action-group .export-wrap .action-button {{
+        width: 100%;
+      }}
+      .copy-feedback {{
+        text-align: left;
+      }}
     }}
     .window {{
       display: none;
@@ -1434,19 +1551,19 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     /* An active tab was signalled by fill colour alone, which leaves the selected
        tab indistinguishable in forced-colors mode and ambiguous for a reader who
        cannot separate teal from cream. The inset ring is a shape cue, so the state
-       survives without the colour. box-shadow does not accumulate, so each rule
-       re-states its own depth shadow alongside the ring rather than adding to it. */
+       survives without the colour. The scrolling source strip clips outer
+       shadows, so the source rule keeps only the inset ring. */
     .scope-tabs .scope-button.is-active {{
-      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.62),
-        0 12px 30px rgba(180, 83, 9, 0.24);
+      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.62);
     }}
-    .tab-button.is-active {{
+    .tab-button.is-active,
+    .view-button.is-active {{
       box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.62),
-        0 12px 30px rgba(15, 118, 110, 0.22);
+        0 4px 12px rgba(15, 118, 110, 0.18);
     }}
     .project-tab-button.is-active {{
       box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.62),
-        0 12px 30px rgba(15, 118, 110, 0.18);
+        0 4px 12px rgba(15, 118, 110, 0.18);
     }}
     @media (prefers-reduced-motion: reduce) {{
       *, *::before, *::after {{
@@ -1517,7 +1634,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       .detail-section[hidden] {{
         display: block !important;
       }}
-      .tabs, .actions, .toolbar-note, .detail-toggle {{
+      .toolbar, .toolbar-note, .detail-toggle {{
         display: none;
       }}
       .print-note {{
@@ -1601,15 +1718,6 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       font-size: 14px;
       font-weight: 700;
     }}
-    .search-input {{
-      min-width: 220px;
-      padding: 9px 12px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: var(--panel-strong);
-      color: var(--ink);
-      font: inherit;
-    }}
     .leaderboard-actions {{
       display: flex;
       gap: 10px;
@@ -1641,53 +1749,62 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       {source_health_html}
       {telemetry_html}
       <div class="toolbar">
-        <div class="tabs">
-          <div class="scope-tabs">{scope_buttons}</div>
-          <div class="range-tabs">{range_buttons}</div>
-          <div class="view-tabs" role="group" aria-label="View mode">
-            <button class="view-button is-active" type="button" data-view-button="visual" aria-pressed="true" aria-keyshortcuts="G">Graphs</button>
-            <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">Stats</button>
-          </div>
-        </div>
-        <div class="actions">
-          <input class="search-input" type="search" data-dashboard-search placeholder="Filter sessions, projects, models" aria-label="Filter dashboard rows">
-          {wrapped_button}
-          <button class="action-button" type="button" data-action="copy-summary">Copy Summary</button>
-          <span class="copy-feedback" data-copy-feedback></span>
-          {leaderboard_button}
-          <div class="export-wrap">
-            <button class="action-button primary" type="button" data-action="toggle-export">Export</button>
-            <div class="export-menu" data-export-menu>
-              <button class="export-item" type="button" data-action="pdf">
-                <strong>Download PDF</strong>
-                <span>Best for printing or sending the active view as a full report.</span>
-              </button>
-              <button class="export-item" type="button" data-jpg="page-card">
-                <strong>Full Page JPG</strong>
-                <span>Best for downloading the active dashboard page as one tall image.</span>
-              </button>
-              <button class="export-item" type="button" data-jpg="summary-card">
-                <strong>Summary JPG</strong>
-                <span>Best for a quick share card with headline metrics.</span>
-              </button>
-              <button class="export-item" type="button" data-jpg="cost-card">
-                <strong>Cost JPG</strong>
-                <span>Best for cost reviews and spend snapshots.</span>
-              </button>
-              <button class="export-item" type="button" data-jpg="focus-card">
-                <strong>Focus JPG</strong>
-                <span>Best for showing anomalies and next steps.</span>
-              </button>
-              <button class="export-item" type="button" data-jpg="projects-card">
-                <strong>Projects JPG</strong>
-                <span>Best for README embeds and project-share summaries.</span>
-              </button>
-              <button class="export-item" type="button" data-jpg="heatmap-card">
-                <strong>Heatmap JPG</strong>
-                <span>Best for showing when work happens across the week.</span>
-              </button>
+        <div class="scope-tabs" role="group" aria-label="Source">{scope_buttons}</div>
+        <div class="filter-row">
+          <div class="filter-tabs">
+            <div class="range-tabs" role="group" aria-label="Time window">{range_buttons}</div>
+            <div class="view-tabs" role="group" aria-label="View mode">
+              <button class="view-button is-active" type="button" data-view-button="visual" aria-pressed="true" aria-keyshortcuts="G">Graphs</button>
+              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">Stats</button>
             </div>
           </div>
+          <label class="search-field">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+            </span>
+            <input class="search-input" type="search" data-dashboard-search placeholder="Filter sessions, projects, models" aria-label="Filter dashboard rows">
+          </label>
+        </div>
+        <div class="actions">
+          <div class="action-group">
+            {wrapped_button}
+            <button class="action-button" type="button" data-action="copy-summary">Copy Summary</button>
+            {leaderboard_button}
+            <div class="export-wrap">
+              <button class="action-button" type="button" data-action="toggle-export">Export</button>
+              <div class="export-menu" data-export-menu>
+                <button class="export-item" type="button" data-action="pdf">
+                  <strong>Download PDF</strong>
+                  <span>Best for printing or sending the active view as a full report.</span>
+                </button>
+                <button class="export-item" type="button" data-jpg="page-card">
+                  <strong>Full Page JPG</strong>
+                  <span>Best for downloading the active dashboard page as one tall image.</span>
+                </button>
+                <button class="export-item" type="button" data-jpg="summary-card">
+                  <strong>Summary JPG</strong>
+                  <span>Best for a quick share card with headline metrics.</span>
+                </button>
+                <button class="export-item" type="button" data-jpg="cost-card">
+                  <strong>Cost JPG</strong>
+                  <span>Best for cost reviews and spend snapshots.</span>
+                </button>
+                <button class="export-item" type="button" data-jpg="focus-card">
+                  <strong>Focus JPG</strong>
+                  <span>Best for showing anomalies and next steps.</span>
+                </button>
+                <button class="export-item" type="button" data-jpg="projects-card">
+                  <strong>Projects JPG</strong>
+                  <span>Best for README embeds and project-share summaries.</span>
+                </button>
+                <button class="export-item" type="button" data-jpg="heatmap-card">
+                  <strong>Heatmap JPG</strong>
+                  <span>Best for showing when work happens across the week.</span>
+                </button>
+              </div>
+            </div>
+          </div>
+          <span class="copy-feedback" data-copy-feedback></span>
         </div>
         <p class="toolbar-note">Generated {escape(generated_at)}</p>
       </div>
@@ -1801,7 +1918,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       clonePage.querySelectorAll(".detail-toggle").forEach((toggle) => {{
         toggle.remove();
       }});
-      clonePage.querySelectorAll(".toolbar, .tabs, .actions, .print-note").forEach((node) => {{
+      clonePage.querySelectorAll(".toolbar, .print-note").forEach((node) => {{
         node.remove();
       }});
       sandbox.appendChild(clonePage);

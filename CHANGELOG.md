@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.23.4] - 2026-12-06
+
+### Changed
+
+- **Cleaner dashboard controls.** The source tabs, time-window tabs, Graphs/Stats
+  toggle, search field, and action buttons now sit in one control deck with consistent
+  row alignment, control heights, and spacing. The primary leaderboard action is
+  emphasized, and the deck reflows cleanly on narrow screens.
+
+### Fixed
+
+- **No horizontal scroll from the hero accent.** The decorative glow no longer extends
+  past the page edge on smaller windows.
+
 ## [1.23.3] - 2026-12-05
 
 ### Fixed
