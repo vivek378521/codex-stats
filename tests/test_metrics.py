@@ -1170,6 +1170,7 @@ class MetricsTestCase(unittest.TestCase):
         self.assertIn("No activity map yet.", html)
 
 
+
 class HistoryBoundTestCase(unittest.TestCase):
     """The bounded history read.
 

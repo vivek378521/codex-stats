@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+import tempfile
 import unittest
 import urllib.error
 import urllib.request
@@ -20,6 +21,7 @@ from codex_stats.leaderboard import (
     DEFAULT_BASE_URL,
     DEFAULT_SUBMIT_KEY,
     ENV_BASE_URL,
+    ENV_DEVICE_ID,
     ENV_DISABLE,
     ENV_ENABLE,
     ENV_SUBMIT_KEY,
@@ -31,6 +33,7 @@ from codex_stats.leaderboard import (
     canonical_string,
     collect_all_time_stats,
     device_id_for,
+    total_page_html,
 )
 from codex_stats.models import (
     BreakdownEntry,
@@ -50,6 +53,24 @@ UNIT_KEY = b"unit-test-key"
 # a synthetic value so the vector below is reproducible everywhere; the real MAC
 # is never an input the suite should depend on.
 UNIT_NODE = 0x001122334455
+
+
+class DeviceIdIsolationMixin:
+    """Give each test a throwaway config dir for the persisted device id."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self._config_home = tempfile.TemporaryDirectory()
+        self.addCleanup(self._config_home.cleanup)
+        self._saved_config_home = os.environ.get("XDG_CONFIG_HOME")
+        os.environ["XDG_CONFIG_HOME"] = self._config_home.name
+        self.addCleanup(self._restore_config_home)
+
+    def _restore_config_home(self) -> None:
+        if self._saved_config_home is None:
+            os.environ.pop("XDG_CONFIG_HOME", None)
+        else:
+            os.environ["XDG_CONFIG_HOME"] = self._saved_config_home
 
 
 def _summary(**overrides) -> TimeSummary:
@@ -252,8 +273,9 @@ class CollectStatsTests(unittest.TestCase):
         self.assertNotIn("hermes", stats.clis)
 
 
-class SigningTests(unittest.TestCase):
+class SigningTests(DeviceIdIsolationMixin, unittest.TestCase):
     def setUp(self) -> None:
+        super().setUp()
         self.stats = LocalStats(
             total_tokens=1500,
             requests=12,
@@ -330,18 +352,56 @@ class SigningTests(unittest.TestCase):
         self.assertNotEqual(first["signature"], second["signature"])
 
 
-class DeviceIdTests(unittest.TestCase):
+class DeviceIdTests(DeviceIdIsolationMixin, unittest.TestCase):
     def test_is_stable_across_calls(self) -> None:
         self.assertEqual(device_id_for(UNIT_KEY), device_id_for(UNIT_KEY))
 
-    def test_differs_per_key(self) -> None:
-        self.assertNotEqual(device_id_for(UNIT_KEY), device_id_for(b"another-key"))
+    def test_is_independent_of_the_submit_key(self) -> None:
+        first = device_id_for(UNIT_KEY)
+        self.assertEqual(first, device_id_for(b"another-key"))
 
     def test_is_32_hex_characters_and_hides_the_mac(self) -> None:
         device_id = device_id_for(UNIT_KEY)
         self.assertEqual(len(device_id), 32)
         int(device_id, 16)
         self.assertNotIn(f"{uuid.getnode():012x}", device_id)
+
+    def test_survives_a_changing_mac(self) -> None:
+        with mock.patch.object(leaderboard_module.uuid, "getnode", return_value=UNIT_NODE):
+            first = device_id_for(UNIT_KEY)
+        with mock.patch.object(leaderboard_module.uuid, "getnode", return_value=0x00AABBCCDDEE):
+            second = device_id_for(UNIT_KEY)
+        self.assertEqual(first, second)
+        store = Path(os.environ["XDG_CONFIG_HOME"]) / "codex-stats" / "device-id"
+        self.assertEqual(store.read_text(encoding="utf-8").strip(), first)
+
+    def test_env_override_wins(self) -> None:
+        with mock.patch.dict(os.environ, {ENV_DEVICE_ID: "a" * 32}):
+            self.assertEqual(device_id_for(UNIT_KEY), "a" * 32)
+        with mock.patch.dict(os.environ, {ENV_DEVICE_ID: "not-hex"}):
+            with self.assertRaises(ValueError):
+                device_id_for(UNIT_KEY)
+
+
+class HelperConfigTests(unittest.TestCase):
+    def test_for_helper_does_not_require_dashboard_opt_in(self) -> None:
+        with mock.patch.dict(os.environ, {ENV_ENABLE: "", ENV_DISABLE: ""}, clear=False):
+            config = LeaderboardConfig.for_helper()
+        self.assertIsNotNone(config)
+        assert config is not None
+        self.assertEqual(config.base_url, DEFAULT_BASE_URL)
+        self.assertEqual(config.submit_key, DEFAULT_SUBMIT_KEY.encode("utf-8"))
+
+    def test_for_helper_respects_kill_switch(self) -> None:
+        with mock.patch.dict(os.environ, {ENV_DISABLE: "1"}, clear=False):
+            self.assertIsNone(LeaderboardConfig.for_helper())
+
+    def test_total_page_shows_total_and_submit_path(self) -> None:
+        stats = LocalStats(total_tokens=1500, requests=3, sessions=2, cost_micros=0, clis={"codex": 1500})
+        html = total_page_html(stats, "/submit/abc123")
+        self.assertIn("1,500", html)
+        self.assertIn('const submitPath = "/submit/abc123";', html)
+        self.assertIn("Publish to leaderboard", html)
 
 
 class SubmitServerTests(unittest.TestCase):
@@ -436,6 +496,20 @@ class SubmitServerTests(unittest.TestCase):
         self.assertEqual(preview["totalTokens"], 1500)
         self.assertEqual([item["key"] for item in preview["clis"]], ["opencode", "codex"])
         self.assertEqual(preview["clis"][0]["label"], "OpenCode")
+
+    def test_helper_page_serves_html_and_uses_fixed_stats(self) -> None:
+        stats = LocalStats(total_tokens=1500, requests=3, sessions=2, cost_micros=0, clis={"codex": 1500})
+        server = LeaderboardSubmitServer(
+            self.config,
+            stats_provider=lambda: stats,
+            page_html=total_page_html(stats, "/submit/helpernonce"),
+        )
+        server.start()
+        self.addCleanup(server.close)
+        with urllib.request.urlopen(server.page_url, timeout=5) as response:
+            html = response.read().decode("utf-8")
+        self.assertIn("1,500", html)
+        self.assertEqual(server.current_stats(), stats)
 
 
 class DashboardHtmlTests(unittest.TestCase):

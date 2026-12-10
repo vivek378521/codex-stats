@@ -1,8 +1,9 @@
 """Opt-in leaderboard submission.
 
-Submission is disabled unless ``CODEX_STATS_ENABLE_LEADERBOARD=1`` is set. The
-browser is never trusted with a number: the dashboard can only send a username
-and totals are read from the already-computed ``DashboardData``.
+Dashboard submissions are disabled unless ``CODEX_STATS_ENABLE_LEADERBOARD=1``
+is set. The website helper opens a confirm dialog instead, so an explicit click
+there is the opt-in. The browser is never trusted with a number: a page can only
+send a username and totals are read from local data held by this process.
 
 This is *not* evidence that the local totals are genuine. Local usage files and
 this process are controlled by the person submitting them. The baked-in key is
@@ -23,8 +24,10 @@ import time
 import urllib.error
 import urllib.request
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from typing import Any
 
 from .models import DashboardData, DashboardWindow
@@ -34,10 +37,12 @@ PROTOCOL_VERSION = 1
 ENV_ENABLE = "CODEX_STATS_ENABLE_LEADERBOARD"
 ENV_BASE_URL = "CODEX_STATS_LEADERBOARD_URL"
 ENV_SUBMIT_KEY = "CODEX_STATS_LEADERBOARD_KEY"
+ENV_DEVICE_ID = "CODEX_STATS_DEVICE_ID"
 SUBMIT_ENDPOINT = "/api/submit"
 REQUEST_TIMEOUT_SECONDS = 15.0
 MAX_BODY_BYTES = 4096
 USERNAME_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,20}$")
+DEVICE_ID_PATTERN = re.compile(r"^[0-9a-f]{32}$")
 
 # Defaults for deployments that have explicitly opted in. They are still public
 # values: the env vars win, which lets the key rotate without a release and lets
@@ -89,6 +94,14 @@ class LeaderboardConfig:
         submit_key = os.environ.get(ENV_SUBMIT_KEY, "").strip() or DEFAULT_SUBMIT_KEY
         return cls(base_url=base_url.rstrip("/"), submit_key=submit_key.encode("utf-8"))
 
+    @classmethod
+    def for_helper(cls) -> LeaderboardConfig | None:
+        if os.environ.get(ENV_DISABLE, "").strip().lower() in _TRUTHY:
+            return None
+        base_url = os.environ.get(ENV_BASE_URL, "").strip() or DEFAULT_BASE_URL
+        submit_key = os.environ.get(ENV_SUBMIT_KEY, "").strip() or DEFAULT_SUBMIT_KEY
+        return cls(base_url=base_url.rstrip("/"), submit_key=submit_key.encode("utf-8"))
+
 
 @dataclass(frozen=True)
 class LocalStats:
@@ -128,14 +141,50 @@ def collect_all_time_stats(dashboard: DashboardData) -> LocalStats | None:
     )
 
 
+def _device_id_file() -> Path:
+    config_dir = Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser() / "codex-stats"
+    return config_dir / "device-id"
+
+
+def _read_device_id() -> str:
+    try:
+        value = _device_id_file().read_text(encoding="utf-8").strip().lower()
+    except OSError:
+        return ""
+    return value if DEVICE_ID_PATTERN.match(value) else ""
+
+
+def _write_device_id(value: str) -> None:
+    path = _device_id_file()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(value + "\n", encoding="utf-8")
+        path.chmod(0o600)
+    except OSError:
+        return
+
+
 def device_id_for(submit_key: bytes) -> str:
     """A stable, opaque per-machine id.
 
-    The MAC address is read locally and never transmitted; only this HMAC of it
-    leaves the machine, so the raw hardware address is not stored anywhere.
+    The id is persisted under the config directory, so changing networks or
+    network interfaces does not make the same machine look like a new device and
+    split it into separate leaderboard rows. The MAC address is read locally and
+    never transmitted; on first run only its HMAC is derived, and that value is
+    stored. Set ``CODEX_STATS_DEVICE_ID`` to override it (32 lowercase hex).
     """
+    override = os.environ.get(ENV_DEVICE_ID, "").strip().lower()
+    if override:
+        if not DEVICE_ID_PATTERN.match(override):
+            raise ValueError(f"{ENV_DEVICE_ID} must be 32 lowercase hex characters.")
+        return override
+    stored = _read_device_id()
+    if stored:
+        return stored
     material = f"codex-stats-device:{uuid.getnode():012x}".encode("utf-8")
-    return hmac.new(submit_key, material, hashlib.sha256).hexdigest()[:32]
+    value = hmac.new(submit_key, material, hashlib.sha256).hexdigest()[:32]
+    _write_device_id(value)
+    return value
 
 
 def canonical_string(
@@ -206,6 +255,74 @@ def build_submission_payload(
     }
 
 
+def total_page_html(stats: LocalStats, submit_path: str) -> str:
+    template = """<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Your codex-stats total</title>
+<style>
+:root { color-scheme: light; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
+body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: rgba(20, 14, 10, 0.72); }
+dialog { width: min(440px, calc(100vw - 32px)); border: 1px solid rgba(72, 53, 36, 0.16); border-radius: 22px; padding: 28px; background: #fffaf2; box-shadow: 0 30px 90px rgba(0, 0, 0, 0.35); }
+h1 { margin: 0 0 8px; font-size: 24px; }
+.total { margin: 18px 0; font-size: 42px; font-weight: 800; font-variant-numeric: tabular-nums; }
+label { display: block; margin-bottom: 8px; font-weight: 700; }
+input { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid rgba(72, 53, 36, 0.22); border-radius: 12px; font: inherit; }
+button { margin-top: 16px; width: 100%; min-height: 46px; border: 0; border-radius: 999px; background: #0f766e; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: 0.6; cursor: default; }
+p { margin: 10px 0 0; color: #6c6258; line-height: 1.5; }
+.lede { margin: 0; }
+.error { color: #b91c1c; }
+.success { color: #0f766e; }
+</style>
+</head>
+<body>
+<dialog open>
+<h1>Your token total</h1>
+<p class="lede">Calculated locally just now. Nothing has been published yet.</p>
+<div class="total">__TOTAL__</div>
+<form data-form>
+<label for="username">Leaderboard name</label>
+<input id="username" name="username" maxlength="20" pattern="[A-Za-z0-9_-]{1,20}" required autocomplete="off">
+<button type="submit" data-publish>Publish to leaderboard</button>
+</form>
+<p data-message>Publishing sends only this total, your name, and an opaque device id.</p>
+</dialog>
+<script>
+const submitPath = __SUBMIT__;
+const form = document.querySelector("[data-form]");
+const message = document.querySelector("[data-message]");
+const button = document.querySelector("[data-publish]");
+form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  button.disabled = true;
+  message.textContent = "Publishing…";
+  message.className = "";
+  try {
+    const response = await fetch(submitPath, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: document.querySelector("#username").value }),
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.ok) throw new Error(payload.error || `Request failed (${response.status})`);
+    message.textContent = `Published. You are now #${payload.rank}.`;
+    message.className = "success";
+  } catch (error) {
+    message.textContent = error.message;
+    message.className = "error";
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
+"""
+    return template.replace("__TOTAL__", f"{stats.total_tokens:,}").replace("__SUBMIT__", json.dumps(submit_path))
+
+
 def submit_stats(config: LeaderboardConfig, stats: LocalStats, username: str) -> dict[str, Any]:
     payload = build_submission_payload(submit_key=config.submit_key, stats=stats, username=username)
     request = urllib.request.Request(
@@ -254,9 +371,18 @@ class LeaderboardSubmitServer:
     run that creates this server, so the port has to be known at that point.
     """
 
-    def __init__(self, config: LeaderboardConfig, dashboard: DashboardData) -> None:
+    def __init__(
+        self,
+        config: LeaderboardConfig,
+        dashboard: DashboardData | None = None,
+        *,
+        stats_provider: Callable[[], LocalStats | None] | None = None,
+        page_html: str | None = None,
+    ) -> None:
         self._config = config
         self._dashboard = dashboard
+        self._stats_provider = stats_provider
+        self._page_html = page_html
         self._nonce = secrets.token_hex(16)
         self._httpd: ThreadingHTTPServer | None = None
         self._thread: threading.Thread | None = None
@@ -273,6 +399,24 @@ class LeaderboardSubmitServer:
             self.port = port
             self.submit_url = f"http://{str(host)}:{port}/submit/{self._nonce}"
         return self.submit_url
+
+    @property
+    def page_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/"
+
+    @property
+    def submit_path(self) -> str:
+        return f"/submit/{self._nonce}"
+
+    def set_page_html(self, html: str) -> None:
+        self._page_html = html
+
+    def current_stats(self) -> LocalStats | None:
+        if self._stats_provider is not None:
+            return self._stats_provider()
+        if self._dashboard is None:
+            return None
+        return collect_all_time_stats(self._dashboard)
 
     def start(self) -> str:
         """Bind, then serve in a daemon thread owned by this process."""
@@ -344,7 +488,7 @@ class LeaderboardSubmitServer:
         return True
 
     def preview(self) -> dict[str, Any]:
-        stats = collect_all_time_stats(self._dashboard)
+        stats = self.current_stats()
         return {
             "submitUrl": self.submit_url,
             "available": stats is not None,
@@ -383,7 +527,7 @@ def _build_handler(server: LeaderboardSubmitServer) -> type[BaseHTTPRequestHandl
             username = self._read_username()
             if username is None:
                 return
-            stats = collect_all_time_stats(server._dashboard)
+            stats = server.current_stats()
             if stats is None:
                 self._respond(
                     409,
@@ -404,6 +548,9 @@ def _build_handler(server: LeaderboardSubmitServer) -> type[BaseHTTPRequestHandl
             self._respond(200, result)
 
         def do_GET(self) -> None:  # noqa: N802 - name fixed by BaseHTTPRequestHandler
+            if self.path == "/" and server._page_html is not None:
+                self._respond_html(server._page_html)
+                return
             self._respond(405, {"ok": False, "error": "Use POST."})
 
         def log_message(self, format: str, *args: Any) -> None:
@@ -433,6 +580,15 @@ def _build_handler(server: LeaderboardSubmitServer) -> type[BaseHTTPRequestHandl
                 )
                 return None
             return username
+
+        def _respond_html(self, html: str) -> None:
+            body = html.encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(body)
 
         def _respond(self, status: int, payload: dict[str, Any]) -> None:
             body = json.dumps(payload).encode("utf-8")

@@ -1189,6 +1189,8 @@ class ProjectDrilldown:
     takeaways: list[str]
     file_impact: list[FileImpactEntry] = field(default_factory=list, repr=False)
     sessions: list[SessionDrilldown] = field(default_factory=list, repr=False)
+    policy_filename: str = ""
+    policy_markdown: str = field(default="", repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1202,6 +1204,8 @@ class ProjectDrilldown:
             "takeaways": self.takeaways,
             "file_impact": [entry.to_dict() for entry in self.file_impact],
             "sessions": [session.to_dict() for session in self.sessions],
+            "policy_filename": self.policy_filename,
+            "policy_markdown": self.policy_markdown,
         }
 
 
@@ -1240,6 +1244,60 @@ class SourceHealth:
 
 
 @dataclass(frozen=True)
+class CommitSession:
+    session_id: str
+    started_at: datetime | None
+    model: str | None
+    source: str
+    estimated_cost_usd: float
+    total_tokens: int
+    requests: int
+    edit_count: int = 0
+    file_count: int = 0
+    top_files: tuple[str, ...] = ()
+    top_tools: tuple[str, ...] = ()
+    tool_calls: int = 0
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "session_id": self.session_id,
+            "started_at": self.started_at.isoformat() if self.started_at else None,
+            "model": self.model,
+            "source": self.source,
+            "estimated_cost_usd": self.estimated_cost_usd,
+            "total_tokens": self.total_tokens,
+            "requests": self.requests,
+            "edit_count": self.edit_count,
+            "file_count": self.file_count,
+            "top_files": list(self.top_files),
+            "top_tools": list(self.top_tools),
+            "tool_calls": self.tool_calls,
+        }
+
+
+@dataclass(frozen=True)
+class RecentCommit:
+    hash: str
+    short_hash: str
+    committed_at: datetime
+    subject: str
+    estimated_cost_usd: float = 0.0
+    sessions: int = 0
+    session_details: tuple[CommitSession, ...] = ()
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "hash": self.hash,
+            "short_hash": self.short_hash,
+            "committed_at": self.committed_at.isoformat(),
+            "subject": self.subject,
+            "estimated_cost_usd": self.estimated_cost_usd,
+            "sessions": self.sessions,
+            "session_details": [session.to_dict() for session in self.session_details],
+        }
+
+
+@dataclass(frozen=True)
 class DashboardData:
     generated_at: datetime
     windows: list[DashboardWindow] = field(default_factory=list, repr=False)
@@ -1258,6 +1316,7 @@ class DashboardData:
     regression_stdout: list[str] | None = None
     source_health: list[SourceHealth] = field(default_factory=list)
     telemetry: "TelemetryReport | None" = None
+    recent_commits: list["RecentCommit"] = field(default_factory=list, repr=False)
 
     def __post_init__(self) -> None:
         if not self.scopes and self.windows:
@@ -1293,4 +1352,5 @@ class DashboardData:
             "regression_stdout": self.regression_stdout,
             "source_health": [item.to_dict() for item in self.source_health],
             "telemetry": self.telemetry.to_dict() if self.telemetry else None,
+            "recent_commits": [commit.to_dict() for commit in self.recent_commits],
         }

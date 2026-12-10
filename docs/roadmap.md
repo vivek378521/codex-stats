@@ -90,7 +90,8 @@ These were built and then removed as unreached surface area. Do not reintroduce 
 without a concrete use case:
 
 - JSON export, import, and multi-machine merge
-- CLI flags for output path, headless mode, or source filtering
+- CLI flags for output path, headless mode, or source filtering (helper registration and
+  protocol handling are separate exceptions used by the website buttons)
 
 ## Known Limits
 

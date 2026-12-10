@@ -12,12 +12,14 @@ from typing import Any
 
 from .metrics import DEFAULT_IDLE_BRANCH_DAYS, UNIDENTIFIED_VENDOR_LABEL
 from .models import (
+    CommitSession,
     DashboardData,
     DashboardScope,
     DashboardWindow,
     FileImpactEntry,
     HeatmapCell,
     ProjectDrilldown,
+    RecentCommit,
     SessionDrilldown,
 )
 from .sources import source_label
@@ -319,6 +321,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
             "</details>"
         )
     telemetry_html = _format_telemetry_panel(dashboard.telemetry)
+    recent_commits_html = _format_recent_commits(dashboard.recent_commits)
     scope_sections = "".join(        "".join(
             _format_dashboard_window_section(
                 window,
@@ -358,6 +361,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
         '<button class="action-button wrapped-open-button" type="button" data-action="open-wrapped">'
         "Token Wrapped</button>"
     )
+    policy_dialog = _format_policy_dialog()
     leaderboard_json = "null"
     leaderboard_button = ""
     leaderboard_dialog = ""
@@ -630,6 +634,150 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       margin: 2px 0 0;
       color: var(--muted);
       font-size: 0.92rem;
+    }}
+    .recent-commits-panel {{
+      margin-top: 18px;
+      padding: 18px 20px;
+    }}
+    .recent-commits-head {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 18px;
+      align-items: flex-end;
+      justify-content: space-between;
+    }}
+    .recent-commits-head h2 {{
+      margin: 0;
+      font-size: 1.15rem;
+    }}
+    .recent-commits-head .panel-hint {{
+      margin: 0;
+      max-width: 54ch;
+    }}
+    .commit-list {{
+      display: grid;
+      gap: 0;
+      margin-top: 12px;
+    }}
+    .commit-item {{
+      border-top: 1px solid var(--line);
+    }}
+    .commit-item:first-child {{
+      border-top: 0;
+    }}
+    .commit-row {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      align-items: baseline;
+      width: 100%;
+      padding: 10px 6px;
+      border: 0;
+      border-radius: 12px;
+      background: transparent;
+      color: inherit;
+      font: inherit;
+      text-align: left;
+    }}
+    button.commit-row {{
+      cursor: pointer;
+    }}
+    button.commit-row:hover {{
+      background: rgba(15, 118, 110, 0.06);
+      transform: none;
+    }}
+    .commit-id {{
+      min-width: 116px;
+      color: var(--accent-2);
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 12px;
+    }}
+    .commit-id span {{
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-family: inherit;
+      font-size: 11px;
+    }}
+    .commit-subject {{
+      flex: 1 1 260px;
+      min-width: 0;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }}
+    .commit-cost {{
+      margin-left: auto;
+      text-align: right;
+    }}
+    .commit-cost strong {{
+      display: block;
+      font-size: 1rem;
+    }}
+    .commit-cost span {{
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      margin-top: 2px;
+    }}
+    .commit-expand-label {{
+      color: var(--accent) !important;
+      font-weight: 700;
+    }}
+    .commit-sessions {{
+      display: grid;
+      gap: 4px;
+      margin: 0 0 10px;
+      padding: 4px 14px 8px;
+      border-left: 2px solid rgba(15, 118, 110, 0.22);
+    }}
+    .commit-sessions[hidden] {{
+      display: none;
+    }}
+    .commit-session {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 16px;
+      align-items: flex-start;
+      padding: 9px 0;
+      border-top: 1px solid var(--line);
+    }}
+    .commit-session:first-child {{
+      border-top: 0;
+    }}
+    .commit-session-main {{
+      flex: 1 1 300px;
+      min-width: 0;
+    }}
+    .commit-session-meta {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 10px;
+      color: var(--muted);
+      font-size: 11px;
+    }}
+    .commit-session-meta code {{
+      color: var(--accent-2);
+    }}
+    .commit-session-main p {{
+      margin: 5px 0 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+    }}
+    .commit-session-cost {{
+      margin-left: auto;
+      text-align: right;
+    }}
+    .commit-session-cost strong {{
+      display: block;
+      font-size: 0.95rem;
+    }}
+    .commit-session-cost span {{
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
     }}
     .copy-feedback {{
       color: var(--muted);
@@ -1250,6 +1398,13 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       line-height: 1.5;
       max-width: 54ch;
     }}
+    .project-actions {{
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: flex-end;
+    }}
     .session-row {{
       cursor: pointer;
     }}
@@ -1545,6 +1700,76 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     .leaderboard-dialog::backdrop {{
       background: rgba(31, 26, 23, 0.42);
     }}
+    .policy-dialog {{
+      width: min(760px, calc(100vw - 24px));
+      max-height: min(88vh, 900px);
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: var(--panel-strong);
+      color: var(--ink);
+      box-shadow: 0 30px 80px rgba(75, 56, 40, 0.28);
+    }}
+    .policy-dialog::backdrop {{
+      background: rgba(31, 26, 23, 0.42);
+    }}
+    .policy-dialog-shell {{
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 24px 26px 22px;
+      max-height: min(88vh, 900px);
+    }}
+    .policy-dialog-head {{
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+    }}
+    .policy-dialog-head h2 {{
+      margin: 0;
+      font-size: 22px;
+    }}
+    .policy-eyebrow {{
+      margin: 0 0 4px;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 700;
+    }}
+    .policy-filename {{
+      margin: 5px 0 0;
+      color: var(--muted);
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 13px;
+      word-break: break-all;
+    }}
+    .policy-markdown {{
+      margin: 0;
+      padding: 16px 18px;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: #1f1a17;
+      color: #fffaf2;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 12.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }}
+    .policy-actions {{
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }}
+    .policy-feedback {{
+      margin-right: auto;
+      color: var(--muted);
+      font-size: 13px;
+    }}
     .leaderboard-form {{
       display: flex;
       flex-direction: column;
@@ -1691,11 +1916,13 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
         </div>
         <p class="toolbar-note">Generated {escape(generated_at)}</p>
       </div>
+      {recent_commits_html}
       <p class="print-note" data-print-note>PDF export prints the active tab as a report.</p>
     </section>
     {scope_sections}
     <div class="footer">Generated by codex-stats</div>
   </main>
+  {policy_dialog}
   {leaderboard_dialog}
   {wrapped_dialog}
   <script>
@@ -1719,6 +1946,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     let activeView = document.body.dataset.defaultView || "visual";
     let expandedForPrint = [];
     let pendingPrintTitle = null;
+    let activeProjectPolicy = null;
 
     function activeSectionId() {{
       return activeScope + "-" + activeWindow;
@@ -2029,6 +2257,97 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       setFeedback("Telemetry report downloaded. Nothing was uploaded.");
     }}
 
+    function openProjectPolicy(button) {{
+      const panel = button.closest("[data-project-panel]");
+      const payloadElement = panel?.querySelector("[data-policy-json]");
+      const dialog = document.querySelector("[data-policy-dialog]");
+      if (!payloadElement || !dialog) {{
+        setFeedback("No policy is available for this project yet.");
+        return;
+      }}
+      let payload = null;
+      try {{
+        payload = JSON.parse(payloadElement.textContent || "{{}}");
+      }} catch (error) {{
+        setFeedback("The project policy could not be read.");
+        return;
+      }}
+      if (!payload?.content || !payload?.filename) {{
+        setFeedback("No policy is available for this project yet.");
+        return;
+      }}
+      activeProjectPolicy = payload;
+      const title = dialog.querySelector("[data-policy-title]");
+      const filename = dialog.querySelector("[data-policy-filename]");
+      const markdown = dialog.querySelector("[data-policy-markdown]");
+      const feedback = dialog.querySelector("[data-policy-feedback]");
+      if (title) title.textContent = `Policy for ${{payload.project || "this project"}}`;
+      if (filename) filename.textContent = payload.filename;
+      if (markdown) markdown.textContent = payload.content;
+      if (feedback) feedback.textContent = "Existing AGENTS.md/CLAUDE.md is never changed.";
+      if (typeof dialog.showModal === "function") {{
+        dialog.showModal();
+      }} else {{
+        dialog.setAttribute("open", "");
+      }}
+    }}
+
+    async function copyTextWithFallback(text) {{
+      if (navigator.clipboard?.writeText) {{
+        try {{
+          await navigator.clipboard.writeText(text);
+          return true;
+        }} catch (error) {{
+        }}
+      }}
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "readonly");
+      textarea.style.position = "absolute";
+      textarea.style.left = "-9999px";
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand("copy");
+      textarea.remove();
+      return copied;
+    }}
+
+    async function copyProjectPolicy() {{
+      const feedback = document.querySelector("[data-policy-feedback]");
+      if (!activeProjectPolicy?.content) {{
+        if (feedback) feedback.textContent = "No policy is available for this project yet.";
+        return;
+      }}
+      try {{
+        const copied = await copyTextWithFallback(activeProjectPolicy.content);
+        if (feedback) {{
+          feedback.textContent = copied
+            ? "Policy copied to clipboard. Existing instructions were not changed."
+            : "Copy failed. Select the markdown and copy it manually.";
+        }}
+      }} catch (error) {{
+        if (feedback) feedback.textContent = "Copy failed. Select the markdown and copy it manually.";
+      }}
+    }}
+
+    function downloadProjectPolicy() {{
+      const feedback = document.querySelector("[data-policy-feedback]");
+      if (!activeProjectPolicy?.content || !activeProjectPolicy?.filename) {{
+        if (feedback) feedback.textContent = "No policy is available for this project yet.";
+        return;
+      }}
+      const blob = new Blob([activeProjectPolicy.content], {{ type: "text/markdown;charset=utf-8" }});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = activeProjectPolicy.filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      if (feedback) feedback.textContent = `Downloaded ${{activeProjectPolicy.filename}}. Existing instructions were not changed.`;
+    }}
+
     async function copySummary() {{
       const content = dashboardSummaries[activeSectionId()];
       if (!content) {{
@@ -2078,9 +2397,33 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     document.querySelector('[data-action="toggle-export"]')?.addEventListener("click", () => {{
       exportMenu?.classList.toggle("is-open");
     }});
+    document.querySelectorAll("[data-commit-toggle]").forEach((button) => {{
+      button.addEventListener("click", () => {{
+        const item = button.closest("[data-commit-item]");
+        const panel = item?.querySelector("[data-commit-sessions]");
+        if (!panel) return;
+        const expanded = button.getAttribute("aria-expanded") === "true";
+        button.setAttribute("aria-expanded", String(!expanded));
+        panel.hidden = expanded;
+        const label = button.querySelector("[data-commit-expand-label]");
+        if (label) label.textContent = expanded ? "Show sessions" : "Hide sessions";
+      }});
+    }});
     document.querySelector('[data-action="copy-summary"]')?.addEventListener("click", copySummary);
     document.querySelector('[data-action="download-telemetry-json"]')?.addEventListener("click", () => downloadTelemetryReport("json"));
     document.querySelector('[data-action="download-telemetry-md"]')?.addEventListener("click", () => downloadTelemetryReport("markdown"));
+    document.querySelectorAll("[data-policy-button]").forEach((button) => {{
+      button.addEventListener("click", () => openProjectPolicy(button));
+    }});
+    const policyDialog = document.querySelector("[data-policy-dialog]");
+    if (policyDialog) {{
+      policyDialog.querySelector("[data-policy-close]")?.addEventListener("click", () => policyDialog.close());
+      policyDialog.querySelector("[data-policy-copy]")?.addEventListener("click", copyProjectPolicy);
+      policyDialog.querySelector("[data-policy-download]")?.addEventListener("click", downloadProjectPolicy);
+      policyDialog.addEventListener("click", (event) => {{
+        if (event.target === policyDialog) policyDialog.close();
+      }});
+    }}
     document.querySelector('[data-action="pdf"]')?.addEventListener("click", () => {{
       exportMenu?.classList.remove("is-open");
       beforePrint();
@@ -2254,6 +2597,27 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
 </body>
 </html>
 """
+
+
+def _format_policy_dialog() -> str:
+    return """  <dialog class="policy-dialog" data-policy-dialog aria-labelledby="policy-title">
+    <div class="policy-dialog-shell">
+      <div class="policy-dialog-head">
+        <div>
+          <p class="policy-eyebrow">Agent policy</p>
+          <h2 id="policy-title" data-policy-title>Project policy</h2>
+          <p class="policy-filename" data-policy-filename></p>
+        </div>
+        <button class="action-button" type="button" data-policy-close>Close</button>
+      </div>
+      <pre class="policy-markdown" data-policy-markdown></pre>
+      <div class="policy-actions">
+        <span class="policy-feedback" data-policy-feedback>Existing AGENTS.md/CLAUDE.md is never changed.</span>
+        <button class="action-button" type="button" data-policy-copy>Copy markdown</button>
+        <button class="action-button primary" type="button" data-policy-download>Download file</button>
+      </div>
+    </div>
+  </dialog>"""
 
 
 def _format_leaderboard_dialog() -> str:
@@ -3368,6 +3732,79 @@ def _render_efficiency_trend_panel(window) -> str:
     )
     return f'<section class="panel" data-view="stats"><header class="panel-header"><h2>Efficiency Trend</h2></header><div class="panel-body"><table class="data-table"><thead><tr><th>Window</th><th>Cost/1k</th><th>Read:Write</th><th>Read-only spend</th><th>Cache</th></tr></thead><tbody>{rows}</tbody></table></div></section>'
 
+def _format_recent_commits(commits: list[RecentCommit]) -> str:
+    if not commits:
+        return ""
+    rows: list[str] = []
+    for commit in commits:
+        sessions_html = ""
+        expand_hint = ""
+        if commit.session_details:
+            session_rows = "".join(
+                _format_commit_session(session) for session in commit.session_details
+            )
+            sessions_html = (
+                '<div class="commit-sessions" data-commit-sessions hidden>'
+                f"{session_rows}</div>"
+            )
+            expand_hint = '<span class="commit-expand-label" data-commit-expand-label>Show sessions</span>'
+        row_content = f"""
+          <div class="commit-id"><code>{escape(commit.short_hash)}</code><span>{escape(_fmt_short_dt(commit.committed_at))}</span></div>
+          <div class="commit-subject">{escape(commit.subject)}</div>
+          <div class="commit-cost"><strong>${commit.estimated_cost_usd:.2f}</strong><span>{commit.sessions} session{'s' if commit.sessions != 1 else ''}</span>{expand_hint}</div>
+        """
+        if commit.session_details:
+            row = (
+                '<button class="commit-row" type="button" data-commit-toggle '
+                f'aria-expanded="false" aria-label="Toggle sessions for {escape(commit.subject)}">'
+                f"{row_content}</button>"
+            )
+        else:
+            row = f'<div class="commit-row">{row_content}</div>'
+        rows.append(f'<div class="commit-item" data-commit-item>{row}{sessions_html}</div>')
+    return f"""
+    <section class="panel recent-commits-panel" aria-label="Recent commits">
+      <div class="recent-commits-head">
+        <div>
+          <p class="section-kicker">Recent commits</p>
+          <h2>What work cost</h2>
+        </div>
+        <p class="panel-hint">Estimated agent spend mapped to the nearest commit by session end time. Expand a commit to see the sessions behind it.</p>
+      </div>
+      <div class="commit-list">{''.join(rows)}</div>
+    </section>
+    """
+
+
+def _format_commit_session(session: CommitSession) -> str:
+    started = escape(_fmt_short_dt(session.started_at)) if session.started_at else "unknown time"
+    files = ", ".join(session.top_files)
+    extra = session.file_count - len(session.top_files)
+    if extra > 0:
+        files = f"{files} +{extra} more"
+    if session.edit_count:
+        edit_label = "edit" if session.edit_count == 1 else "edits"
+        work = f"{session.edit_count} {edit_label} across {session.file_count} file{'s' if session.file_count != 1 else ''}"
+        if files:
+            work = f"{work}: {escape(files)}"
+    elif session.tool_calls:
+        work = f"{session.tool_calls} tool call{'s' if session.tool_calls != 1 else ''}"
+        if session.top_tools:
+            work = f"{work}: {escape(', '.join(session.top_tools))}"
+    else:
+        work = "No file edits or tool calls"
+    source = escape(source_label(session.source))
+    return f"""
+      <div class="commit-session">
+        <div class="commit-session-main">
+          <div class="commit-session-meta"><code>{escape(session.session_id[:10])}</code><span>{started}</span><span>{escape(session.model or 'unknown')}</span><span>{source}</span></div>
+          <p>{work}</p>
+        </div>
+        <div class="commit-session-cost"><strong>${session.estimated_cost_usd:.2f}</strong><span>{session.total_tokens:,} tokens · {session.requests} req</span></div>
+      </div>
+    """
+
+
 def _format_dashboard_window_section(
     window: DashboardWindow,
     *,
@@ -3917,6 +4354,19 @@ def _format_project_panel(project_id: str, drilldown: ProjectDrilldown) -> str:
         for entry in drilldown.history
     ) or '<tr><td colspan="5">No data</td></tr>'
     file_impact_html = _format_project_file_impact(drilldown.file_impact)
+    policy_button = ""
+    policy_payload = ""
+    if drilldown.policy_markdown and drilldown.policy_filename:
+        policy_button = (
+            '<button class="action-button" type="button" data-policy-button '
+            'title="Downloads a new policy file; existing AGENTS.md/CLAUDE.md is never changed.">'
+            "Generate policy file</button>"
+        )
+        policy_payload = (
+            '<script type="application/json" data-policy-json>'
+            f"{_json_for_script({'project': drilldown.name, 'filename': drilldown.policy_filename, 'content': drilldown.policy_markdown})}"
+            "</script>"
+        )
     return f"""
     <div class="project-panel" data-project-panel="{escape(project_id)}">
       <div class="project-meta">
@@ -3924,8 +4374,12 @@ def _format_project_panel(project_id: str, drilldown: ProjectDrilldown) -> str:
           <h3>{escape(drilldown.name)}</h3>
           <p>{escape(drilldown.insights.suggestion)} Possible savings: ${drilldown.insights.possible_savings_usd:.2f}.</p>
         </div>
-        <div class="delta-badge">Top model: {escape(drilldown.summary.top_model or 'unknown')}</div>
+        <div class="project-actions">
+          {policy_button}
+          <div class="delta-badge">Top model: {escape(drilldown.summary.top_model or 'unknown')}</div>
+        </div>
       </div>
+      {policy_payload}
       <div class="metric" style="margin-bottom: 16px;">
         <span class="label">Key Takeaways</span>
         <ul class="takeaway-list">{''.join(f"<li>{escape(item)}</li>" for item in drilldown.takeaways)}</ul>
