@@ -34,6 +34,7 @@ from .models import (
     LeakEntry,
     LeakSummary,
     OutcomeSummary,
+    ProjectCostChange,
     ProjectDrilldown,
     RegressionDiff,
     RunwayInfo,
@@ -65,7 +66,7 @@ def uses_recorded_cost(detail: SessionDetails) -> bool:
 
 def estimate_detail_cost(detail: SessionDetails, pricing: PricingConfig) -> float:
     if uses_recorded_cost(detail):
-        return round(detail.recorded_cost_usd or 0.0, 4)
+        return detail.recorded_cost_usd or 0.0
     rates, _ = pricing.rates_for(detail.session.source, detail.session.model)
     return rates.cost_for(detail.token_split())
 
@@ -272,16 +273,41 @@ def summarize_source_daily_from_details(
     return points
 
 
+def _project_entries_by_key(details: list[SessionDetails], pricing: PricingConfig) -> list[BreakdownEntry]:
+    grouped: dict[str, list[SessionDetails]] = defaultdict(list)
+    for detail in details:
+        grouped[detail.session.project_key or detail.session.project_name].append(detail)
+    return _build_breakdown(grouped, pricing)
+
+
+def summarize_project_cost_change(
+    current: list[SessionDetails], previous: list[SessionDetails], pricing: PricingConfig, net_change: float,
+) -> ProjectCostChange | None:
+    if not current or not previous or round(net_change, 2) == 0:
+        return None
+    now = {entry.name: entry for entry in _project_entries_by_key(current, pricing)}
+    then = {entry.name: entry for entry in _project_entries_by_key(previous, pricing)}
+    empty = BreakdownEntry("", 0, 0, 0, 0.0)
+    # Rank by movement in the direction of the net change. A project can offset
+    # another, so its own increase can exceed the dashboard's net increase.
+    direction = 1 if net_change > 0 else -1
+
+    def contribution(key: str) -> float:
+        return direction * (now.get(key, empty).estimated_cost_usd - then.get(key, empty).estimated_cost_usd)
+
+    key = max(sorted(now.keys() | then.keys()), key=contribution)
+    if not key or round(contribution(key), 2) <= 0:
+        return None
+    label = _project_labels(current + previous).get(key, key)
+    return ProjectCostChange(label, now.get(key, empty), then.get(key, empty))
+
+
 def summarize_projects_from_details(
     details: list[SessionDetails],
     pricing: PricingConfig | None = None,
 ) -> list[BreakdownEntry]:
-    pricing = pricing or PricingConfig()
-    grouped: dict[str, list[SessionDetails]] = defaultdict(list)
     labels = _project_labels(details)
-    for detail in details:
-        grouped[detail.session.project_key or detail.session.project_name].append(detail)
-    entries = _build_breakdown(grouped, pricing)
+    entries = _project_entries_by_key(details, pricing or PricingConfig())
     return [
         BreakdownEntry(
             name=labels.get(entry.name, entry.name),

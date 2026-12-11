@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.26.0] - 2026-12-11
+
+- Summary now explains changes in estimated spend for each tool and time range. Expand the project name to compare its sessions, tokens, and cost with the previous period.
+
 ## [1.25.0] - 2026-12-11
 
 - The dashboard opens on Summary. Graphs, Stats, and all-time Token Wrapped are available from the toolbar.

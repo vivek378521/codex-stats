@@ -546,6 +546,10 @@ def format_dashboard_html(
     body[data-view="visual"] [data-view="stats"] {{ display: none; }}
     body[data-view="stats"] [data-view="visual"] {{ display: none; }}
     .usage-summary {{ display: none; overflow-wrap: anywhere; }}
+    .cost-change {{ margin-top: 16px; }}
+    .cost-change summary {{ cursor: pointer; line-height: 1.6; }}
+    .cost-change summary strong {{ text-decoration: underline; text-underline-offset: 3px; }}
+    .cost-change table {{ margin-top: 12px; }}
     .usage-summary h2 {{ margin: 0; }}
     .usage-summary .chart-card {{ margin-top: 16px; }}
     .window.is-active .usage-summary, .window.is-active .usage-summary * {{ animation: none !important; }}
@@ -3877,6 +3881,34 @@ def _format_commit_session(session: CommitSession) -> str:
     """
 
 
+def _format_project_cost_change(window: DashboardWindow) -> str:
+    change = window.project_cost_change
+    if change is None:
+        return ""
+    delta = window.comparison.cost_delta_usd
+    direction = "Up" if delta > 0 else "Down"
+    movement = "rose" if delta > 0 else "fell"
+    difference = abs(change.current.estimated_cost_usd - change.previous.estimated_cost_usd)
+    rows = "".join(
+        f'<tr><th scope="row">{escape(label)}</th><td>{entry.sessions:,}</td>'
+        f'<td>{entry.total_tokens:,}</td><td>${entry.estimated_cost_usd:,.2f}</td></tr>'
+        for label, entry in (
+            (window.comparison.current.label, change.current),
+            (window.comparison.previous.label, change.previous),
+        )
+    )
+    return f"""
+        <details class="cost-change">
+          <summary>{direction} ${abs(delta):,.2f} vs. {escape(window.comparison.previous.label)}.
+            Spend on <strong>{escape(change.name)}</strong> {movement} by ${difference:,.2f}.</summary>
+          <div class="table-wrap"><table aria-label="Cost breakdown for {escape(change.name)}">
+            <thead><tr><th>Period</th><th>Sessions</th><th>Tokens</th><th>Estimated cost</th></tr></thead>
+            <tbody>{rows}</tbody>
+          </table></div>
+        </details>
+    """
+
+
 def _format_dashboard_window_section(
     window: DashboardWindow,
     *,
@@ -4032,6 +4064,7 @@ def _format_dashboard_window_section(
               {cost_note}</div>
             {project_metric}
           </div>
+          {_format_project_cost_change(window)}
         """
         if _active_day_count(window) >= 2:
             summary_body += f'<div class="chart-card"><h3>Daily token usage</h3>{token_trend_svg}</div>'

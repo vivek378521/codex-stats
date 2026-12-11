@@ -371,6 +371,13 @@ class BreakdownEntry:
 
 
 @dataclass(frozen=True)
+class ProjectCostChange:
+    name: str
+    current: BreakdownEntry
+    previous: BreakdownEntry
+
+
+@dataclass(frozen=True)
 class BranchActivity:
     """Tokens and spend for one branch of one repository.
 
@@ -922,6 +929,7 @@ class DashboardWindow:
     outcomes: "OutcomeSummary | None" = None
     context_hygiene: "ContextHygieneSummary | None" = None
     waste: "WasteSummary | None" = None
+    project_cost_change: ProjectCostChange | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -929,6 +937,7 @@ class DashboardWindow:
             "label": self.label,
             "description": self.description,
             "comparison_label": self.comparison_label,
+            "project_cost_change": asdict(self.project_cost_change) if self.project_cost_change else None,
             "summary": self.summary.to_dict(),
             "comparison": self.comparison.to_dict(),
             "projects": [entry.to_dict() for entry in self.projects],

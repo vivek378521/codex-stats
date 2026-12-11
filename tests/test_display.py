@@ -419,6 +419,45 @@ class IdleLabelTest(unittest.TestCase):
         self.assertEqual(_fmt_idle(75), "2 mo ago")
 
 
+class SummaryCostChangeTest(unittest.TestCase):
+    def week(self, current, previous):
+        return _build_window(
+            key="week", label="Week", description="", current_details=current, previous_details=previous,
+            current_label="last 7 days", previous_label="previous 7 days", trend_days=7,
+            all_details=current + previous, pricing=None, now=NOW,
+        )
+
+    def test_increase_finds_largest_change_even_outside_top_projects(self) -> None:
+        steady = [detail(project=f"steady-{i}", total_tokens=500_000, recorded_cost_usd=20) for i in range(11)]
+        current = steady + [detail(project="new&small", total_tokens=10, recorded_cost_usd=8)]
+        previous = steady + [detail(project="finished", recorded_cost_usd=5)]
+        week = self.week(current, previous)
+        change = week.project_cost_change
+        self.assertEqual(week.comparison.cost_delta_usd, 3)
+        self.assertEqual(change.name, "new&small")
+        self.assertEqual(change.previous.sessions, 0)
+        self.assertEqual(change.current.estimated_cost_usd, 8)
+        html = format_dashboard_html(DashboardData(generated_at=NOW, windows=[week]))
+        self.assertIn("Up $3.00 vs. previous 7 days", html)
+        self.assertIn("new&amp;small</strong> rose by $8.00", html)
+
+    def test_decrease_matches_paths_and_includes_departed_projects(self) -> None:
+        week = self.week([detail(project="new/api", recorded_cost_usd=2)],
+                         [detail(project="old/api", recorded_cost_usd=9)])
+        change = week.project_cost_change
+        self.assertEqual(change.name, "old/api")
+        self.assertEqual(change.current.sessions, 0)
+        self.assertEqual(change.previous.sessions, 1)
+        html = format_dashboard_html(DashboardData(generated_at=NOW, windows=[week]))
+        self.assertIn("Down $7.00 vs. previous 7 days", html)
+        self.assertIn("old/api</strong> fell by $9.00", html)
+
+    def test_no_comparison_with_missing_period_or_no_visible_change(self) -> None:
+        data = [detail(recorded_cost_usd=2.001)]
+        for current, previous in [(data, []), ([], data), (data, data), (data, [detail(recorded_cost_usd=2)])]:
+            self.assertIsNone(self.week(current, previous).project_cost_change)
+
+
 class DashboardStructureTest(unittest.TestCase):
     def _render(self, details: list[SessionDetails], **dashboard_kwargs) -> str:
         return format_dashboard_html(

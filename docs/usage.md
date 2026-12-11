@@ -63,6 +63,12 @@ failed-send telemetry files; IDs, hashes, device IDs, and session IDs are exclud
 
 ## Cost
 
+Summary compares the selected day, week, or month with the preceding period for the same
+tool selection. Expand the project name to see its sessions, tokens, and estimated cost
+in both periods. Individual projects can move in opposite directions, so a single
+project’s change can exceed the overall change. The comparison appears when both
+periods have sessions and the difference is visible to the cent.
+
 Cost is estimated per token component (fresh input, cache reads, cache writes, output)
 using the December 11, 2026 snapshot. Estimates use standard short-context text rates,
 the shorter cache-write duration where applicable, and DeepSeek off-peak rates. Longer
