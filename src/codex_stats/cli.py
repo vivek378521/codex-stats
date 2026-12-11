@@ -2,17 +2,20 @@ from __future__ import annotations
 
 import argparse
 import os
+import subprocess
 import webbrowser
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .commits import collect_recent_commits
 from .config import (
     BudgetConfig,
     ConfigError,
     Paths,
     PricingConfig,
     load_budget_config,
-    load_pricing_config,
+    load_pricing_or_default,
 )
 from .display import format_dashboard_html
 from .ingest import ENV_MAX_SESSIONS
@@ -21,10 +24,12 @@ from .leaderboard import (
     ENV_IDLE_TIMEOUT,
     LeaderboardConfig,
     LeaderboardSubmitServer,
+    total_page_html,
 )
 from .metrics import (
     DEFAULT_IDLE_BRANCH_DAYS,
     estimate_detail_cost,
+    filter_details_by_project,
     local_date,
     summarize_activity_heatmap_from_details,
     summarize_badges,
@@ -63,9 +68,18 @@ from .models import (
     SessionDetails,
     SourceHealth,
 )
+from .policy import (
+    apply_policy,
+    collect_policy_findings,
+    format_policy_report,
+    policy_output_path,
+    render_policy_block,
+)
+from .protocol import install_protocol_handler, protocol_action
 from .sources import Source, iter_sources
 from .state import IngestCache, Snapshot, StateStore, ingest_fingerprint
 from .telemetry import build_telemetry_report, write_telemetry_report
+from .totals import compute_total_stats
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,19 +87,63 @@ def build_parser() -> argparse.ArgumentParser:
         prog="codex-stats",
         description="Open a local coding-agent usage dashboard in the browser.",
     )
-    parser.add_argument(
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument(
+        "--install-helper",
+        action="store_true",
+        help="Register the codexstats:// protocol handler used by the leaderboard website.",
+    )
+    actions.add_argument(
+        "--protocol-url",
+        metavar="URL",
+        help="Handle a codexstats:// URL. Used by the registered helper.",
+    )
+    actions.add_argument(
+        "--calculate-total",
+        action="store_true",
+        help="Calculate the all-time token total and open the publish dialog.",
+    )
+    actions.add_argument(
         "--telemetry-report",
         action="store_true",
         help="Write a local JSON and Markdown report of what each coding agent harness sends off this machine.",
+    )
+    actions.add_argument(
+        "--policy",
+        action="store_true",
+        help="Generate repo-specific agent instructions from repeated waste in this repository.",
+    )
+    parser.add_argument(
+        "--write",
+        action="store_true",
+        help="Write the generated policy to a new AGENTS.codex-stats.md/CLAUDE.codex-stats.md file. Requires --policy.",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Update the managed codex-stats block inside existing AGENTS.md/CLAUDE.md. Requires --policy.",
     )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if (args.write or args.overwrite) and not args.policy:
+        parser.error("--write and --overwrite require --policy")
+    if args.install_helper:
+        location = install_protocol_handler()
+        print(f"Registered codexstats://calculate and codexstats://dashboard at {location}")
+        return 0
+    if args.protocol_url is not None:
+        return _handle_protocol_url(args.protocol_url)
+    if args.calculate_total:
+        return _run_total_flow()
     paths = Paths.discover()
     if args.telemetry_report:
         return _run_telemetry_report(paths)
+    if args.policy:
+        return _run_policy(paths, write=args.write, overwrite=args.overwrite)
 
     dashboard = _build_dashboard(paths)
     submit_server = _start_leaderboard(dashboard)
@@ -101,12 +159,79 @@ def main(argv: list[str] | None = None) -> int:
     return _run_submit_endpoint(submit_server)
 
 
+def _handle_protocol_url(url: str) -> int:
+    try:
+        action = protocol_action(url)
+    except ValueError as error:
+        print(f"Ignoring invalid helper URL: {error}")
+        return 2
+    if action == "calculate":
+        return _run_total_flow()
+    return _run_dashboard_flow()
+
+
+def _run_total_flow() -> int:
+    stats = compute_total_stats()
+    print(f"All-time tokens: {stats.total_tokens:,}")
+    config = LeaderboardConfig.for_helper()
+    if config is None or stats.total_tokens <= 0 or not stats.clis:
+        print("Nothing to publish, or leaderboard submissions are disabled on this machine.")
+        return 0
+    server = LeaderboardSubmitServer(config, stats_provider=lambda: stats)
+    server.bind()
+    server.set_page_html(total_page_html(stats, server.submit_path))
+    print(f"Open the publish dialog at {server.page_url}")
+    if not webbrowser.open_new(server.page_url):
+        print(f"No browser could be opened automatically. Open this URL: {server.page_url}")
+    try:
+        server.serve_until_idle(_idle_timeout_seconds())
+    except KeyboardInterrupt:
+        print("\nPublish dialog closed.")
+    finally:
+        server.close()
+    return 0
+
+
 def _run_telemetry_report(paths: Paths) -> int:
     report = build_telemetry_report(paths)
     json_path, markdown_path = write_telemetry_report(report, paths.output_dir)
     print(report.to_terminal())
     print(f"Wrote JSON report to {json_path}")
     print(f"Wrote Markdown report to {markdown_path}")
+    return 0
+
+
+def _run_policy(paths: Paths, *, write: bool = False, overwrite: bool = False) -> int:
+    project_path = _current_repo_path()
+    pricing, config_error = load_pricing_or_default(paths)
+    selected_sources, source_details, _ = _ingest_sources(paths)
+    details = [
+        detail
+        for source in selected_sources
+        for detail in source_details[source.key]
+        if _path_matches_project(detail, project_path)
+    ]
+    report = collect_policy_findings(details, project_path=project_path, pricing=pricing)
+    try:
+        patches = apply_policy(report, write=write or overwrite, overwrite=overwrite)
+    except (OSError, ValueError) as error:
+        print(f"Could not update policy files: {error}")
+        return 2
+    if config_error is not None:
+        print(f"Warning: {config_error}")
+    print(format_policy_report(report, patches, write=write or overwrite, overwrite=overwrite), end="")
+    return 0
+
+
+def _run_dashboard_flow() -> int:
+    paths = Paths.discover()
+    dashboard = _build_dashboard(paths)
+    output_path = _write_dashboard_output(format_dashboard_html(dashboard), paths.dashboard_file)
+    print(f"Wrote dashboard to {output_path}")
+    if _open_report_in_browser(output_path):
+        print(f"Opened dashboard in browser: {output_path}")
+    else:
+        print(f"No browser could be opened automatically. Open this file: {output_path}")
     return 0
 
 
@@ -197,12 +322,36 @@ def _idle_timeout_seconds() -> float:
     return max(seconds, 0.0)
 
 
-def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData:
-    current_time = now or datetime.now().astimezone()
-    pricing, config_error = _load_pricing_or_default(paths)
-    budget, budget_error = _load_budget_or_default(paths)
-    if config_error is None and budget_error is not None:
-        config_error = budget_error
+def _current_repo_path() -> Path:
+    cwd = Path.cwd()
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return cwd
+    if result.returncode == 0 and result.stdout.strip():
+        return Path(result.stdout.strip())
+    return cwd
+
+
+def _path_matches_project(detail: SessionDetails, project_path: Path) -> bool:
+    cwd = (detail.session.cwd or "").strip()
+    if not cwd:
+        return False
+    try:
+        session_path = Path(cwd).expanduser().resolve()
+        target = project_path.expanduser().resolve()
+    except OSError:
+        session_path = Path(cwd).expanduser()
+        target = project_path.expanduser()
+    return session_path == target or target in session_path.parents or session_path in target.parents
+
+
+def _ingest_sources(paths: Paths) -> tuple[list[Source], dict[str, list[SessionDetails]], list[SourceHealth]]:
     selected_sources = iter_sources(paths)
     source_details: dict[str, list[SessionDetails]] = {}
     source_health: list[SourceHealth] = []
@@ -233,6 +382,16 @@ def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData
             )
         )
     cache.save()
+    return selected_sources, source_details, source_health
+
+
+def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData:
+    current_time = now or datetime.now().astimezone()
+    pricing, config_error = load_pricing_or_default(paths)
+    budget, budget_error = _load_budget_or_default(paths)
+    if config_error is None and budget_error is not None:
+        config_error = budget_error
+    selected_sources, source_details, source_health = _ingest_sources(paths)
     all_details = [detail for source in selected_sources for detail in source_details[source.key]]
 
     overview = _build_scope(
@@ -311,10 +470,18 @@ def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData
             store.save(snap)
     except Exception:
         pass
-    return DashboardData(
+    coverage_note = _coverage_note(selected_sources, source_health)
+    repo_path = _current_repo_path()
+    repo_details = [detail for detail in all_details if _path_matches_project(detail, repo_path)]
+    recent_commits = collect_recent_commits(
+        repo_details,
+        project_path=repo_path,
+        pricing=pricing,
+    )
+    dashboard = DashboardData(
         generated_at=current_time,
         scopes=[overview, *tool_scopes],
-        coverage_note=_coverage_note(selected_sources, source_health),
+        coverage_note=coverage_note,
         config_error=config_error,
         budget_note=_budget_note(budget, pricing, all_details, current_time),
         leaks_summary=leaks_summary,
@@ -322,7 +489,65 @@ def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData
         regression_stdout=regression_stdout,
         source_health=source_health,
         telemetry=build_telemetry_report(paths, now=current_time),
+        recent_commits=recent_commits,
     )
+    return _attach_project_policies(dashboard, all_details, pricing)
+
+
+def _attach_project_policies(
+    dashboard: DashboardData,
+    all_details: list[SessionDetails],
+    pricing: PricingConfig,
+) -> DashboardData:
+    cache: dict[str, tuple[str, str]] = {}
+    scopes: list[DashboardScope] = []
+    for scope in dashboard.scopes:
+        windows = []
+        for window in scope.windows:
+            drilldowns = []
+            for drilldown in window.project_drilldowns:
+                if drilldown.name not in cache:
+                    project_details = filter_details_by_project(all_details, drilldown.name)
+                    project_path = _project_path_for_details(project_details, drilldown.name)
+                    report = collect_policy_findings(
+                        project_details,
+                        project_path=project_path,
+                        pricing=pricing,
+                    )
+                    if report.findings:
+                        cache[drilldown.name] = (
+                            policy_output_path(project_path).name,
+                            render_policy_block(report),
+                        )
+                    else:
+                        cache[drilldown.name] = ("", "")
+                filename, markdown = cache[drilldown.name]
+                drilldowns.append(
+                    replace(
+                        drilldown,
+                        policy_filename=filename,
+                        policy_markdown=markdown,
+                    )
+                )
+            windows.append(replace(window, project_drilldowns=drilldowns))
+        scopes.append(replace(scope, windows=windows))
+    return replace(
+        dashboard,
+        scopes=scopes,
+        windows=[window for scope in scopes for window in scope.windows],
+    )
+
+
+def _project_path_for_details(details: list[SessionDetails], fallback_name: str) -> Path:
+    for detail in details:
+        cwd = (detail.session.cwd or "").strip()
+        if not cwd:
+            continue
+        try:
+            return Path(cwd).expanduser().resolve()
+        except OSError:
+            return Path(cwd).expanduser()
+    return Path(fallback_name)
 
 
 def _load_budget_or_default(paths: Paths) -> tuple[BudgetConfig, str | None]:
@@ -400,20 +625,6 @@ def _budget_note(
                     f"${spent:,.2f} this calendar month ({ratio:.0%} of limit)."
                 )
     return " ".join(messages) if messages else None
-
-
-def _load_pricing_or_default(paths: Paths) -> tuple[PricingConfig, str | None]:
-    """Read the rate table, degrading to the built-in one on a bad config file.
-
-    The dashboard is still worth rendering with stock rates: a user with a typo in
-    one override can see everything except their own custom prices, and is told on
-    the page which file was ignored. Raising instead would make a one-character
-    mistake cost the entire report.
-    """
-    try:
-        return load_pricing_config(paths), None
-    except ConfigError as error:
-        return PricingConfig(), f"{error.path}: {error.detail}"
 
 
 def _coverage_note(sources: list[Source], health: list[SourceHealth] | None = None) -> str | None:

@@ -22,6 +22,15 @@ python -m pip install -e ".[dev]"
 python -m build
 ```
 
+## Build a desktop bundle
+
+```bash
+python -m pip install -e ".[packaging]"
+python packaging/build_app.py
+```
+
+Artifacts land in `dist/desktop/artifacts`. The desktop release workflow builds macOS, Windows, and Linux bundles on tags.
+
 ## Before publishing
 
 - bump the version in `pyproject.toml`

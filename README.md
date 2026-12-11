@@ -1,178 +1,36 @@
 # codex-stats
 
-Local analytics for coding agents. `codex-stats` reads the session data already on
-your machine from Codex, OpenCode, Claude Code, Hermes, and DeepSeek Harness, then
-writes a standalone browser dashboard.
+See how often you use your coding agents, how many tokens they consume, and what that usage costs. codex-stats reads session history from Codex, Claude Code, OpenCode, Hermes, and DeepSeek Harness on your machine and opens a local report in your browser.
 
-## What you get
+## Open your first report
 
-- An **Overview** tab plus one tab per tool, each with day, week, month, and all-time windows
-- A **Graphs / Stats** toggle: charts first, or numbers and tables first
-- Token, cost, model, project, branch, and provider breakdowns
-- Session outcomes, context hygiene, tool behavior, and MCP/skill/subagent attribution
-- Efficiency (cost per 1k lines), waste ledger with the Context Tax flow diagram to show
-  where spend goes, leaks, runway/burn, and regression detection
-- Animated donuts, columns, treemaps, gauges, scatter plots, calendars, stacked areas, and heatmaps
-- An all-time **Token Wrapped** pop-up that counts up your tokens, surfaces concise highlights, and copies or shares a generated card with a PyPI QR code
-- Shareable JPG cards and browser PDF export
-- A cited telemetry/privacy panel: what each harness sends, where, and how to turn it off
+On macOS or Linux, install codex-stats and open the dashboard in one command.
 
-## Install
-
-```bash
-pipx install codex-stats
-```
-
-Or with pip:
-
-```bash
-python3 -m pip install codex-stats
-```
-
-## Desktop app
-
-Tagged releases also publish standalone bundles that do not need Python installed:
-
-- macOS: `.dmg` and `.zip` for Apple Silicon and Intel
-- Windows: `.zip` with `CodexStats.exe`
-- Linux: `.tar.gz` with the `CodexStats` executable
-
-Download the bundle for your platform from the GitHub release, extract it, and open
-the app. The builds are unsigned, so macOS may require right-clicking the app and
-choosing **Open**, and Windows may show a SmartScreen warning.
-
-## Run
-
-```bash
-codex-stats
-```
-
-It writes `~/.cache/codex-stats/dashboard.html` and opens it in your browser. Set
-`XDG_CACHE_HOME` to move it. Inside the dashboard, the all-time **Token Wrapped** pop-up
-counts up your tokens and offers a copy-image button, share buttons for X and LinkedIn,
-and a save-image control; reopen it any time with the toolbar button. Use the tab row to
-switch tools and windows, the **Graphs / Stats** toggle to switch views, the search box to
-filter rows, **Data sources** to inspect ingest health, **Telemetry and privacy** to see
-what each harness sends off the machine, and the export menu for PDF and JPG cards.
-Press `G` or `S` anywhere outside a text field to switch between Graphs and Stats.
-
-## Website buttons
-
-The leaderboard site serves one `curl | bash` runner:
-
-```bash
+```sh
 curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash
 ```
 
-It installs this package if it is missing, opens the full dashboard, and pops Token Wrapped
-automatically. `wrapped.sh` remains as a legacy alias for the same flow. Publishing happens
-only after you enter a name and click **Publish to leaderboard**;
-`CODEX_STATS_DISABLE_LEADERBOARD=1` still hard-disables it.
+Or install it with Python 3.11 or newer and pipx.
 
-## Data sources
-
-| Tool | Location | Notes |
-| --- | --- | --- |
-| Codex | `~/.codex` | `state_5.sqlite` + rollout JSONL, including git branch |
-| OpenCode | `~/.local/share/opencode/opencode.db` | recorded cost + tokens per session |
-| Claude Code | `~/.claude/projects/**/*.jsonl` | per-project transcripts, including git branch |
-| Hermes | `~/.hermes/state.db` | recorded cost + tokens per session |
-| DeepSeek Harness | `~/.dsh/sessions` | zstd JSONL event logs: tokens, tool calls, file edits |
-
-Override locations with `CODEX_HOME`, `CODEX_STATS_OPENCODE_HOME`,
-`CODEX_STATS_CLAUDE_PROJECTS_DIR`, `CODEX_STATS_HERMES_HOME`, and
-`CODEX_STATS_DSH_HOME`.
-
-Each source reads its 2,000 most recent sessions by default. Set
-`CODEX_STATS_MAX_SESSIONS=N` to change the cap, or `0` to read everything. Parsed
-sessions are cached under the dashboard cache directory and re-read when a source
-changes.
-
-## Telemetry disclosure
-
-The dashboard's **Telemetry and privacy** panel is collapsed by default. It shows, for
-each harness, its default behavior, destinations, data categories, whether prompts or
-code are included, the exact opt-out, and caveats. Curated claims link to vendor docs,
-vendor source, or independent source review and carry a review date; the local settings
-underneath are read from this machine only and take precedence. Use the panel's buttons
-to download the report as JSON or Markdown.
-
-You can also write both files from the terminal:
-
-```bash
-codex-stats --telemetry-report
+```sh
+pipx install codex-stats
+codex-stats
 ```
 
-They land in `~/.cache/codex-stats/telemetry-report.json` and `telemetry-report.md`, and
-the command prints a short summary. **`codex-stats` never uploads this report anywhere.**
-For Claude Code, the panel reports event and field *names* from locally queued
-failed-send telemetry files; IDs, hashes, device IDs, and session IDs are excluded.
+Prefer a desktop app? Download the bundle for your platform, extract or mount it, and open CodexStats. The unsigned builds may prompt for confirmation on first launch. [Download for macOS, Windows, or Linux](https://github.com/vivek378521/codex-stats/releases/latest)
 
-## Cost
+The report opens on **Summary**. Pick a tool or time range to see sessions, tokens, estimated cost, and the project that used the most tokens. A daily trend appears when the selected range has token usage on multiple days. Estimates use recorded costs where available and model rates otherwise.
 
-Cost is estimated per token component (fresh input, cache reads, cache writes, output)
-from a dated rate snapshot. OpenCode and Hermes recorded costs win when present. Update
-rates or set a monthly budget in `~/.config/codex-stats/config.toml`:
+Run `codex-stats` again to refresh the report. The HTML file lives at `~/.cache/codex-stats/dashboard.html` by default. If a tool’s sessions are missing, open **Data sources** to see which paths were read.
 
-```toml
-[pricing.model_usd_per_1k_tokens.gpt-5.4]
-input = 0.0025
-cached_read = 0.00025
-cache_write = 0.0
-output = 0.015
+## Explore and share
 
-[budget]
-monthly_limit_usd = 120.0
-warn_at_ratio = 0.9
-```
+- **Graphs** shows how usage and spend change over time. **Stats** lets you look up a project, model, or session.
+- **Token Wrapped** creates a shareable card of your all-time totals. **Export** saves report cards or opens a printable report.
+- **Leaderboard** lets you publish aggregate totals under a chosen name. Run `codex-stats --calculate-total` and confirm in the local dialog to join. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)
 
-Unidentified models use a labeled mid-tier fallback rather than a flat rate.
-
-## Leaderboard
-
-The **Submit to Leaderboard** button is available by default. It submits your all-time
-totals (tokens, requests, sessions, estimated cost, and per-CLI token share) under a
-username you choose, only after you confirm. Prompts, file names, project names, models,
-and timestamps are never sent. Use `CODEX_STATS_DISABLE_LEADERBOARD=1` to hard-disable it,
-or `CODEX_STATS_LEADERBOARD_URL` to point at your own server.
-
-Each machine keeps one row. `codex-stats` stores an opaque per-machine device id in
-`~/.config/codex-stats/device-id` (or `$XDG_CONFIG_HOME/codex-stats/device-id`) so changing
-networks or interfaces does not create duplicate entries; submitting again with a new name
-renames that row. Set `CODEX_STATS_DEVICE_ID` (32 hex characters) to override the id.
-
-## Notes
-
-- Projects are identified by working directory, not folder name alone.
-- Branches are grouped per repository; a branch idle for 14 days is flagged as quiet.
-- Outcomes are conservative: "verified" requires a successful test, lint, typecheck, or
-  build after the final edit. Unsupported signals stay unclassified.
-- Waste and per-line costs are labeled estimates, not invoices.
-- When history is truncated, the dashboard says so rather than reporting a partial
-  history as complete.
+For source paths, history limits, pricing, budgets, telemetry reports, and agent policy files, see the [dashboard reference](docs/usage.md).
 
 ## Development
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e .
-
-PYTHONPATH=src python3 -m codex_stats
-PYTHONPATH=src python3 -m unittest discover -s tests -v
-ruff check src tests
-mypy src/codex_stats
-```
-
-Build a desktop bundle for the current platform with:
-
-```bash
-python -m pip install -e ".[packaging]"
-python packaging/build_app.py
-```
-
-Artifacts land in `dist/desktop/artifacts`. The `desktop` workflow builds macOS
-(Apple Silicon and Intel), Windows, and Linux bundles on tags and attaches them to the
-GitHub release.
-
-The roadmap lives in [docs/roadmap.md](docs/roadmap.md).
+[Contributor setup and tests](CONTRIBUTING.md) · [Roadmap](docs/roadmap.md) · [Changelog](CHANGELOG.md)

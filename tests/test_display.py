@@ -13,6 +13,7 @@ import gzip
 import json
 import sys
 import unittest
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from html.parser import HTMLParser
 from pathlib import Path
@@ -37,8 +38,10 @@ from codex_stats.metrics import summarize_takeaways
 from codex_stats.models import (
     CACHED_SEPARATE,
     BehaviorSummary,
+    CommitSession,
     DashboardData,
     FileEdit,
+    RecentCommit,
     SessionDetails,
     SessionRecord,
     SourceHealth,
@@ -453,6 +456,67 @@ class DashboardStructureTest(unittest.TestCase):
         self.assertIn("src/app.py", html)
         self.assertIn("hidden", html)
 
+    def test_recent_commits_show_estimated_costs(self) -> None:
+        window = window_for([detail()])
+        commits = [
+            RecentCommit(
+                hash="a" * 40,
+                short_hash="aaaaaaa",
+                committed_at=NOW,
+                subject="Ship the recent commits panel",
+                estimated_cost_usd=12.34,
+                sessions=3,
+                session_details=(
+                    CommitSession(
+                        session_id="sess-123456789",
+                        started_at=NOW,
+                        model="gpt-5.4",
+                        source="codex",
+                        estimated_cost_usd=12.34,
+                        total_tokens=10_000,
+                        requests=4,
+                        edit_count=6,
+                        file_count=2,
+                        top_files=("cli.py", "display.py"),
+                        top_tools=("read", "bash"),
+                        tool_calls=9,
+                    ),
+                ),
+            )
+        ]
+        html = format_dashboard_html(
+            DashboardData(generated_at=NOW, windows=[window], recent_commits=commits)
+        )
+        self.assertIn("Recent commits", html)
+        self.assertIn("What work cost", html)
+        self.assertIn("Ship the recent commits panel", html)
+        self.assertIn("$12.34", html)
+        self.assertIn("3 sessions", html)
+        self.assertIn("nearest commit", html)
+        self.assertIn("data-commit-toggle", html)
+        self.assertIn("data-commit-sessions", html)
+        self.assertIn("sess-12345", html)
+        self.assertIn("6 edits across 2 files: cli.py, display.py", html)
+        self.assertIn("10,000 tokens", html)
+
+    def test_project_policy_button_offers_a_new_file(self) -> None:
+        window = window_for([detail()])
+        drilldown = window.project_drilldowns[0]
+        patched = replace(
+            drilldown,
+            policy_filename="AGENTS.codex-stats.md",
+            policy_markdown="# Project policy\n",
+        )
+        window = replace(window, project_drilldowns=[patched])
+        html = format_dashboard_html(DashboardData(generated_at=NOW, windows=[window]))
+        self.assertIn("Generate policy file", html)
+        self.assertIn("data-policy-json", html)
+        self.assertIn("AGENTS.codex-stats.md", html)
+        self.assertIn("data-policy-dialog", html)
+        self.assertIn("data-policy-markdown", html)
+        self.assertIn("Copy markdown", html)
+        self.assertIn("Existing instructions were not changed", html)
+
     def test_output_is_balanced_when_empty(self) -> None:
         parser = TagBalanceParser()
         parser.feed(self._render([]))
@@ -559,6 +623,17 @@ class WrappedTest(unittest.TestCase):
         self.assertIn(payload["topProject"], {"alpha", "beta"})
         self.assertEqual(payload["pypiUrl"], WRAPPED_PYPI_URL)
         self.assertEqual(payload["generatedAt"], NOW.isoformat())
+
+    def test_wrapped_uses_all_time_even_when_week_is_last(self) -> None:
+        recent = detail(total_tokens=10_000)
+        older = detail(session_id="older", days_ago=35, total_tokens=90_000)
+        week = replace(window_for([recent]), key="week")
+        lifetime = window_for([recent, older])
+        dashboard = DashboardData(generated_at=NOW, windows=[lifetime, week])
+        self.assertEqual(_wrapped_payload(dashboard)["totalTokens"], 100_000)
+
+        partial = DashboardData(generated_at=NOW, windows=[week])
+        self.assertEqual(_wrapped_payload(partial)["totalTokens"], 0)
 
     def test_dashboard_renders_the_wrapped_dialog_and_image_share_actions(self) -> None:
         html = format_dashboard_html(self._dashboard([detail()]))

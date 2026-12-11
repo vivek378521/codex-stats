@@ -143,6 +143,22 @@ output = 0.015
             self.assertFalse(unrated, f"{source}/{model} should resolve to published rates")
             self.assertEqual(rates, DEFAULT_MODEL_RATES[model.rsplit('/', 1)[-1]])
 
+    def test_current_rates_across_all_tools(self) -> None:
+        pricing = PricingConfig()
+        cases = (
+            ("codex", "gpt-6.2-astra", ModelRates(0.008, 0.0004, 0.010, 0.040)),
+            ("opencode", "google/gemini-4-carbon", ModelRates(0.004, 0.0002, 0, 0.020)),
+            ("hermes", "openai/gpt-5.6-sol", ModelRates(0.005, 0.0005, 0.00625, 0.030)),
+            ("claude", "claude-sonnet-5-5", ModelRates(0.002, 0.0001, 0.0025, 0.010)),
+            ("dsh", "DeepSeek-V4-Pro-0813", ModelRates(0.00066, 0.000022, 0, 0.00198)),
+        )
+        for source, model, expected in cases:
+            with self.subTest(source=source, model=model):
+                rates, fallback = pricing.rates_for(source, model)
+                self.assertFalse(fallback)
+                for component, price in rates.to_dict().items():
+                    self.assertAlmostEqual(price, expected.to_dict()[component])
+
     def test_explicit_model_key_wins_over_prefix_stripping(self) -> None:
         pricing = PricingConfig(model_rates={"claude-opus-4.6": ModelRates.uniform(0.5)})
         rates, unrated = pricing.rates_for("hermes", "anthropic/claude-opus-4.6")

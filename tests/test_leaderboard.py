@@ -33,6 +33,7 @@ from codex_stats.leaderboard import (
     canonical_string,
     collect_all_time_stats,
     device_id_for,
+    total_page_html,
 )
 from codex_stats.models import (
     BreakdownEntry,
@@ -378,6 +379,27 @@ class DeviceIdTests(DeviceIdIsolationMixin, unittest.TestCase):
                 device_id_for(UNIT_KEY)
 
 
+class HelperConfigTests(unittest.TestCase):
+    def test_for_helper_does_not_require_dashboard_opt_in(self) -> None:
+        with mock.patch.dict(os.environ, {ENV_ENABLE: "", ENV_DISABLE: ""}, clear=False):
+            config = LeaderboardConfig.for_helper()
+        self.assertIsNotNone(config)
+        assert config is not None
+        self.assertEqual(config.base_url, DEFAULT_BASE_URL)
+        self.assertEqual(config.submit_key, DEFAULT_SUBMIT_KEY.encode("utf-8"))
+
+    def test_for_helper_respects_kill_switch(self) -> None:
+        with mock.patch.dict(os.environ, {ENV_DISABLE: "1"}, clear=False):
+            self.assertIsNone(LeaderboardConfig.for_helper())
+
+    def test_total_page_shows_total_and_submit_path(self) -> None:
+        stats = LocalStats(total_tokens=1500, requests=3, sessions=2, cost_micros=0, clis={"codex": 1500})
+        html = total_page_html(stats, "/submit/abc123")
+        self.assertIn("1,500", html)
+        self.assertIn('const submitPath = "/submit/abc123";', html)
+        self.assertIn("Publish to leaderboard", html)
+
+
 class SubmitServerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.dashboard = _dashboard(BREAKDOWN)
@@ -470,6 +492,20 @@ class SubmitServerTests(unittest.TestCase):
         self.assertEqual(preview["totalTokens"], 1500)
         self.assertEqual([item["key"] for item in preview["clis"]], ["opencode", "codex"])
         self.assertEqual(preview["clis"][0]["label"], "OpenCode")
+
+    def test_helper_page_serves_html_and_uses_fixed_stats(self) -> None:
+        stats = LocalStats(total_tokens=1500, requests=3, sessions=2, cost_micros=0, clis={"codex": 1500})
+        server = LeaderboardSubmitServer(
+            self.config,
+            stats_provider=lambda: stats,
+            page_html=total_page_html(stats, "/submit/helpernonce"),
+        )
+        server.start()
+        self.addCleanup(server.close)
+        with urllib.request.urlopen(server.page_url, timeout=5) as response:
+            html = response.read().decode("utf-8")
+        self.assertIn("1,500", html)
+        self.assertEqual(server.current_stats(), stats)
 
 
 class DashboardHtmlTests(unittest.TestCase):
