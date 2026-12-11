@@ -81,7 +81,7 @@ class CliTestCase(unittest.TestCase):
         self.assertIn("Ignoring invalid helper URL", stdout.getvalue())
 
     def test_total_flow_opens_publish_dialog(self) -> None:
-        stats = mock.Mock(total_tokens=1234, clis={"codex": 1234})
+        stats = mock.Mock(total_tokens=1234, cost_micros=1_250_000, clis={"codex": 1234})
         server = mock.MagicMock()
         server.page_url = "http://127.0.0.1:54321/"
         server.submit_path = "/submit/abc"
@@ -94,6 +94,7 @@ class CliTestCase(unittest.TestCase):
             self.assertEqual(main(["--calculate-total"]), 0)
         server.bind.assert_called_once_with()
         server.set_page_html.assert_called_once()
+        self.assertIn("Estimated cost: $1.25", server.set_page_html.call_args.args[0])
         server.serve_until_idle.assert_called_once()
         server.close.assert_called_once_with()
         open_mock.assert_called_once_with("http://127.0.0.1:54321/")

@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.25.0] - 2026-12-11
+
+- The dashboard opens on Summary. Graphs, Stats, and all-time Token Wrapped are available from the toolbar.
+- Added the generator for the interactive website demo with fictional sessions.
+- Refreshed component pricing for OpenAI, Anthropic, DeepSeek, and Gemini across the supported coding tools.
+- The leaderboard's total-only command now uses the same estimated spend as the dashboard.
+
 ## [1.23.1] - 2026-12-03
 
 ### Added

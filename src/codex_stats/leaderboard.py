@@ -283,12 +283,13 @@ p { margin: 10px 0 0; color: #6c6258; line-height: 1.5; }
 <h1>Your token total</h1>
 <p class="lede">Calculated locally just now. Nothing has been published yet.</p>
 <div class="total">__TOTAL__</div>
+<p>Estimated cost: $__COST__</p>
 <form data-form>
 <label for="username">Leaderboard name</label>
 <input id="username" name="username" maxlength="20" pattern="[A-Za-z0-9_-]{1,20}" required autocomplete="off">
 <button type="submit" data-publish>Publish to leaderboard</button>
 </form>
-<p data-message>Publishing sends only this total, your name, and an opaque device id.</p>
+<p data-message>Publishing shares your name, estimated cost, session and request counts, and token totals by tool. An opaque device ID identifies your entry.</p>
 </dialog>
 <script>
 const submitPath = __SUBMIT__;
@@ -320,7 +321,11 @@ form.addEventListener("submit", async (event) => {
 </body>
 </html>
 """
-    return template.replace("__TOTAL__", f"{stats.total_tokens:,}").replace("__SUBMIT__", json.dumps(submit_path))
+    return (
+        template.replace("__TOTAL__", f"{stats.total_tokens:,}")
+        .replace("__COST__", f"{stats.cost_micros / 1_000_000:,.2f}")
+        .replace("__SUBMIT__", json.dumps(submit_path))
+    )
 
 
 def submit_stats(config: LeaderboardConfig, stats: LocalStats, username: str) -> dict[str, Any]:
@@ -493,6 +498,7 @@ class LeaderboardSubmitServer:
             "submitUrl": self.submit_url,
             "available": stats is not None,
             "totalTokens": stats.total_tokens if stats else 0,
+            "costMicros": stats.cost_micros if stats else 0,
             "requests": stats.requests if stats else 0,
             "sessions": stats.sessions if stats else 0,
             "clis": [

@@ -15,7 +15,7 @@ from .config import (
     Paths,
     PricingConfig,
     load_budget_config,
-    load_pricing_config,
+    load_pricing_or_default,
 )
 from .display import format_dashboard_html
 from .ingest import ENV_MAX_SESSIONS
@@ -203,7 +203,7 @@ def _run_telemetry_report(paths: Paths) -> int:
 
 def _run_policy(paths: Paths, *, write: bool = False, overwrite: bool = False) -> int:
     project_path = _current_repo_path()
-    pricing, config_error = _load_pricing_or_default(paths)
+    pricing, config_error = load_pricing_or_default(paths)
     selected_sources, source_details, _ = _ingest_sources(paths)
     details = [
         detail
@@ -387,7 +387,7 @@ def _ingest_sources(paths: Paths) -> tuple[list[Source], dict[str, list[SessionD
 
 def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData:
     current_time = now or datetime.now().astimezone()
-    pricing, config_error = _load_pricing_or_default(paths)
+    pricing, config_error = load_pricing_or_default(paths)
     budget, budget_error = _load_budget_or_default(paths)
     if config_error is None and budget_error is not None:
         config_error = budget_error
@@ -625,20 +625,6 @@ def _budget_note(
                     f"${spent:,.2f} this calendar month ({ratio:.0%} of limit)."
                 )
     return " ".join(messages) if messages else None
-
-
-def _load_pricing_or_default(paths: Paths) -> tuple[PricingConfig, str | None]:
-    """Read the rate table, degrading to the built-in one on a bad config file.
-
-    The dashboard is still worth rendering with stock rates: a user with a typo in
-    one override can see everything except their own custom prices, and is told on
-    the page which file was ignored. Raising instead would make a one-character
-    mistake cost the entire report.
-    """
-    try:
-        return load_pricing_config(paths), None
-    except ConfigError as error:
-        return PricingConfig(), f"{error.path}: {error.detail}"
 
 
 def _coverage_note(sources: list[Source], health: list[SourceHealth] | None = None) -> str | None:

@@ -43,8 +43,6 @@ def _wrapped_payload(dashboard: DashboardData) -> dict[str, Any]:
     all_time = None
     if overview is not None:
         all_time = next((window for window in overview.windows if window.key == "all"), None)
-        if all_time is None and overview.windows:
-            all_time = overview.windows[-1]
     if all_time is None:
         return {
             "totalTokens": 0,
@@ -237,7 +235,14 @@ def _format_telemetry_panel(report: TelemetryReport | None) -> str:
     )
 
 
-def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, Any] | None = None) -> str:
+def format_dashboard_html(
+    dashboard: DashboardData, *, leaderboard: dict[str, Any] | None = None, demo: bool = False
+) -> str:
+    page_title = "codex-stats demo" if demo else "Agent Stats Dashboard"
+    demo_note = (
+        '<p>Demo with fictional sessions · <a href="./index.html#install">Get codex-stats</a></p>'
+        if demo else ""
+    )
     generated_at = dashboard.generated_at.strftime("%Y-%m-%d %H:%M %Z")
     scopes = list(dashboard.scopes)
     windows = list(dashboard.windows)
@@ -293,11 +298,11 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     regression_html = ""
     if dashboard.regression_stdout:
         items = ''.join(f'<li>{escape(x)}</li>' for x in dashboard.regression_stdout)
-        regression_html = f'<div class="coverage-note" role="status"><strong>Regression</strong><ul style="margin:4px 0 0 18px">{items}</ul></div>'
+        regression_html = f'<div class="coverage-note diagnostic-note" role="status"><strong>Regression</strong><ul style="margin:4px 0 0 18px">{items}</ul></div>'
     leaks_banner_html = ""
     if dashboard.leaks_summary and dashboard.leaks_summary.has_leaks:
         items = ''.join(f'<li>{escape(e.description)}</li>' for e in dashboard.leaks_summary.entries[:5])
-        leaks_banner_html = f'<div class="coverage-note" role="status"><strong>Top leaks</strong><ul style="margin:4px 0 0 18px">{items}</ul></div>'
+        leaks_banner_html = f'<div class="coverage-note diagnostic-note" role="status"><strong>Top leaks</strong><ul style="margin:4px 0 0 18px">{items}</ul></div>'
     source_health_html = ""
     if dashboard.source_health:
         health_items = []
@@ -353,9 +358,9 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     else:
         telemetry_json = _json_for_script("")
         telemetry_markdown = _json_for_script("")
-    wrapped_json = _json_for_script(_wrapped_payload(dashboard))
+    wrapped_json = _json_for_script({**_wrapped_payload(dashboard), "demo": demo})
     wrapped_css = _format_wrapped_css()
-    wrapped_dialog = _format_wrapped_dialog()
+    wrapped_dialog = _format_wrapped_dialog(demo=demo)
     wrapped_script = _format_wrapped_script(wrapped_json)
     wrapped_button = (
         '<button class="action-button wrapped-open-button" type="button" data-action="open-wrapped">'
@@ -377,7 +382,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Agent Stats Dashboard</title>
+  <title>{page_title}</title>
   <style>
     :root {{
       --bg: #f6efe3;
@@ -427,66 +432,17 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       box-shadow: var(--shadow);
       position: relative;
     }}
-    .hero::after {{
-      content: "";
-      position: absolute;
-      right: -56px;
-      top: -46px;
-      width: 220px;
-      height: 220px;
-      border-radius: 999px;
-      background: radial-gradient(circle, rgba(15,118,110,0.16), rgba(15,118,110,0));
-      pointer-events: none;
-    }}
-    .eyebrow {{
-      margin: 0 0 12px;
-      color: var(--accent);
-      text-transform: uppercase;
-      letter-spacing: 0.14em;
-      font-size: 0.76rem;
-      font-weight: 700;
-    }}
     h1 {{
       margin: 0;
       font-size: clamp(2rem, 3.5vw, 3.4rem);
       line-height: 0.95;
-      max-width: 12ch;
     }}
     /* Give the serif back to the elements that are prose or a title rather than
        a measurement. Everything else inherits the data face from body. */
-    h1, h2, h3, .lede, .hero-summary strong, .window-title strong,
+    h1, h2, h3, .window-title strong,
     .spotlight-card h3, .empty-showcase strong {{
       font-family: var(--font-display);
       font-variant-numeric: normal;
-    }}
-    .lede {{
-      margin: 12px 0 0;
-      color: var(--muted);
-      max-width: 44ch;
-      line-height: 1.55;
-      font-size: 0.98rem;
-    }}
-    .hero-grid {{
-      display: grid;
-      grid-template-columns: 1.5fr 0.8fr;
-      gap: 18px;
-      align-items: end;
-    }}
-    .hero-summary {{
-      background: rgba(255,255,255,0.66);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      padding: 18px;
-    }}
-    .hero-summary strong {{
-      display: block;
-      font-size: 1.02rem;
-      margin-bottom: 4px;
-    }}
-    .hero-summary p {{
-      margin: 0;
-      color: var(--muted);
-      line-height: 1.5;
     }}
     .toolbar {{
       display: flex;
@@ -546,11 +502,6 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       color: #fff;
       box-shadow: 0 12px 30px rgba(15, 118, 110, 0.22);
     }}
-    /* The dashboard carries two reads of the same window: a chart-first Graphs
-       view and a numbers-first Stats view. Panels opt into one with data-view,
-       and the body attribute decides which set is on screen. Panels without the
-       attribute belong to both reads, so the hero and the shared analysis panels
-       never disappear. */
     .view-tabs {{
       display: flex;
       gap: 8px;
@@ -572,6 +523,17 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     }}
     body[data-view="visual"] [data-view="stats"] {{ display: none; }}
     body[data-view="stats"] [data-view="visual"] {{ display: none; }}
+    .usage-summary {{ display: none; overflow-wrap: anywhere; }}
+    .usage-summary h2 {{ margin: 0; }}
+    .usage-summary .chart-card {{ margin-top: 16px; }}
+    .window.is-active .usage-summary, .window.is-active .usage-summary * {{ animation: none !important; }}
+    @media screen {{
+      body[data-view="summary"] .usage-summary {{ display: block; }}
+      body[data-view="summary"] .window .grid > :not(.usage-summary),
+      body[data-view="summary"] .diagnostic-note,
+      body[data-view="summary"] .recent-commits-panel,
+      body[data-view="summary"] .search-input {{ display: none; }}
+    }}
     /* Charts are hidden in Stats, so the remaining cards should use the full
        width instead of leaving half an empty grid column behind. */
     body[data-view="stats"] .chart-grid {{ grid-template-columns: 1fr; }}
@@ -1618,7 +1580,15 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       }}
     }}
     @media (max-width: 960px) {{
-      .hero-grid, .metric-grid, .split, .chart-grid, .kpi-grid, .project-stats, .spotlight-card, .spotlight-kpis {{ grid-template-columns: 1fr; }}
+      .metric-grid, .split, .chart-grid, .kpi-grid, .project-stats, .spotlight-card, .spotlight-kpis {{ grid-template-columns: 1fr; }}
+    }}
+    @media (max-width: 600px) {{
+      .hero, .panel.usage-summary {{ padding: 16px; }}
+      .toolbar {{ margin-top: 16px; }}
+      .scope-tabs, .view-tabs {{ padding: 0; border: 0; flex-wrap: wrap; }}
+      .scope-tabs .scope-button, .tab-button, .view-button {{ padding: 9px 12px; }}
+      .usage-summary .metric-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
+      .usage-summary .metric {{ padding: 12px; }}
     }}
     @media print {{
       @page {{
@@ -1635,9 +1605,6 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       }}
       .hero {{
         margin-bottom: 8mm;
-      }}
-      .hero::after {{
-        display: none;
       }}
       .hero, .panel {{
         box-shadow: none;
@@ -1844,20 +1811,11 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
 {wrapped_css}
   </style>
 </head>
-<body data-default-scope="{escape(default_scope_key)}" data-default-window="{escape(default_window_key)}" data-default-view="visual" data-view="visual">
+<body data-default-scope="{escape(default_scope_key)}" data-default-window="{escape(default_window_key)}" data-default-view="summary" data-view="summary">
   <main class="page">
     <section class="hero">
-      <p class="eyebrow">Coding Agent Stats</p>
-      <div class="hero-grid">
-        <div>
-          <h1>Every tool, one view.</h1>
-          <p class="lede">Pick a tool, then a time window. Start on Overview to see all coding assistants combined.</p>
-        </div>
-        <div class="hero-summary">
-          <strong data-active-title>Overview</strong>
-          <p data-active-description>The selected tab updates the full page.</p>
-        </div>
-      </div>
+      <h1>Coding agent usage</h1>
+      {demo_note}
       {coverage_note_html}
       {config_error_html}
       {budget_html}
@@ -1870,7 +1828,8 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
           <div class="scope-tabs">{scope_buttons}</div>
           <div class="range-tabs">{range_buttons}</div>
           <div class="view-tabs" role="group" aria-label="View mode">
-            <button class="view-button is-active" type="button" data-view-button="visual" aria-pressed="true" aria-keyshortcuts="G">Graphs</button>
+            <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true">Summary</button>
+            <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">Graphs</button>
             <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">Stats</button>
           </div>
         </div>
@@ -1936,14 +1895,12 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
     const windows = Array.from(document.querySelectorAll(".window"));
     const exportWrap = document.querySelector(".export-wrap");
     const exportMenu = document.querySelector("[data-export-menu]");
-    const activeTitle = document.querySelector("[data-active-title]");
-    const activeDescription = document.querySelector("[data-active-description]");
     const printNote = document.querySelector("[data-print-note]");
     const copyFeedback = document.querySelector("[data-copy-feedback]");
     const searchInput = document.querySelector("[data-dashboard-search]");
     let activeScope = document.body.dataset.defaultScope || scopeButtons[0]?.dataset.scopeButton || "";
     let activeWindow = document.body.dataset.defaultWindow || rangeButtons[0]?.dataset.windowButton || "";
-    let activeView = document.body.dataset.defaultView || "visual";
+    let activeView = document.body.dataset.defaultView || "summary";
     let expandedForPrint = [];
     let pendingPrintTitle = null;
     let activeProjectPolicy = null;
@@ -2041,7 +1998,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
         .map((style) => style.textContent || "")
         .join("\\n");
       const serialized = new XMLSerializer().serializeToString(clonePage);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${{width}}" height="${{height}}" viewBox="0 0 ${{width}} ${{height}}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml"><style>${{styleText}}</style>${{serialized}}</div></foreignObject></svg>`;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${{width}}" height="${{height}}" viewBox="0 0 ${{width}} ${{height}}"><foreignObject width="100%" height="100%"><body xmlns="http://www.w3.org/1999/xhtml" data-view="${{activeView}}"><style>${{styleText}}</style>${{serialized}}</body></foreignObject></svg>`;
       const blob = new Blob([svg], {{ type: "image/svg+xml;charset=utf-8" }});
       const url = URL.createObjectURL(blob);
       try {{
@@ -2084,17 +2041,10 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
       }});
       const scopeLabel = scopeButtons.find((button) => button.dataset.scopeButton === activeScope)?.textContent || "Overview";
       const rangeLabel = rangeButtons.find((button) => button.dataset.windowButton === activeWindow)?.textContent || "Stats";
-      document.title = `Agent Stats Dashboard - ${{scopeLabel}} / ${{rangeLabel}}`;
+      document.title = `{page_title} - ${{scopeLabel}} / ${{rangeLabel}}`;
       const active = activeSection();
       const heading = active?.querySelector(".window-title h2")?.textContent || "Range";
-      const description = active?.querySelector(".window-title p")?.textContent || "The selected tab updates the full page.";
       const generatedAt = {_json_for_script(generated_at)};
-      if (activeTitle) {{
-        activeTitle.textContent = heading;
-      }}
-      if (activeDescription) {{
-        activeDescription.textContent = description;
-      }}
       if (printNote) {{
         printNote.textContent = `PDF export will print ${{heading}} with expanded details. Generated ${{generatedAt}}.`;
       }}
@@ -2528,7 +2478,7 @@ def format_dashboard_html(dashboard: DashboardData, *, leaderboard: dict[str, An
           (item) => `${{item.label}} ${{formatLeaderboardCount(item.tokens)}}`
         );
         leaderboardPreview.textContent = parts.length
-          ? `Sending ${{formatLeaderboardCount(leaderboardConfig.totalTokens)}} tokens across ${{parts.join(", ")}}`
+          ? `Sending ${{formatLeaderboardCount(leaderboardConfig.totalTokens)}} tokens across ${{parts.join(", ")}} · $${{(leaderboardConfig.costMicros / 1_000_000).toFixed(2)}} estimated cost`
           : "No CLI usage has been recorded on this machine yet.";
       }}
 
@@ -3070,13 +3020,17 @@ def _format_wrapped_css() -> str:
 """
 
 
-def _format_wrapped_dialog() -> str:
-    return """  <dialog class="wrapped-dialog" data-wrapped-dialog aria-labelledby="wrapped-title">
+def _format_wrapped_dialog(*, demo: bool = False) -> str:
+    intro = (
+        "Explore the all-time totals for the fictional sessions in this demo."
+        if demo else "A quick, private look back at everything you and your coding agents built together. Nothing leaves this machine."
+    )
+    return f"""  <dialog class="wrapped-dialog" data-wrapped-dialog aria-labelledby="wrapped-title">
     <div class="wrapped-intro" data-wrapped-intro>
       <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">×</button>
       <p class="wrapped-kicker">Codex Stats Wrapped</p>
       <h2 id="wrapped-title">Your tokens have a story.</h2>
-      <p class="wrapped-lede">A quick, private look back at everything you and your coding agents built together. Nothing leaves this machine.</p>
+      <p class="wrapped-lede">{intro}</p>
       <div class="wrapped-prompt-actions">
         <button class="wrapped-primary" type="button" data-wrapped-go>Show my wrap</button>
         <button class="wrapped-ghost" type="button" data-wrapped-close>Maybe later</button>
@@ -3087,7 +3041,7 @@ def _format_wrapped_dialog() -> str:
       <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">×</button>
       <div class="wrapped-confetti" data-wrapped-confetti aria-hidden="true"></div>
       <div class="wrapped-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
-      <p class="wrapped-kicker">All-time tokens</p>
+      <p class="wrapped-kicker">All-time tokens{' · Fictional data' if demo else ''}</p>
       <div class="wrapped-counter" data-wrapped-counter>0</div>
       <p class="wrapped-counter-caption" data-wrapped-caption>Counting every request, cache read, and reply…</p>
       <div class="wrapped-reveal" data-wrapped-reveal hidden>
@@ -3202,7 +3156,7 @@ def _format_wrapped_script(payload_json: str) -> str:
       function wrappedShareText() {
         const total = wrappedCompact.format(Number(wrappedData.totalTokens) || 0);
         const parts = [
-          "I've moved " + total + " tokens with AI coding agents.",
+          wrappedData.demo ? "codex-stats demo · " + total + " fictional tokens." : "I've moved " + total + " tokens with AI coding agents.",
           wrappedNumber.format(Number(wrappedData.sessions) || 0) + " sessions · " +
             wrappedNumber.format(Number(wrappedData.requests) || 0) + " requests · $" +
             (Number(wrappedData.estimatedCost) || 0).toFixed(2) + " estimated spend."
@@ -3341,7 +3295,7 @@ def _format_wrapped_script(payload_json: str) -> str:
 
           context.fillStyle = "#b45309";
           context.font = "800 23px " + wrappedFont;
-          context.fillText("CODEX STATS WRAPPED", 72, 88);
+          context.fillText(wrappedData.demo ? "CODEX STATS WRAPPED · DEMO" : "CODEX STATS WRAPPED", 72, 88);
           const generated = wrappedData.generatedAt ? new Date(wrappedData.generatedAt) : null;
           const snapshot = generated && !Number.isNaN(generated.getTime())
             ? "All-time snapshot · " + generated.toLocaleDateString("en-US", {
@@ -3649,6 +3603,8 @@ def _format_wrapped_script(payload_json: str) -> str:
 
       document.querySelector('[data-action="open-wrapped"]')?.addEventListener("click", () => {
         resetWrapped();
+        buildWrappedContent();
+        if (wrappedHasData) getWrappedShareBlob();
         wrappedDialog.showModal();
       });
       wrappedDialog.querySelectorAll("[data-wrapped-close]").forEach((button) => {
@@ -3681,11 +3637,10 @@ def _format_wrapped_script(payload_json: str) -> str:
         }
       });
       wrappedDialog.addEventListener("close", resetWrapped);
-      resetWrapped();
-      buildWrappedContent();
-      if (wrappedHasData) {
-        getWrappedShareBlob();
+      if (window.location.hash === "#wrapped") {
+        resetWrapped();
         wrappedDialog.showModal();
+        startWrapped();
       }
     }
 """.replace("__WRAPPED_DATA__", payload_json)
@@ -3940,9 +3895,38 @@ def _format_dashboard_window_section(
             </div>
           </div>
         """
+    if window.summary.sessions:
+        project = window.projects[0] if window.projects else None
+        project_metric = (
+            f'<div class="metric"><span class="label">Top project by tokens</span>'
+            f'<strong class="value">{escape(project.name)}</strong><span class="hint">{project.total_tokens:,} tokens</span></div>'
+            if project and project.total_tokens else ""
+        )
+        cost_note = (
+            '<span class="hint">Includes fallback pricing for unidentified rates</span>'
+            if window.summary.unrated_sessions else ""
+        )
+        summary_body = f"""
+          <div class="metric-grid">
+            <div class="metric"><span class="label">Sessions</span><strong class="value">{window.summary.sessions:,}</strong>
+              <span class="hint">{window.summary.requests:,} requests</span></div>
+            <div class="metric"><span class="label">Total tokens</span><strong class="value">{window.summary.total_tokens:,}</strong></div>
+            <div class="metric"><span class="label">Estimated cost</span><strong class="value">${window.summary.estimated_cost_usd:.2f}</strong>
+              {cost_note}</div>
+            {project_metric}
+          </div>
+        """
+        if _active_day_count(window) >= 2:
+            summary_body += f'<div class="chart-card"><h3>Daily token usage</h3>{token_trend_svg}</div>'
+    else:
+        summary_body = '<p>No sessions in this view. Try another time range or check Data sources for recorded sessions.</p>'
     return f"""
     <section class="window{' is-active' if is_active else ''}" data-window="{escape(window.key)}" data-scope="{escape(scope_key)}">
       <div class="grid">
+        <section class="panel usage-summary">
+          <h2>{escape(scope_label)} · {escape(window.label)}</h2>
+          {summary_body}
+        </section>
         <section class="panel hero-panel">
           <p class="section-kicker">Start Here</p>
           <div class="window-title">

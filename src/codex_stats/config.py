@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -83,11 +84,12 @@ def _per_1m(
     )
 
 
-RATE_SNAPSHOT_DATE = "2026-09-26"
+RATE_SNAPSHOT_DATE = "2026-12-11"
 RATE_SNAPSHOT_SOURCES = (
     "https://developers.openai.com/api/docs/pricing",
     "https://platform.claude.com/docs/en/about-claude/pricing",
     "https://api-docs.deepseek.com/quick_start/pricing",
+    "https://ai.google.dev/gemini-api/docs/pricing",
 )
 
 # Published prices in USD per million tokens, as
@@ -97,7 +99,14 @@ RATE_SNAPSHOT_SOURCES = (
 # from GPT-5.6 onward; earlier models use implicit caching with no write charge, so
 # their cache_write rate is 0. Long-context (>272k) rates are not modeled here.
 _OPENAI_RATES_PER_1M: dict[str, tuple[float, float, float, float]] = {
-    "gpt-5.6-sol": (4.00, 0.40, 5.00, 20.00),
+    "gpt-6.2-astra": (8.00, 0.40, 10.00, 40.00),
+    "gpt-6.2-sol": (2.00, 0.10, 2.50, 10.00),
+    "gpt-6-astra": (10.00, 1.00, 12.50, 50.00),
+    "gpt-6.1-sol": (2.00, 0.10, 2.50, 10.00),
+    "gpt-6.1-terra": (1.00, 0.05, 1.25, 5.00),
+    "gpt-6-luna": (0.10, 0.01, 0.125, 0.50),
+    "gpt-6-sol": (2.00, 0.20, 2.50, 10.00),
+    "gpt-5.6-sol": (5.00, 0.50, 6.25, 30.00),
     "gpt-5.6-terra": (2.00, 0.20, 2.50, 12.00),
     "gpt-5.6-luna": (0.20, 0.02, 0.25, 1.20),
     "gpt-5.5": (5.00, 0.50, 0.00, 30.00),
@@ -111,6 +120,8 @@ _OPENAI_RATES_PER_1M: dict[str, tuple[float, float, float, float]] = {
     "gpt-5": (1.25, 0.125, 0.00, 10.00),
     "gpt-5-mini": (0.25, 0.025, 0.00, 2.00),
     "gpt-5-nano": (0.05, 0.005, 0.00, 0.40),
+    "gpt-4o-mini": (0.15, 0.075, 0.00, 0.60),
+    "gpt-4.1-mini": (0.40, 0.10, 0.00, 1.60),
     "gpt-4.1": (2.00, 0.50, 0.00, 8.00),
     "gpt-4o": (2.50, 1.25, 0.00, 10.00),
     "o3": (2.00, 0.50, 0.00, 8.00),
@@ -123,6 +134,12 @@ _OPENAI_RATES_PER_1M: dict[str, tuple[float, float, float, float]] = {
 # base input instead of 1.25x. Batch (-50%), fast mode, and the 1.1x data-residency
 # multiplier are not modeled.
 _ANTHROPIC_RATES_PER_1M: dict[str, tuple[float, float, float, float]] = {
+    "claude-fable-5.2": (8.00, 0.20, 10.00, 40.00),
+    "claude-mythos-5.2": (8.00, 0.20, 10.00, 40.00),
+    "claude-mythos-5.1": (10.00, 0.25, 12.50, 50.00),
+    "claude-mythos-5": (10.00, 1.00, 12.50, 50.00),
+    "claude-sonnet-5.5": (2.00, 0.10, 2.50, 10.00),
+    "claude-haiku-5.5": (0.10, 0.01, 0.125, 0.50),
     "claude-fable-5.1": (10.00, 0.25, 12.50, 50.00),
     "claude-fable-5": (10.00, 1.00, 12.50, 50.00),
     "claude-opus-5.5": (4.00, 0.20, 5.00, 20.00),
@@ -144,6 +161,9 @@ _ANTHROPIC_RATES_PER_1M: dict[str, tuple[float, float, float, float]] = {
 # and deepseek-reasoner aliases were retired in July 2026 but historical dsh
 # sessions still name them; both routed to the Flash tier.
 _DEEPSEEK_RATES_PER_1M: dict[str, tuple[float, float, float, float]] = {
+    "deepseek-v4-flash-vision-exp": (0.15, 0.003, 0.00, 0.60),
+    "deepseek-v4.1-flash-1017": (0.15, 0.003, 0.00, 0.60),
+    "deepseek-v4-pro-0813": (0.66, 0.022, 0.00, 1.98),
     "deepseek-flash": (0.15, 0.003, 0.00, 0.60),
     "deepseek-v4.1-flash": (0.15, 0.003, 0.00, 0.60),
     "deepseek-v4-flash": (0.15, 0.003, 0.00, 0.60),
@@ -152,10 +172,21 @@ _DEEPSEEK_RATES_PER_1M: dict[str, tuple[float, float, float, float]] = {
     "deepseek-v4-pro": (0.66, 0.022, 0.00, 1.98),
 }
 
+# Gemini Developer API, paid standard text rates. Cache storage is billed by duration.
+_GEMINI_RATES_PER_1M = {
+    "gemini-4-carbon": (4.00, 0.20, 0.00, 20.00),
+    "gemini-4-neon": (3.00, 0.15, 0.00, 15.00),
+    "gemini-4-hydrogen": (1.50, 0.075, 0.00, 7.50),
+    "gemini-4-argon": (4.00, 0.20, 0.00, 20.00),
+    "gemini-3.1-pro-preview": (2.00, 0.20, 0.00, 12.00),
+    "gemini-3.1-pro-preview-customtools": (2.00, 0.20, 0.00, 12.00),
+}
+
 DEFAULT_MODEL_RATES: dict[str, ModelRates] = {
     **{name: _per_1m(*rates) for name, rates in _OPENAI_RATES_PER_1M.items()},
     **{name: _per_1m(*rates) for name, rates in _ANTHROPIC_RATES_PER_1M.items()},
     **{name: _per_1m(*rates) for name, rates in _DEEPSEEK_RATES_PER_1M.items()},
+    **{name: _per_1m(*rates) for name, rates in _GEMINI_RATES_PER_1M.items()},
 }
 
 # Mid-tier published rates (Claude Sonnet class) used only for models that cannot be
@@ -224,6 +255,14 @@ def _rate_keys(source: str, model: str) -> list[str]:
         keys.append(bare)
         if source:
             keys.append(f"{source}/{bare}")
+    bare = model.rsplit("/", 1)[-1].lower()
+    if bare.startswith(("gpt-", "claude-")):
+        bare = re.sub(r"-(?:\d{8}|\d{4}-\d{2}-\d{2})$", "", bare)
+    if bare.startswith("claude-"):
+        bare = re.sub(r"-(\d+)-(\d+)$", r"-\1.\2", bare)
+    keys.append(bare)
+    if source:
+        keys.append(f"{source}/{bare}")
     return keys
 
 
@@ -412,3 +451,17 @@ def _parse_rate_table(payload: dict) -> ModelRates | None:
         cache_write_usd_per_1k=fields.get("cache_write_usd_per_1k", 0.0),
         output_usd_per_1k=fields.get("output_usd_per_1k", 0.0),
     )
+
+
+def load_pricing_or_default(paths: Paths) -> tuple[PricingConfig, str | None]:
+    """Read the rate table, degrading to the built-in one on a bad config file.
+
+    The dashboard is still worth rendering with stock rates: a user with a typo in
+    one override can see everything except their own custom prices, and is told on
+    the page which file was ignored. Raising instead would make a one-character
+    mistake cost the entire report.
+    """
+    try:
+        return load_pricing_config(paths), None
+    except ConfigError as error:
+        return PricingConfig(), f"{error.path}: {error.detail}"

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import unittest
+from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
@@ -42,8 +44,8 @@ def _detail(source: str, tokens: int, requests: int) -> SessionDetails:
 
 class TotalsTestCase(unittest.TestCase):
     def test_compute_total_stats_sums_sources_and_uses_cache(self) -> None:
-        codex = [_detail("codex", 100, 2), _detail("codex", 50, 1)]
-        claude = [_detail("claude", 25, 1)]
+        codex = [replace(_detail("codex", 100, 2), input_tokens=100), _detail("codex", 50, 1)]
+        claude = [replace(_detail("claude", 25, 1), recorded_cost_usd=1.25)]
         sources = [
             Source("codex", "Codex", "", True, "/tmp/codex", lambda: codex),
             Source("claude", "Claude Code", "", True, "/tmp/claude", lambda: (_ for _ in ()).throw(RuntimeError("broken"))),
@@ -51,7 +53,11 @@ class TotalsTestCase(unittest.TestCase):
         ]
         cache = mock.Mock()
         cache.get.side_effect = [None, None, claude]
-        paths = mock.Mock(dashboard_file=Path("/tmp/cache/dashboard.html"))
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        config_file = Path(tmp.name) / "config.toml"
+        config_file.write_text("[pricing.source_usd_per_1k_tokens]\ncodex = 0.05\n")
+        paths = mock.Mock(config_file=config_file, dashboard_file=Path(tmp.name) / "dashboard.html")
         with mock.patch("codex_stats.totals.iter_sources", return_value=sources), mock.patch(
             "codex_stats.totals.IngestCache", return_value=cache
         ):
@@ -60,7 +66,7 @@ class TotalsTestCase(unittest.TestCase):
         self.assertEqual(stats.requests, 4)
         self.assertEqual(stats.sessions, 3)
         self.assertEqual(stats.clis, {"codex": 150, "hermes": 25})
-        self.assertEqual(stats.cost_micros, 0)
+        self.assertEqual(stats.cost_micros, 1_255_000)
         cache.put.assert_called_once()
         cache.save.assert_called_once_with()
 

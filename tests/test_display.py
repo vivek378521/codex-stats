@@ -624,6 +624,17 @@ class WrappedTest(unittest.TestCase):
         self.assertEqual(payload["pypiUrl"], WRAPPED_PYPI_URL)
         self.assertEqual(payload["generatedAt"], NOW.isoformat())
 
+    def test_wrapped_uses_all_time_even_when_week_is_last(self) -> None:
+        recent = detail(total_tokens=10_000)
+        older = detail(session_id="older", days_ago=35, total_tokens=90_000)
+        week = replace(window_for([recent]), key="week")
+        lifetime = window_for([recent, older])
+        dashboard = DashboardData(generated_at=NOW, windows=[lifetime, week])
+        self.assertEqual(_wrapped_payload(dashboard)["totalTokens"], 100_000)
+
+        partial = DashboardData(generated_at=NOW, windows=[week])
+        self.assertEqual(_wrapped_payload(partial)["totalTokens"], 0)
+
     def test_dashboard_renders_the_wrapped_dialog_and_image_share_actions(self) -> None:
         html = format_dashboard_html(self._dashboard([detail()]))
         self.assertIn("data-wrapped-dialog", html)

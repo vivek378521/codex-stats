@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import os
 
-from .config import Paths
+from .config import Paths, load_pricing_or_default
 from .ingest import ENV_MAX_SESSIONS
 from .leaderboard import LocalStats
+from .metrics import summarize_details
+from .models import SessionDetails
 from .sources import iter_sources
 from .state import IngestCache, ingest_fingerprint
 
@@ -14,9 +16,10 @@ def compute_total_stats(paths: Paths | None = None) -> LocalStats:
     cache = IngestCache(resolved.dashboard_file.parent)
     max_sessions = os.environ.get(ENV_MAX_SESSIONS, "")
     by_source: dict[str, int] = {}
-    total = 0
-    requests = 0
-    sessions = 0
+    all_details: list[SessionDetails] = []
+    pricing, warning = load_pricing_or_default(resolved)
+    if warning:
+        print(f"Using built-in pricing: {warning}")
 
     for source in iter_sources(resolved):
         fingerprint = ingest_fingerprint(source.path_hint, max_sessions)
@@ -28,17 +31,15 @@ def compute_total_stats(paths: Paths | None = None) -> LocalStats:
                 details = []
             else:
                 cache.put(source.key, fingerprint, details)
-        source_total = sum(detail.effective_total_tokens() for detail in details)
-        by_source[source.key] = source_total
-        total += source_total
-        requests += sum(detail.request_count for detail in details)
-        sessions += len(details)
+        by_source[source.key] = sum(detail.effective_total_tokens() for detail in details)
+        all_details.extend(details)
 
     cache.save()
+    summary = summarize_details("all time", all_details, pricing)
     return LocalStats(
-        total_tokens=total,
-        requests=requests,
-        sessions=sessions,
-        cost_micros=0,
+        total_tokens=summary.total_tokens,
+        requests=summary.requests,
+        sessions=summary.sessions,
+        cost_micros=round(summary.estimated_cost_usd * 1_000_000),
         clis={key: value for key, value in by_source.items() if value > 0},
     )
