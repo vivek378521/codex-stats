@@ -930,6 +930,7 @@ class DashboardWindow:
     context_hygiene: "ContextHygieneSummary | None" = None
     waste: "WasteSummary | None" = None
     project_cost_change: ProjectCostChange | None = None
+    project_comparison: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -937,6 +938,7 @@ class DashboardWindow:
             "label": self.label,
             "description": self.description,
             "comparison_label": self.comparison_label,
+            "project_comparison": self.project_comparison,
             "project_cost_change": asdict(self.project_cost_change) if self.project_cost_change else None,
             "summary": self.summary.to_dict(),
             "comparison": self.comparison.to_dict(),
@@ -1225,6 +1227,7 @@ class DashboardScope:
     description: str
     source: str
     windows: list[DashboardWindow]
+    activity: dict[str, tuple[int, int]] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -1232,6 +1235,7 @@ class DashboardScope:
             "label": self.label,
             "description": self.description,
             "source": self.source,
+            "activity": self.activity,
             "windows": [window.to_dict() for window in self.windows],
         }
 

@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-12
+
+- Explore 365 days of sessions and tokens on an interactive activity calendar. Compare current and best streaks for each agent or across all agents.
+- See estimated month-end spend at the last seven days’ pace. Preview a budget or use the configured monthly limit on Overview.
+- Compare any two projects in the selected range by cost, tokens, sessions, requests and tracked edits.
+- Switch to dark mode and keep your preference in the browser.
+- Token Wrapped gives your coding style a name and explains the data behind it. All calculations run locally.
+
 ## [1.27.0] - 2026-12-12
 
 - Summary now compares tokens, estimated cost, sessions and requests with the previous period and shows token share by project.

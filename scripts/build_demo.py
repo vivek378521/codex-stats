@@ -13,7 +13,7 @@ from codex_stats.display import format_dashboard_html
 from codex_stats.models import CACHED_SEPARATE, DashboardData, FileEdit, SessionDetails, SessionRecord
 from codex_stats.sources import SOURCE_CLAUDE, SOURCE_CODEX, source_label
 
-AS_OF = datetime(2026, 4, 30, 18, tzinfo=UTC)
+AS_OF = datetime(2026, 4, 23, 18, tzinfo=UTC)
 PROJECTS = ("notebook", "trail-map", "book-club")
 
 
@@ -54,9 +54,11 @@ def sample_session(days_ago: int, extra: int = 0) -> SessionDetails:
 
 
 def build_demo() -> str:
-    sessions = [sample_session(day) for day in range(90) if day < 7 or day % 3 == 1 or day % 7 == 0]
+    sessions = [sample_session(day) for day in range(365) if day < 7 or day % 3 == 1 or day % 7 == 0]
     for day, additional in enumerate((2, 1, 3, 0, 2, 1, 2)):
         sessions.extend(sample_session(day, extra) for extra in range(1, additional + 1))
+    for day in range(32, 365, 11):
+        sessions.extend(sample_session(day, extra) for extra in range(1, day % 5 + 1))
     pricing = PricingConfig()
     scopes = []
     for key in ("overview", SOURCE_CODEX, SOURCE_CLAUDE):

@@ -21,13 +21,19 @@ Prefer a desktop app? Download the bundle for your platform, extract or mount it
 
 The report opens on **Summary**. Pick a tool or time range to see sessions, tokens, estimated cost, and the project that used the most tokens. Switch **Daily usage** between tokens, requests, and estimated cost. Pick a line or bar chart, then hover or use the arrow keys to inspect a day. **CSV** exports all three measures for the dates shown. The All Time chart covers up to 90 days while the totals include all recorded history. Estimates use recorded costs where available and model rates otherwise.
 
+Scroll down to **Compare projects** when two or more projects have activity in the selected range. Pick a different project on either side to compare costs, requests, and edits. A dash means the agent has no edit tracking or there are no lines for a cost calculation.
+
+**Activity** always covers the last 365 days in the selected agent scope. Each square represents a local date, shaded by session count. Select a day for token totals, use arrow keys to move, or press Home or End. Streaks count consecutive session days, with the current streak ending today.
+
+The **monthly forecast** adds the past seven days’ average daily spend for each remaining day to calendar-month spend so far. It uses the configured monthly budget on Overview. Trying a different amount in the report leaves your configuration unchanged. The moon button toggles dark mode and saves the preference in your browser when storage is available.
+
 Run `codex-stats` again to refresh the report. The HTML file lives at `~/.cache/codex-stats/dashboard.html` by default. If a tool’s sessions are missing, open **Data sources** to see which paths were read.
 
 ## Explore and share
 
 - **Graphs** shows how usage and spend change over time. **Stats** lets you look up a project, model, or session.
-- **Token Wrapped** creates a shareable card of your all-time totals. **Export** saves report cards or opens a printable report.
-- **Leaderboard** lets you publish aggregate totals under a chosen name. Run `codex-stats --calculate-total` and confirm in the local dialog to join. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)
+- **Token Wrapped** uses local rules to name your coding style based on streaks, tool mix, project focus and cache use. Save your style and all-time totals as a shareable card. **Export** saves report cards or opens a printable report.
+- **Leaderboard** lets you publish aggregate totals under a chosen name. Run `codex-stats --calculate-total` and confirm in the local dialog to join. Choose **Share** on a public row to make a rank card for X. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)
 
 For source paths, history limits, pricing, budgets, telemetry reports, and agent policy files, see the [dashboard reference](docs/usage.md).
 

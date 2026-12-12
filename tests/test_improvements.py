@@ -78,6 +78,76 @@ def detail(
     )
 
 
+class PersonalTests(unittest.TestCase):
+    def test_calendar_uses_local_days_and_includes_365_dates(self) -> None:
+        from datetime import timezone
+
+        from codex_stats.metrics import yearly_activity
+
+        now = NOW.astimezone(timezone(timedelta(hours=5, minutes=30)))
+        days = [NOW, NOW - timedelta(hours=16), NOW - timedelta(days=364),
+                NOW - timedelta(days=365), NOW + timedelta(days=1)]
+        rows = [detail(session_id=str(i), cwd="/x", created=day) for i, day in enumerate(days)]
+        self.assertEqual(yearly_activity(rows, now), {"2026-04-15": (2, 2000), "2025-04-16": (1, 1000)})
+
+    def test_project_comparison_preserves_missing_and_partial_data(self) -> None:
+        from codex_stats.metrics import compare_projects
+
+        rows = [
+            detail(session_id="a", cwd="/one/app", created=NOW, edits=0),
+            detail(session_id="b", cwd="/two/app", created=NOW, source="hermes"),
+            detail(session_id="c", cwd="/three/app", created=NOW),
+            detail(session_id="d", cwd="/three/app", created=NOW, source="hermes"),
+        ]
+        projects = {p["name"]: p for p in compare_projects(rows, PricingConfig())}
+        self.assertEqual(projects["one/app"]["lines"], 0)
+        self.assertIsNone(projects["one/app"]["per_thousand"])
+        self.assertIsNone(projects["two/app"]["lines"])
+        self.assertEqual(projects["three/app"]["lines"], 10)
+        self.assertTrue(projects["three/app"]["partial"])
+        self.assertEqual(projects["three/app"]["sessions"], 2)
+        self.assertEqual(compare_projects(rows[:1], PricingConfig()), [])
+
+    def test_forecast_and_personality(self) -> None:
+        from dataclasses import replace
+
+        from codex_stats.cli import _build_scope
+        from codex_stats.personal import comparison, personal, personality
+
+        scope = _build_scope(
+            key="overview", label="Overview", description="", source="all",
+            details=[detail(session_id=str(i), cwd="/private/secret", created=NOW - timedelta(days=i)) for i in range(7)],
+            pricing=PricingConfig(), now=NOW, build_tool_breakdown=True,
+        )
+        window = scope.windows[-1]
+        self.assertEqual(personality(window)["name"], "The Regular")
+        self.assertNotIn("secret", str(personality(window)))
+        self.assertEqual(personality(scope.windows[0])["name"], "The Trail Scout")
+        summary = replace(window.summary, longest_active_streak_days=1)
+        self.assertEqual(personality(replace(window, summary=summary))["name"], "The Deep Diver")
+        summary = replace(summary, project_concentration_top1_pct=0.2, cache_ratio=0.62)
+        self.assertEqual(personality(replace(window, summary=summary))["name"], "The Archivist")
+        self.assertEqual(personality(replace(window, tool_breakdown=window.tool_breakdown * 3,
+                                             summary=summary))["name"], "The Conductor")
+        self.assertEqual(personality(replace(window, summary=replace(summary, cache_ratio=None)))["name"], "The Explorer")
+        self.assertEqual(comparison(window), "")
+        self.assertNotIn("<script>", comparison(replace(window, project_comparison=[{"name": "<script>"}])))
+        costs = replace(window.costs, calendar_month_cost_usd=5, week_cost_usd=7)
+        scope = replace(scope, windows=[replace(window, costs=costs)])
+        self.assertIn("$20.00", personal(scope, NOW.date()))
+        self.assertIn("$5.00", personal(scope, NOW.date().replace(day=30)))
+        leap = datetime(2024, 2, 28).date()
+        self.assertIn("$6.00", personal(scope, leap))
+
+    def test_warns_before_hitting_monthly_limit(self) -> None:
+        costs = CostSummary(1, 7, 50, 50, 1, calendar_month_cost_usd=10)
+        points = [DailyPoint(day=NOW.date().isoformat(), total_tokens=1, requests=1, estimated_cost_usd=7)]
+        runway = summarize_runway(points, costs, BudgetConfig(monthly_limit_usd=20), now=NOW)
+        self.assertEqual(runway.status, "approaching")
+        self.assertIn("$5.00", runway.message)
+
+
+
 class ProjectGroupingTests(unittest.TestCase):
     def test_same_basename_in_different_parents_stays_separate(self) -> None:
         details = [

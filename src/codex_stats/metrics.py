@@ -273,6 +273,44 @@ def summarize_source_daily_from_details(
     return points
 
 
+def yearly_activity(details: list[SessionDetails], now: datetime) -> dict[str, tuple[int, int]]:
+    """Sparse local session counts and token totals for the last 365 days."""
+    activity: dict[str, tuple[int, int]] = {}
+    for detail in details:
+        day = local_date(detail.session.created_at, now.tzinfo)
+        if 0 <= (now.date() - day).days < 365:
+            key = day.isoformat()
+            count, tokens = activity.get(key, (0, 0))
+            activity[key] = count + 1, tokens + detail.effective_total_tokens()
+    return activity
+
+
+def compare_projects(details: list[SessionDetails], pricing: PricingConfig | None = None) -> list[dict[str, Any]]:
+    pricing = pricing or PricingConfig()
+    labels = _project_labels(details)
+    grouped: dict[str, list[SessionDetails]] = defaultdict(list)
+    for detail in details:
+        grouped[detail.session.project_key or detail.session.project_name].append(detail)
+    if len(grouped) < 2:
+        return []
+    rows = []
+    for entry in _build_breakdown(grouped, pricing):
+        edits = summarize_efficiency_from_details(grouped[entry.name], pricing=pricing)
+        rows.append({
+            "name": labels.get(entry.name, entry.name) or "Unknown project",
+            "tokens": entry.total_tokens,
+            "requests": entry.requests,
+            "sessions": entry.sessions,
+            "cost": entry.estimated_cost_usd,
+            "editing": edits.editing_sessions if edits.tracked else None,
+            "lines": edits.lines_changed if edits.tracked else None,
+            "files": edits.files_touched if edits.tracked else None,
+            "per_thousand": edits.cost_per_1k_lines,
+            "partial": edits.tracked and bool(edits.untracked_sources),
+        })
+    return rows
+
+
 def _project_entries_by_key(details: list[SessionDetails], pricing: PricingConfig) -> list[BreakdownEntry]:
     grouped: dict[str, list[SessionDetails]] = defaultdict(list)
     for detail in details:
@@ -1885,6 +1923,9 @@ def summarize_runway(
     if month_spent >= budget.monthly_limit_usd:
         status = "exceeding"
         message = f"Over budget: ${month_spent:.2f} this month (limit ${budget.monthly_limit_usd:.2f})"
+    elif month_spent + burn * days_left > budget.monthly_limit_usd:
+        status = "approaching"
+        message = f"Projected to exceed your monthly limit by ${burn * days_left - remaining:.2f} at this pace."
     elif ratio >= warn_ratio:
         status = "approaching"
         msg = f"Approaching budget: {ratio * 100:.0f}% of limit"

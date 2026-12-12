@@ -28,6 +28,7 @@ from .leaderboard import (
 )
 from .metrics import (
     DEFAULT_IDLE_BRANCH_DAYS,
+    compare_projects,
     estimate_detail_cost,
     filter_details_by_project,
     local_date,
@@ -61,6 +62,7 @@ from .metrics import (
     summarize_top_sessions_from_details,
     summarize_waste_from_details,
     summarize_work_rhythm,
+    yearly_activity,
 )
 from .models import (
     DashboardData,
@@ -414,7 +416,6 @@ def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData
             source=source.key,
             details=source_details[source.key],
             pricing=pricing,
-            budget=budget,
             now=current_time,
         )
         for source in selected_sources
@@ -758,6 +759,7 @@ def _build_scope(
         description=description,
         source=source,
         windows=windows,
+        activity=yearly_activity(details, now),
     )
 
 
@@ -856,6 +858,7 @@ def _build_window(
         comparison_label=f"{current_label} vs {previous_label}",
         summary=summary,
         comparison=comparison,
+        project_comparison=compare_projects(current_details, pricing),
         projects=summarize_projects_from_details(current_details, pricing)[:10],
         project_cost_change=summarize_project_cost_change(current_details, previous_details, pricing, comparison.cost_delta_usd),
         top_sessions=summarize_top_sessions_from_details(current_details, pricing, limit=10),
@@ -979,6 +982,7 @@ def _build_all_time_window(
         comparison_label="recent 30 days vs prior 30 days",
         summary=summary,
         comparison=comparison,
+        project_comparison=compare_projects(all_details, pricing),
         projects=summarize_projects_from_details(all_details, pricing)[:10],
         top_sessions=summarize_top_sessions_from_details(all_details, pricing, limit=10),
         history=summarize_history_from_details(all_details, pricing, limit=10),
