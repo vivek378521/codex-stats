@@ -8,6 +8,7 @@ import textwrap
 from collections import defaultdict
 from datetime import date
 from html import escape
+from pathlib import Path
 from typing import Any
 
 from .metrics import DEFAULT_IDLE_BRANCH_DAYS, UNIDENTIFIED_VENDOR_LABEL
@@ -22,15 +23,16 @@ from .models import (
     RecentCommit,
     SessionDrilldown,
 )
+from .overview import icon, overview
 from .sources import source_label
 from .telemetry import TelemetryReport
 
 SOURCE_CHART_COLORS: dict[str, str] = {
-    "codex": "#0f766e",
-    "opencode": "#b45309",
-    "claude": "#7c3aed",
-    "hermes": "#be185d",
-    "dsh": "#2563eb",
+    "codex": "#505df0",
+    "opencode": "#d46a26",
+    "claude": "#9357da",
+    "hermes": "#c54183",
+    "dsh": "#0c9888",
 }
 
 WRAPPED_PYPI_URL = "https://pypi.org/project/codex-stats/"
@@ -257,8 +259,8 @@ def format_dashboard_html(
         if window.key not in range_keys:
             range_keys.append(window.key)
     default_scope_key, default_window_key = _default_dashboard_view(scopes, range_keys)
-    scope_buttons = "".join(
-        f'<button class="scope-button{" is-active" if scope.key == default_scope_key else ""}" type="button" data-scope-button="{escape(scope.key)}">{escape(scope.label)}</button>'
+    scope_options = "".join(
+        f'<option value="{escape(scope.key)}">{"All agents" if scope.key == "overview" else escape(scope.label)}</option>'
         for scope in scopes
     )
     range_buttons = "".join(
@@ -327,7 +329,8 @@ def format_dashboard_html(
         )
     telemetry_html = _format_telemetry_panel(dashboard.telemetry)
     recent_commits_html = _format_recent_commits(dashboard.recent_commits)
-    scope_sections = "".join(        "".join(
+    scope_sections = "".join(
+        "".join(
             _format_dashboard_window_section(
                 window,
                 is_active=scope.key == default_scope_key and window.key == default_window_key,
@@ -364,7 +367,7 @@ def format_dashboard_html(
     wrapped_script = _format_wrapped_script(wrapped_json)
     wrapped_button = (
         '<button class="action-button wrapped-open-button" type="button" data-action="open-wrapped">'
-        "Token Wrapped</button>"
+        f'{icon("Wrapped")}Token Wrapped</button>'
     )
     policy_dialog = _format_policy_dialog()
     leaderboard_json = "null"
@@ -377,6 +380,8 @@ def format_dashboard_html(
             "Submit to Leaderboard</button>"
         )
         leaderboard_dialog = _format_leaderboard_dialog()
+    css = Path(__file__).with_name("overview.css").read_text(encoding="utf-8")
+    script = Path(__file__).with_name("overview.js").read_text(encoding="utf-8")
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -385,24 +390,20 @@ def format_dashboard_html(
   <title>{page_title}</title>
   <style>
     :root {{
-      --bg: #f6efe3;
-      --bg-deep: #efe1cb;
-      --panel: rgba(255, 252, 246, 0.94);
-      --panel-strong: #fffaf2;
-      --ink: #1f1a17;
-      --muted: #6c6258;
-      --line: rgba(72, 53, 36, 0.14);
-      --accent: #0f766e;
-      --accent-2: #b45309;
-      --good: #166534;
-      --warn: #b45309;
-      --shadow: 0 18px 56px rgba(75, 56, 40, 0.12);
-      --focus: #0f766e;
-      /* Serif carries the voice; sans carries the numbers. Dense cost and token
-         tables set in a proportional serif are hard to scan down a column, so
-         figures get a lining sans with tabular spacing and only headings keep
-         the serif. */
-      --font-display: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      --bg: #f5f7fc;
+      --bg-deep: #eef1f8;
+      --panel: #fff;
+      --panel-strong: #fff;
+      --ink: #131b34;
+      --muted: #626f87;
+      --line: #dfe4ef;
+      --accent: #4855e7;
+      --accent-2: #6741ce;
+      --good: #087e68;
+      --warn: #ae5300;
+      --shadow: 0 2px 4px #1b234005;
+      --focus: #6874ff;
+      --font-display: var(--font-data);
       --font-data: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
         "Helvetica Neue", Arial, sans-serif;
       color-scheme: light;
@@ -413,128 +414,19 @@ def format_dashboard_html(
       color: var(--ink);
       font-family: var(--font-data);
       font-variant-numeric: tabular-nums;
-      background:
-        radial-gradient(circle at top left, rgba(15, 118, 110, 0.18), transparent 28%),
-        radial-gradient(circle at top right, rgba(180, 83, 9, 0.16), transparent 26%),
-        linear-gradient(180deg, #fbf6ee 0%, var(--bg) 52%, var(--bg-deep) 100%);
+      background: var(--bg);
       min-height: 100vh;
     }}
-    .page {{
-      width: min(1180px, calc(100vw - 32px));
+    .page, .mast-inner {{
+      width: min(1200px, calc(100% - 40px));
       margin: 0 auto;
-      padding: 28px 0 56px;
     }}
-    .hero {{
-      padding: 28px;
-      border-radius: 28px;
-      background: linear-gradient(135deg, rgba(255,255,255,0.88), rgba(255,247,236,0.94));
-      border: 1px solid rgba(72, 53, 36, 0.12);
-      box-shadow: var(--shadow);
-      position: relative;
-    }}
-    h1 {{
-      margin: 0;
-      font-size: clamp(2rem, 3.5vw, 3.4rem);
-      line-height: 0.95;
-    }}
-    /* Give the serif back to the elements that are prose or a title rather than
-       a measurement. Everything else inherits the data face from body. */
+    .page {{ padding: 32px 0 48px; }}
+    h1 {{ margin: 0; font-size: clamp(1.5rem, 3vw, 2rem); letter-spacing: -.04em; }}
     h1, h2, h3, .window-title strong,
     .spotlight-card h3, .empty-showcase strong {{
       font-family: var(--font-display);
       font-variant-numeric: normal;
-    }}
-    .toolbar {{
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      margin-top: 24px;
-      padding: 12px;
-      border: 1px solid var(--line);
-      border-radius: 22px;
-      background: rgba(255, 255, 255, 0.58);
-      box-shadow: 0 10px 30px rgba(75, 56, 40, 0.06);
-    }}
-    .scope-tabs {{
-      display: flex;
-      flex-wrap: nowrap;
-      gap: 4px;
-      align-items: center;
-      align-self: flex-start;
-      max-width: 100%;
-      padding: 5px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.72);
-      overflow-x: auto;
-      scrollbar-width: none;
-      -webkit-overflow-scrolling: touch;
-    }}
-    .scope-tabs::-webkit-scrollbar {{
-      display: none;
-    }}
-    .filter-row {{
-      display: flex;
-      flex-wrap: nowrap;
-      gap: 10px 16px;
-      align-items: center;
-    }}
-    .filter-tabs {{
-      display: flex;
-      flex: 0 0 auto;
-      flex-wrap: wrap;
-      gap: 10px;
-      align-items: center;
-    }}
-    .range-tabs, .view-tabs {{
-      display: flex;
-      flex-wrap: wrap;
-      gap: 4px;
-      align-items: center;
-      padding: 5px;
-      border: 1px solid var(--line);
-      border-radius: 999px;
-      background: rgba(255, 255, 255, 0.72);
-    }}
-    .scope-tabs .scope-button,
-    .tab-button,
-    .view-button {{
-      min-height: 38px;
-      padding: 0 15px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--muted);
-      font-size: 0.92rem;
-      font-weight: 700;
-      white-space: nowrap;
-    }}
-    .scope-tabs .scope-button {{
-      color: var(--ink);
-    }}
-    .scope-tabs .scope-button.is-active {{
-      background: var(--accent-2);
-      color: #fff;
-    }}
-    .tab-button.is-active,
-    .view-button.is-active {{
-      background: var(--accent);
-      color: #fff;
-    }}
-    .scope-tabs .scope-button:hover,
-    .tab-button:hover,
-    .view-button:hover {{
-      background: rgba(15, 118, 110, 0.08);
-      color: var(--ink);
-      transform: none;
-    }}
-    .scope-tabs .scope-button.is-active:hover {{
-      background: var(--accent-2);
-      color: #fff;
-    }}
-    .tab-button.is-active:hover,
-    .view-button.is-active:hover {{
-      background: var(--accent);
-      color: #fff;
     }}
     button {{
       border: 0;
@@ -550,19 +442,18 @@ def format_dashboard_html(
     .cost-change summary {{ cursor: pointer; line-height: 1.6; }}
     .cost-change summary strong {{ text-decoration: underline; text-underline-offset: 3px; }}
     .cost-change table {{ margin-top: 12px; }}
-    .usage-summary h2 {{ margin: 0; }}
-    .usage-summary .chart-card {{ margin-top: 16px; }}
     .window.is-active .usage-summary, .window.is-active .usage-summary * {{ animation: none !important; }}
     @media screen {{
       body[data-view="summary"] .usage-summary {{ display: block; }}
       body[data-view="summary"] .window .grid > :not(.usage-summary),
       body[data-view="summary"] .diagnostic-note,
       body[data-view="summary"] .recent-commits-panel,
+      body[data-view="visual"] .search-field,
       body[data-view="summary"] .search-field {{ display: none; }}
     }}
     /* Charts are hidden in Stats, so the remaining cards should use the full
        width instead of leaving half an empty grid column behind. */
-    body[data-view="stats"] .chart-grid {{ grid-template-columns: 1fr; }}
+    body[data-view="stats"] .chart-grid {{ grid-template-columns: minmax(0, 1fr); }}
     .search-field {{
       position: relative;
       display: flex;
@@ -626,7 +517,9 @@ def format_dashboard_html(
       right: 0;
       top: calc(100% + 10px);
       width: min(290px, 82vw);
-      background: rgba(255, 250, 242, 0.98);
+      background: white;
+      max-height: 65vh;
+      overflow-y: auto;
       border: 1px solid var(--line);
       border-radius: 18px;
       box-shadow: var(--shadow);
@@ -661,12 +554,6 @@ def format_dashboard_html(
     }}
     button:hover {{
       transform: translateY(-1px);
-    }}
-    .toolbar-note {{
-      width: 100%;
-      margin: 2px 0 0;
-      color: var(--muted);
-      font-size: 0.92rem;
     }}
     .recent-commits-panel {{
       margin-top: 18px;
@@ -716,7 +603,7 @@ def format_dashboard_html(
       cursor: pointer;
     }}
     button.commit-row:hover {{
-      background: rgba(15, 118, 110, 0.06);
+      background: rgba(80, 93, 240, 0.06);
       transform: none;
     }}
     .commit-id {{
@@ -763,7 +650,7 @@ def format_dashboard_html(
       gap: 4px;
       margin: 0 0 10px;
       padding: 4px 14px 8px;
-      border-left: 2px solid rgba(15, 118, 110, 0.22);
+      border-left: 2px solid rgba(80, 93, 240, 0.22);
     }}
     .commit-sessions[hidden] {{
       display: none;
@@ -823,50 +710,6 @@ def format_dashboard_html(
     .copy-feedback:empty {{
       display: none;
     }}
-    @media (max-width: 960px) {{
-      .toolbar {{
-        padding: 10px;
-        border-radius: 18px;
-      }}
-      .scope-tabs {{
-        align-self: stretch;
-      }}
-      .filter-row {{
-        flex-wrap: wrap;
-        align-items: stretch;
-      }}
-      .filter-tabs {{
-        width: 100%;
-      }}
-      .search-field {{
-        flex-basis: 100%;
-        max-width: none;
-        min-width: 0;
-        margin-left: 0;
-      }}
-      .actions {{
-        align-items: stretch;
-        justify-content: flex-start;
-      }}
-      .action-group {{
-        width: 100%;
-        justify-content: flex-start;
-      }}
-      .action-group .action-button,
-      .action-group .wrapped-open-button {{
-        flex: 1 1 auto;
-        justify-content: center;
-      }}
-      .action-group .export-wrap {{
-        flex: 1 1 auto;
-      }}
-      .action-group .export-wrap .action-button {{
-        width: 100%;
-      }}
-      .copy-feedback {{
-        text-align: left;
-      }}
-    }}
     .window {{
       display: none;
       margin-top: 22px;
@@ -882,8 +725,8 @@ def format_dashboard_html(
     .panel {{
       grid-column: span 12;
       background: var(--panel);
-      border: 1px solid rgba(72, 53, 36, 0.12);
-      border-radius: 24px;
+      border: 1px solid var(--line);
+      border-radius: 16px;
       box-shadow: var(--shadow);
       padding: 22px;
       backdrop-filter: blur(10px);
@@ -956,8 +799,8 @@ def format_dashboard_html(
       margin-top: 24px;
       padding: 14px 16px;
       border-radius: 12px;
-      border: 1px solid rgba(180, 83, 9, 0.32);
-      background: rgba(180, 83, 9, 0.08);
+      border: 1px solid rgba(212, 106, 38, 0.32);
+      background: rgba(212, 106, 38, 0.08);
       color: var(--ink);
       font-size: 0.92rem;
       line-height: 1.5;
@@ -966,8 +809,8 @@ def format_dashboard_html(
       color: var(--warn);
     }}
     .telemetry-panel {{
-      border-color: rgba(15, 118, 110, 0.32);
-      background: rgba(15, 118, 110, 0.07);
+      border-color: rgba(80, 93, 240, 0.32);
+      background: rgba(80, 93, 240, 0.07);
     }}
     .telemetry-panel > summary {{
       cursor: pointer;
@@ -980,7 +823,7 @@ def format_dashboard_html(
     }}
     .telemetry-grid {{
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
       gap: 12px;
     }}
     .telemetry-card {{
@@ -1250,7 +1093,7 @@ def format_dashboard_html(
       transition: box-shadow 200ms ease, border-color 200ms ease;
     }}
     .chart-card:hover {{
-      border-color: rgba(15, 118, 110, 0.34);
+      border-color: rgba(80, 93, 240, 0.34);
       box-shadow: 0 18px 38px rgba(72, 53, 36, 0.12);
     }}
     .chart-card.chart-wide {{
@@ -1438,6 +1281,7 @@ def format_dashboard_html(
     }}
     .project-drilldown {{
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
       gap: 16px;
     }}
     .project-tab-list {{
@@ -1455,7 +1299,7 @@ def format_dashboard_html(
     .project-tab-button.is-active {{
       background: var(--accent);
       color: #fff;
-      box-shadow: 0 12px 30px rgba(15, 118, 110, 0.18);
+      box-shadow: 0 12px 30px rgba(80, 93, 240, 0.18);
     }}
     .project-panel {{
       display: none;
@@ -1492,7 +1336,7 @@ def format_dashboard_html(
       cursor: pointer;
     }}
     .session-row:hover {{
-      background: rgba(15, 118, 110, 0.06);
+      background: rgba(80, 93, 240, 0.06);
     }}
     .session-row td:first-child::after {{
       content: " +";
@@ -1504,7 +1348,7 @@ def format_dashboard_html(
     }}
     .session-expansion td {{
       padding: 0;
-      background: rgba(15, 118, 110, 0.04);
+      background: rgba(80, 93, 240, 0.04);
       border-top: none;
     }}
     .session-detail {{
@@ -1628,7 +1472,7 @@ def format_dashboard_html(
     .tool-share-bar {{
       height: 10px;
       border-radius: 999px;
-      background: rgba(180, 83, 9, 0.12);
+      background: rgba(212, 106, 38, 0.12);
       overflow: hidden;
     }}
     .tool-share-bar span {{
@@ -1669,25 +1513,13 @@ def format_dashboard_html(
       outline: 3px solid var(--focus);
       outline-offset: 2px;
     }}
-    /* An active tab was signalled by fill colour alone, which leaves the selected
-       tab indistinguishable in forced-colors mode and ambiguous for a reader who
-       cannot separate teal from cream. The inset ring is a shape cue, so the state
-       survives without the colour. The scrolling source strip clips outer
-       shadows, so the source rule keeps only the inset ring. */
-    .scope-tabs .scope-button.is-active {{
-      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.62);
-    }}
-    .tab-button.is-active,
-    .view-button.is-active {{
-      box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.62),
-        0 4px 12px rgba(15, 118, 110, 0.18);
-    }}
     .project-tab-button.is-active {{
       box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.62),
-        0 4px 12px rgba(15, 118, 110, 0.18);
+        0 4px 12px rgba(80, 93, 240, 0.18);
     }}
     @media (prefers-reduced-motion: reduce) {{
       *, *::before, *::after {{
+        animation-delay: 0ms !important;
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
         transition-duration: 0.01ms !important;
@@ -1701,15 +1533,15 @@ def format_dashboard_html(
       }}
     }}
     @media (max-width: 960px) {{
-      .metric-grid, .split, .chart-grid, .kpi-grid, .project-stats, .spotlight-card, .spotlight-kpis {{ grid-template-columns: 1fr; }}
+      .metric-grid, .split, .chart-grid, .kpi-grid, .project-stats, .spotlight-card, .spotlight-kpis {{ grid-template-columns: minmax(0, 1fr); }}
     }}
     @media (max-width: 600px) {{
-      .hero, .panel.usage-summary {{ padding: 16px; }}
-      .toolbar {{ margin-top: 16px; }}
-      .scope-tabs, .view-tabs {{ padding: 0; border: 0; flex-wrap: wrap; }}
-      .scope-tabs .scope-button, .tab-button, .view-button {{ padding: 9px 12px; }}
-      .usage-summary .metric-grid {{ grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
-      .usage-summary .metric {{ padding: 12px; }}
+      .panel {{ padding: 14px; }}
+      .section-header, .project-tab-list {{ flex-wrap: wrap; }}
+      .project-panel, .chart-card {{ padding: 10px; }}
+      .chart-card {{ overflow-x: auto; }}
+      .chart-card .chart-svg {{ min-width: 470px; }}
+      .delta-badge, .action-button, .project-tab-button {{ white-space: normal; overflow-wrap: anywhere; }}
     }}
     @media print {{
       @page {{
@@ -1760,7 +1592,7 @@ def format_dashboard_html(
       .detail-section[hidden] {{
         display: block !important;
       }}
-      .toolbar, .toolbar-note, .detail-toggle {{
+      .detail-toggle {{
         display: none;
       }}
       .print-note {{
@@ -1898,7 +1730,7 @@ def format_dashboard_html(
       margin: 0;
       padding: 12px 14px;
       border-radius: 14px;
-      background: rgba(15, 118, 110, 0.08);
+      background: rgba(80, 93, 240, 0.08);
       color: var(--ink);
       font-size: 14px;
       line-height: 1.5;
@@ -1921,45 +1753,25 @@ def format_dashboard_html(
       margin-top: 6px;
     }}
 {wrapped_css}
+{css}
   </style>
 </head>
 <body data-default-scope="{escape(default_scope_key)}" data-default-window="{escape(default_window_key)}" data-default-view="summary" data-view="summary">
-  <main class="page">
-    <section class="hero">
-      <h1>Coding agent usage</h1>
-      {demo_note}
-      {coverage_note_html}
-      {config_error_html}
-      {budget_html}
-      {regression_html}
-      {leaks_banner_html}
-      {source_health_html}
-      {telemetry_html}
-      <div class="toolbar">
-        <div class="scope-tabs" role="group" aria-label="Source">{scope_buttons}</div>
-        <div class="filter-row">
-          <div class="filter-tabs">
-            <div class="range-tabs" role="group" aria-label="Time window">{range_buttons}</div>
+  <header class="mast">
+    <div class="mast-inner">
+      <div class="wordmark"><span aria-hidden="true"></span>codex-stats</div>
             <div class="view-tabs" role="group" aria-label="View mode">
-              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true">Summary</button>
-              <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">Graphs</button>
-              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">Stats</button>
+              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Summary</button>
+              <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">{icon("Graphs")}Graphs</button>
+              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}Stats</button>
             </div>
-          </div>
-          <label class="search-field">
-            <span class="search-icon" aria-hidden="true">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
-            </span>
-            <input class="search-input" type="search" data-dashboard-search placeholder="Filter sessions, projects, models" aria-label="Filter dashboard rows">
-          </label>
-        </div>
         <div class="actions">
           <div class="action-group">
             {wrapped_button}
-            <button class="action-button" type="button" data-action="copy-summary">Copy Summary</button>
+            <button class="action-button" type="button" data-action="copy-summary" title="Copy Summary" aria-label="Copy Summary">{icon("Copy")}</button>
             {leaderboard_button}
             <div class="export-wrap">
-              <button class="action-button" type="button" data-action="toggle-export">Export</button>
+              <button class="action-button" type="button" data-action="toggle-export">{icon("Export")}Export</button>
               <div class="export-menu" data-export-menu>
                 <button class="export-item" type="button" data-action="pdf">
                   <strong>Download PDF</strong>
@@ -1992,14 +1804,35 @@ def format_dashboard_html(
               </div>
             </div>
           </div>
-          <span class="copy-feedback" data-copy-feedback></span>
+          <span class="copy-feedback" role="status" data-copy-feedback></span>
         </div>
-        <p class="toolbar-note">Generated {escape(generated_at)}</p>
+    </div>
+  </header>
+  <main class="page">
+    <section class="hero">
+      {coverage_note_html}
+      <div class="toolbar">
+        <div><h1>Coding agent usage</h1><p class="stamp">Generated {escape(generated_at)}</p></div>
+        <select data-source aria-label="Source">{scope_options}</select>
+        <div class="range-tabs" role="group" aria-label="Time window">{range_buttons}</div>
       </div>
+      {demo_note}
+      {config_error_html}
+      {budget_html}
+      {regression_html}
+      {leaks_banner_html}
+      {telemetry_html}
+          <label class="search-field">
+            <span class="search-icon" aria-hidden="true">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+            </span>
+            <input class="search-input" type="search" data-dashboard-search placeholder="Filter sessions, projects, models" aria-label="Filter dashboard rows">
+          </label>
       {recent_commits_html}
       <p class="print-note" data-print-note>PDF export prints the active tab as a report.</p>
     </section>
     {scope_sections}
+    {source_health_html}
     <div class="footer">Generated by codex-stats</div>
   </main>
   {policy_dialog}
@@ -2010,7 +1843,7 @@ def format_dashboard_html(
     const dashboardSummaries = {summaries_json};
     const telemetryJson = {telemetry_json};
     const telemetryMarkdown = {telemetry_markdown};
-    const scopeButtons = Array.from(document.querySelectorAll("[data-scope-button]"));
+    const source = document.querySelector("[data-source]");
     const rangeButtons = Array.from(document.querySelectorAll("[data-window-button]"));
     const viewButtons = Array.from(document.querySelectorAll("[data-view-button]"));
     const windows = Array.from(document.querySelectorAll(".window"));
@@ -2019,7 +1852,7 @@ def format_dashboard_html(
     const printNote = document.querySelector("[data-print-note]");
     const copyFeedback = document.querySelector("[data-copy-feedback]");
     const searchInput = document.querySelector("[data-dashboard-search]");
-    let activeScope = document.body.dataset.defaultScope || scopeButtons[0]?.dataset.scopeButton || "";
+    let activeScope = document.body.dataset.defaultScope || source.value || "";
     let activeWindow = document.body.dataset.defaultWindow || rangeButtons[0]?.dataset.windowButton || "";
     let activeView = document.body.dataset.defaultView || "summary";
     let expandedForPrint = [];
@@ -2093,7 +1926,7 @@ def format_dashboard_html(
       sandbox.style.left = "-99999px";
       sandbox.style.top = "0";
       sandbox.style.width = `${{Math.ceil(page.getBoundingClientRect().width)}}px`;
-      sandbox.style.background = "#f6efe4";
+      sandbox.style.background = "#f5f7fc";
       sandbox.style.zIndex = "-1";
 
       const clonePage = document.createElement("main");
@@ -2107,7 +1940,7 @@ def format_dashboard_html(
       clonePage.querySelectorAll(".detail-toggle").forEach((toggle) => {{
         toggle.remove();
       }});
-      clonePage.querySelectorAll(".toolbar, .print-note").forEach((node) => {{
+      clonePage.querySelectorAll(".range-tabs, [data-source], .print-note, .search-field").forEach((node) => {{
         node.remove();
       }});
       sandbox.appendChild(clonePage);
@@ -2148,11 +1981,10 @@ def format_dashboard_html(
     }}
 
     function reflectActive() {{
-      scopeButtons.forEach((button) => {{
-        button.classList.toggle("is-active", button.dataset.scopeButton === activeScope);
-      }});
+      source.value = activeScope;
       rangeButtons.forEach((button) => {{
         button.classList.toggle("is-active", button.dataset.windowButton === activeWindow);
+        button.setAttribute("aria-pressed", button.dataset.windowButton === activeWindow);
       }});
       windows.forEach((section) => {{
         section.classList.toggle(
@@ -2160,7 +1992,7 @@ def format_dashboard_html(
           section.dataset.scope === activeScope && section.dataset.window === activeWindow
         );
       }});
-      const scopeLabel = scopeButtons.find((button) => button.dataset.scopeButton === activeScope)?.textContent || "Overview";
+      const scopeLabel = source.selectedOptions[0]?.textContent || "Overview";
       const rangeLabel = rangeButtons.find((button) => button.dataset.windowButton === activeWindow)?.textContent || "Stats";
       document.title = `{page_title} - ${{scopeLabel}} / ${{rangeLabel}}`;
       const active = activeSection();
@@ -2445,9 +2277,7 @@ def format_dashboard_html(
       }}
     }}
 
-    scopeButtons.forEach((button) => {{
-      button.addEventListener("click", () => setActiveScope(button.dataset.scopeButton));
-    }});
+    source.addEventListener("change", () => setActiveScope(source.value));
     rangeButtons.forEach((button) => {{
       button.addEventListener("click", () => setActiveWindow(button.dataset.windowButton));
     }});
@@ -2460,6 +2290,8 @@ def format_dashboard_html(
       const tag = target && target.tagName ? target.tagName.toLowerCase() : "";
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
       const key = event.key.toLowerCase();
+      if (document.querySelector("dialog[open]")) return;
+      if (key === "h") setActiveView("summary");
       if (key === "g") setActiveView("visual");
       if (key === "s") setActiveView("stats");
     }});
@@ -2663,6 +2495,7 @@ def format_dashboard_html(
       }});
     }}
 {wrapped_script}
+{script}
     reflectActive();
   </script>
 </body>
@@ -2717,7 +2550,7 @@ def _format_wrapped_css() -> str:
       background: linear-gradient(135deg, var(--accent), var(--accent-2));
       color: #fffaf2;
       font-weight: 800;
-      border: 1px solid rgba(15, 118, 110, 0.28);
+      border: 1px solid rgba(80, 93, 240, 0.28);
       box-shadow: 0 10px 24px rgba(75, 56, 40, 0.14);
     }
     .wrapped-dialog {
@@ -2727,8 +2560,8 @@ def _format_wrapped_css() -> str:
       border: 1px solid rgba(72, 53, 36, 0.14);
       border-radius: 32px;
       background:
-        radial-gradient(circle at 12% 10%, rgba(15, 118, 110, 0.16), transparent 28%),
-        radial-gradient(circle at 88% 8%, rgba(180, 83, 9, 0.14), transparent 26%),
+        radial-gradient(circle at 12% 10%, rgba(80, 93, 240, 0.16), transparent 28%),
+        radial-gradient(circle at 88% 8%, rgba(212, 106, 38, 0.14), transparent 26%),
         linear-gradient(180deg, #fffaf1 0%, var(--bg) 54%, var(--bg-deep) 100%);
       color: var(--ink);
       box-shadow: 0 40px 120px rgba(75, 56, 40, 0.22);
@@ -2828,13 +2661,13 @@ def _format_wrapped_css() -> str:
     .wrapped-primary {
       background: linear-gradient(135deg, var(--accent), #139084);
       color: #fffaf2;
-      border: 1px solid rgba(15, 118, 110, 0.24);
-      box-shadow: 0 12px 28px rgba(15, 118, 110, 0.2);
+      border: 1px solid rgba(80, 93, 240, 0.24);
+      box-shadow: 0 12px 28px rgba(80, 93, 240, 0.2);
     }
     .wrapped-secondary {
       background: rgba(255, 250, 242, 0.92);
       color: var(--accent-2);
-      border: 1px solid rgba(180, 83, 9, 0.22);
+      border: 1px solid rgba(212, 106, 38, 0.22);
       box-shadow: 0 8px 20px rgba(75, 56, 40, 0.06);
     }
     .wrapped-ghost {
@@ -2852,7 +2685,7 @@ def _format_wrapped_css() -> str:
     .wrapped-empty {
       margin: 18px 0 0;
       padding: 14px 16px;
-      border: 1px solid rgba(180, 83, 9, 0.18);
+      border: 1px solid rgba(212, 106, 38, 0.18);
       border-radius: 16px;
       background: rgba(255, 250, 242, 0.78);
       color: var(--muted);
@@ -2877,18 +2710,18 @@ def _format_wrapped_css() -> str:
     .wrapped-orbit span:nth-child(1) {
       left: -140px;
       top: -120px;
-      background: radial-gradient(circle, rgba(15, 118, 110, 0.55), rgba(15, 118, 110, 0));
+      background: radial-gradient(circle, rgba(80, 93, 240, 0.55), rgba(80, 93, 240, 0));
     }
     .wrapped-orbit span:nth-child(2) {
       right: -120px;
       top: 8%;
-      background: radial-gradient(circle, rgba(180, 83, 9, 0.42), rgba(180, 83, 9, 0));
+      background: radial-gradient(circle, rgba(212, 106, 38, 0.42), rgba(212, 106, 38, 0));
       animation-delay: -4s;
     }
     .wrapped-orbit span:nth-child(3) {
       left: 32%;
       bottom: -200px;
-      background: radial-gradient(circle, rgba(15, 118, 110, 0.22), rgba(15, 118, 110, 0));
+      background: radial-gradient(circle, rgba(80, 93, 240, 0.22), rgba(80, 93, 240, 0));
       animation-delay: -8s;
     }
     .wrapped-counter {
@@ -2910,7 +2743,7 @@ def _format_wrapped_css() -> str:
       -webkit-background-clip: text;
       background-clip: text;
       color: transparent;
-      filter: drop-shadow(0 8px 20px rgba(15, 118, 110, 0.12));
+      filter: drop-shadow(0 8px 20px rgba(80, 93, 240, 0.12));
     }
     .wrapped-stage.is-counting .wrapped-counter {
       animation: wrapped-counter-pulse 1.7s ease-in-out infinite;
@@ -2994,9 +2827,9 @@ def _format_wrapped_css() -> str:
     }
     .wrapped-tool {
       padding: 7px 11px;
-      border: 1px solid rgba(15, 118, 110, 0.16);
+      border: 1px solid rgba(80, 93, 240, 0.16);
       border-radius: 999px;
-      background: rgba(15, 118, 110, 0.08);
+      background: rgba(80, 93, 240, 0.08);
       color: var(--accent);
       font-size: 0.8rem;
       font-weight: 700;
@@ -3021,7 +2854,7 @@ def _format_wrapped_css() -> str:
     }
     .wrapped-share-links a {
       padding: 8px 12px;
-      border: 1px solid rgba(15, 118, 110, 0.22);
+      border: 1px solid rgba(80, 93, 240, 0.22);
       border-radius: 999px;
       background: rgba(255, 250, 242, 0.86);
       color: var(--accent);
@@ -3030,12 +2863,12 @@ def _format_wrapped_css() -> str:
       text-decoration: none;
     }
     .wrapped-share-links a:hover {
-      background: rgba(15, 118, 110, 0.08);
+      background: rgba(80, 93, 240, 0.08);
       text-decoration: none;
     }
     .wrapped-actions button.is-done {
-      border-color: rgba(15, 118, 110, 0.34);
-      box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12), 0 10px 24px rgba(15, 118, 110, 0.12);
+      border-color: rgba(80, 93, 240, 0.34);
+      box-shadow: 0 0 0 3px rgba(80, 93, 240, 0.12), 0 10px 24px rgba(80, 93, 240, 0.12);
     }
     .wrapped-actions button:disabled {
       cursor: wait;
@@ -3081,11 +2914,11 @@ def _format_wrapped_css() -> str:
     }
     @keyframes wrapped-counter-pulse {
       0%, 100% {
-        filter: drop-shadow(0 8px 18px rgba(15, 118, 110, 0.12));
+        filter: drop-shadow(0 8px 18px rgba(80, 93, 240, 0.12));
         transform: scale(0.995);
       }
       50% {
-        filter: drop-shadow(0 12px 28px rgba(180, 83, 9, 0.18));
+        filter: drop-shadow(0 12px 28px rgba(212, 106, 38, 0.18));
         transform: scale(1.006);
       }
     }
@@ -3093,17 +2926,17 @@ def _format_wrapped_css() -> str:
       0% {
         transform: scale(0.972);
         background-position: 0% 50%;
-        filter: drop-shadow(0 8px 18px rgba(15, 118, 110, 0.14));
+        filter: drop-shadow(0 8px 18px rgba(80, 93, 240, 0.14));
       }
       42% {
         transform: scale(1.03);
         background-position: 72% 50%;
-        filter: drop-shadow(0 14px 30px rgba(180, 83, 9, 0.2));
+        filter: drop-shadow(0 14px 30px rgba(212, 106, 38, 0.2));
       }
       100% {
         transform: scale(1);
         background-position: 100% 50%;
-        filter: drop-shadow(0 8px 20px rgba(15, 118, 110, 0.12));
+        filter: drop-shadow(0 8px 20px rgba(80, 93, 240, 0.12));
       }
     }
     @keyframes wrapped-confetti-drop {
@@ -3317,7 +3150,7 @@ def _format_wrapped_script(payload_json: str) -> str:
         if (!wrappedConfetti) return;
         if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
         wrappedConfetti.replaceChildren();
-        const colors = ["#0f766e", "#b45309", "#f0a868", "#7be0ce", "#f6d9a2"];
+        const colors = ["#505df0", "#d46a26", "#f0a868", "#7be0ce", "#f6d9a2"];
         for (let index = 0; index < 24; index += 1) {
           const piece = document.createElement("span");
           piece.style.setProperty("--x", (4 + Math.random() * 92).toFixed(2) + "%");
@@ -3410,11 +3243,11 @@ def _format_wrapped_script(payload_json: str) -> str:
             context.fillStyle = glow;
             context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
           }
-          orb(140, 70, 360, "rgba(15, 118, 110, 0.16)");
-          orb(1080, 40, 320, "rgba(180, 83, 9, 0.14)");
-          orb(840, 700, 380, "rgba(15, 118, 110, 0.1)");
+          orb(140, 70, 360, "rgba(80, 93, 240, 0.16)");
+          orb(1080, 40, 320, "rgba(212, 106, 38, 0.14)");
+          orb(840, 700, 380, "rgba(80, 93, 240, 0.1)");
 
-          context.fillStyle = "#b45309";
+          context.fillStyle = "#d46a26";
           context.font = "800 23px " + wrappedFont;
           context.fillText(wrappedData.demo ? "CODEX STATS WRAPPED · DEMO" : "CODEX STATS WRAPPED", 72, 88);
           const generated = wrappedData.generatedAt ? new Date(wrappedData.generatedAt) : null;
@@ -3434,9 +3267,9 @@ def _format_wrapped_script(payload_json: str) -> str:
           const total = Number(wrappedData.totalTokens) || 0;
           const totalText = fitWrappedText(context, wrappedCompact.format(total), 1056, 148, "800", wrappedFont);
           const totalFill = context.createLinearGradient(72, 120, 980, 250);
-          totalFill.addColorStop(0, "#b45309");
-          totalFill.addColorStop(0.52, "#0f766e");
-          totalFill.addColorStop(1, "#b45309");
+          totalFill.addColorStop(0, "#d46a26");
+          totalFill.addColorStop(0.52, "#505df0");
+          totalFill.addColorStop(1, "#d46a26");
           context.fillStyle = totalFill;
           context.font = "800 148px " + wrappedFont;
           context.fillText(totalText, 68, 238);
@@ -3521,7 +3354,7 @@ def _format_wrapped_script(payload_json: str) -> str:
             context.font = "600 21px " + wrappedFont;
             context.fillText(fitWrappedText(context, "Tool mix · " + toolText, 860, 21, "600", wrappedFont), 72, 540);
           }
-          context.fillStyle = "#0f766e";
+          context.fillStyle = "#505df0";
           context.font = "800 21px " + wrappedFont;
           context.fillText("codex-stats on PyPI", 72, 592);
           context.fillStyle = "rgba(108, 98, 88, 0.82)";
@@ -3930,19 +3763,19 @@ def _format_dashboard_window_section(
     )
     token_trend_svg = _svg_line_chart(
         [(point.day[5:], float(point.total_tokens)) for point in window.daily_points],
-        stroke="#0f766e",
-        fill="rgba(15, 118, 110, 0.12)",
+        stroke="#505df0",
+        fill="rgba(80, 93, 240, 0.12)",
         value_formatter=lambda value: f"{int(value):,}",
     )
     cost_trend_svg = _svg_line_chart(
         [(point.day[5:], float(point.estimated_cost_usd)) for point in window.daily_points],
-        stroke="#b45309",
-        fill="rgba(180, 83, 9, 0.14)",
+        stroke="#d46a26",
+        fill="rgba(212, 106, 38, 0.14)",
         value_formatter=lambda value: f"${value:.2f}",
     )
     requests_trend_svg = _svg_line_chart(
         [(point.day[5:], float(point.requests)) for point in window.daily_points],
-        stroke="#7c3aed",
+        stroke="#9357da",
         fill="rgba(124, 58, 237, 0.12)",
         value_formatter=lambda value: f"{int(value):,}",
     )
@@ -3951,7 +3784,7 @@ def _format_dashboard_window_section(
             (point.day[5:], point.estimated_cost_usd / point.requests if point.requests else 0.0)
             for point in window.daily_points
         ],
-        stroke="#be185d",
+        stroke="#c54183",
         fill="rgba(190, 24, 93, 0.12)",
         value_formatter=lambda value: f"${value:.3f}",
     )
@@ -3962,7 +3795,7 @@ def _format_dashboard_window_section(
     )
     sessions_svg = _svg_bar_chart(
         [(f"{entry.project_name} / {entry.model or 'unknown'}", float(entry.total_tokens)) for entry in window.top_sessions[:6]],
-        bar_color="#b45309",
+        bar_color="#d46a26",
         value_formatter=lambda value: f"{int(value):,}",
         empty_label="No top session data available for this view.",
     )
@@ -4044,40 +3877,15 @@ def _format_dashboard_window_section(
             </div>
           </div>
         """
-    if window.summary.sessions:
-        project = window.projects[0] if window.projects else None
-        project_metric = (
-            f'<div class="metric"><span class="label">Top project by tokens</span>'
-            f'<strong class="value">{escape(project.name)}</strong><span class="hint">{project.total_tokens:,} tokens</span></div>'
-            if project and project.total_tokens else ""
-        )
-        cost_note = (
-            '<span class="hint">Includes fallback pricing for unidentified rates</span>'
-            if window.summary.unrated_sessions else ""
-        )
-        summary_body = f"""
-          <div class="metric-grid">
-            <div class="metric"><span class="label">Sessions</span><strong class="value">{window.summary.sessions:,}</strong>
-              <span class="hint">{window.summary.requests:,} requests</span></div>
-            <div class="metric"><span class="label">Total tokens</span><strong class="value">{window.summary.total_tokens:,}</strong></div>
-            <div class="metric"><span class="label">Estimated cost</span><strong class="value">${window.summary.estimated_cost_usd:.2f}</strong>
-              {cost_note}</div>
-            {project_metric}
-          </div>
-          {_format_project_cost_change(window)}
-        """
-        if _active_day_count(window) >= 2:
-            summary_body += f'<div class="chart-card"><h3>Daily token usage</h3>{token_trend_svg}</div>'
-    else:
-        summary_body = '<p>No sessions in this view. Try another time range or check Data sources for recorded sessions.</p>'
+    summary_body = overview(window) + _format_project_cost_change(window)
     return f"""
     <section class="window{' is-active' if is_active else ''}" data-window="{escape(window.key)}" data-scope="{escape(scope_key)}">
       <div class="grid">
         <section class="panel usage-summary">
-          <h2>{escape(scope_label)} · {escape(window.label)}</h2>
+          <h2 class="sr-only">{escape(scope_label)} · {escape(window.label)}</h2>
           {summary_body}
         </section>
-        <section class="panel hero-panel">
+        <section class="panel hero-panel" data-view="stats">
           <p class="section-kicker">Start Here</p>
           <div class="window-title">
             <div>
@@ -4257,7 +4065,7 @@ def _format_dashboard_window_section(
               <div class="kpi"><strong>${window.comparison.previous.estimated_cost_usd:.2f}</strong><span>{escape(window.comparison.previous.label)}</span></div>
               <div class="kpi"><strong>${window.comparison.cost_delta_usd:+.2f}</strong><span>Window delta</span></div>
             </div>
-            <div class="split" style="grid-template-columns: 1fr 1fr;">
+            <div class="split">
               <div class="metric">
                 <span class="label">Anomalies</span>
                 <ul>{anomalies_html}</ul>
@@ -4458,8 +4266,8 @@ def _format_session_expansion(
 def _format_project_panel(project_id: str, drilldown: ProjectDrilldown) -> str:
     token_trend_svg = _svg_line_chart(
         [(point.day[5:], float(point.total_tokens)) for point in drilldown.daily_points],
-        stroke="#0f766e",
-        fill="rgba(15, 118, 110, 0.12)",
+        stroke="#505df0",
+        fill="rgba(80, 93, 240, 0.12)",
         value_formatter=lambda value: f"{int(value):,}",
     )
     heatmap_svg = _svg_heatmap_chart(drilldown.activity_heatmap)
@@ -4645,13 +4453,13 @@ def _format_behavior_panel(window: DashboardWindow) -> str:
 
     category_svg = _svg_bar_chart(
         [(entry.label, float(entry.calls)) for entry in behavior.categories],
-        bar_color="#0f766e",
+        bar_color="#505df0",
         value_formatter=lambda value: f"{int(value):,}",
         empty_label="No tool categories recorded for this view.",
     )
     tool_svg = _svg_bar_chart(
         [(entry.name, float(entry.calls)) for entry in behavior.tools[:8]],
-        bar_color="#7c3aed",
+        bar_color="#9357da",
         value_formatter=lambda value: f"{int(value):,}",
         empty_label="No individual tools recorded for this view.",
     )
@@ -4955,11 +4763,11 @@ def _flow_card(
         kicker_y, amount_y, detail_y, amount_size = y + 16, y + 36, y + 52, 16
     detail_svg = ""
     if detail:
-        detail_svg = f'<text x="{x + 16:.1f}" y="{detail_y:.1f}" font-size="9.5" fill="#6d645d">{escape(detail)}</text>'
+        detail_svg = f'<text x="{x + 16:.1f}" y="{detail_y:.1f}" font-size="9.5" fill="#64718a">{escape(detail)}</text>'
     return (
         f'<rect x="{x:.1f}" y="{y:.1f}" width="{width:.1f}" height="{height:.1f}" rx="14" fill="#fffaf2" stroke="rgba(72,53,36,0.16)" />'
         f'<rect x="{x:.1f}" y="{y:.1f}" width="5" height="{height:.1f}" rx="2.5" fill="{accent}" />'
-        f'<text x="{x + 16:.1f}" y="{kicker_y:.1f}" font-size="9.5" letter-spacing="1.4" fill="#6d645d">{escape(kicker)}</text>'
+        f'<text x="{x + 16:.1f}" y="{kicker_y:.1f}" font-size="9.5" letter-spacing="1.4" fill="#64718a">{escape(kicker)}</text>'
         f'<text x="{x + 16:.1f}" y="{amount_y:.1f}" font-size="{amount_size}" font-weight="700" fill="#1f1a17">{escape(amount)}</text>'
         f'{detail_svg}'
     )
@@ -5032,7 +4840,7 @@ def _svg_waste_flow(window: DashboardWindow) -> str:
                 mid_left,
                 useful_y,
                 useful_y + useful_height,
-                fill="#0f766e",
+                fill="#505df0",
                 opacity=0.18,
                 title=f"Useful work: ${useful:,.2f}",
             )
@@ -5045,7 +4853,7 @@ def _svg_waste_flow(window: DashboardWindow) -> str:
             mid_left,
             waste_y,
             waste_y + waste_height,
-            fill="#b45309",
+            fill="#d46a26",
             opacity=0.22,
             title=f"Estimated waste: ${waste_total:,.2f}",
         )
@@ -5057,9 +4865,9 @@ def _svg_waste_flow(window: DashboardWindow) -> str:
         "failure": "Failure tax",
     }
     groups = [
-        ("context", context_cost, context_share, "#2563eb"),
-        ("reread", reread_cost, reread_share, "#7c3aed"),
-        ("failure", failure_cost, failure_share, "#be185d"),
+        ("context", context_cost, context_share, "#0c9888"),
+        ("reread", reread_cost, reread_share, "#9357da"),
+        ("failure", failure_cost, failure_share, "#c54183"),
     ]
     positive_groups = [group for group in groups if group[1] > 0]
     legend_centers = [
@@ -5120,7 +4928,7 @@ def _svg_waste_flow(window: DashboardWindow) -> str:
                 kicker="USEFUL WORK",
                 amount=f"${useful:,.2f}",
                 detail=f"{useful / spend_total:.0%} of spend",
-                accent="#0f766e",
+                accent="#505df0",
             )
         )
     cards.append(
@@ -5132,7 +4940,7 @@ def _svg_waste_flow(window: DashboardWindow) -> str:
             kicker="ESTIMATED WASTE",
             amount=f"${waste_total:,.2f}",
             detail=f"{waste_total / spend_total:.0%} of spend",
-            accent="#b45309",
+            accent="#d46a26",
         )
     )
 
@@ -5143,12 +4951,12 @@ def _svg_waste_flow(window: DashboardWindow) -> str:
     )
     failure_detail = f"{failure_count:,} calls · {failure_share:.0%}"
     legend_rows = [
-        ("Context tax", f"${context_cost:,.2f}", context_detail, "#2563eb", context_cost > 0),
-        ("Re-read tax", f"${reread_cost:,.2f}", reread_detail, "#7c3aed", reread_cost > 0),
-        ("Failure tax", f"${failure_cost:,.2f}", failure_detail, "#be185d", failure_cost > 0),
+        ("Context tax", f"${context_cost:,.2f}", context_detail, "#0c9888", context_cost > 0),
+        ("Re-read tax", f"${reread_cost:,.2f}", reread_detail, "#9357da", reread_cost > 0),
+        ("Failure tax", f"${failure_cost:,.2f}", failure_detail, "#c54183", failure_cost > 0),
     ]
     legend: list[str] = [
-        f'<text x="{legend_x:.1f}" y="70" font-size="9.5" letter-spacing="1.4" fill="#6d645d">WASTE TYPES</text>'
+        f'<text x="{legend_x:.1f}" y="70" font-size="9.5" letter-spacing="1.4" fill="#64718a">WASTE TYPES</text>'
     ]
     for index, (label, amount, detail, color, active) in enumerate(legend_rows):
         row_y = legend_start + index * (legend_h + legend_gap)
@@ -5162,7 +4970,7 @@ def _svg_waste_flow(window: DashboardWindow) -> str:
             f'<rect x="{legend_x:.1f}" y="{center - end_height / 2:.1f}" width="5" height="{end_height:.1f}" rx="2.5" fill="{accent}" />'
             f'<text x="{legend_x + 18:.1f}" y="{row_y + 22:.1f}" font-size="12" font-weight="600" fill="{text_color}">{escape(label)}</text>'
             f'<text x="{legend_x + legend_w - 12:.1f}" y="{row_y + 22:.1f}" text-anchor="end" font-size="12" font-weight="700" fill="{text_color}">{escape(amount)}</text>'
-            f'<text x="{legend_x + 18:.1f}" y="{row_y + 40:.1f}" font-size="9.5" fill="#6d645d">{escape(detail)}</text>'
+            f'<text x="{legend_x + 18:.1f}" y="{row_y + 40:.1f}" font-size="9.5" fill="#64718a">{escape(detail)}</text>'
         )
 
     width = 760
@@ -5266,7 +5074,7 @@ def _format_branch_panel(window: DashboardWindow) -> str:
     )
     branch_svg = _svg_bar_chart(
         [(branch.name, float(branch.estimated_cost_usd)) for branch in branches.branches[:8]],
-        bar_color="#b45309",
+        bar_color="#d46a26",
         value_formatter=lambda value: f"${value:.2f}",
         empty_label="No branch spend recorded for this view.",
     )
@@ -5475,13 +5283,13 @@ def _format_efficiency_panel(window: DashboardWindow) -> str:
             for entry in window.tool_efficiency
             if entry.cost_per_1k_lines is not None
         ],
-        bar_color="#7c3aed",
+        bar_color="#9357da",
         value_formatter=lambda value: f"${value:,.2f}",
         empty_label="No per-tool cost per line to chart yet.",
     )
     hotspot_svg = _svg_bar_chart(
         [(entry.path, float(entry.edits)) for entry in efficiency.hotspots[:8]],
-        bar_color="#b45309",
+        bar_color="#d46a26",
         value_formatter=lambda value: f"{int(value):,} edits",
         empty_label="No rewritten files recorded for this view.",
     )
@@ -5673,7 +5481,7 @@ def _format_empty_chart(title: str, detail: str) -> str:
     return f'<div class="chart-empty">{_format_empty_showcase(title, detail)}</div>'
 
 
-VISUAL_PALETTE = ["#0f766e", "#b45309", "#7c3aed", "#be185d", "#2563eb", "#ca8a04"]
+VISUAL_PALETTE = ["#505df0", "#d46a26", "#9357da", "#c54183", "#0c9888", "#ca8a04"]
 
 
 def _format_visual_summary(window: DashboardWindow) -> str:
@@ -5704,7 +5512,10 @@ def _format_visual_summary(window: DashboardWindow) -> str:
         spend_entries = [(entry.name, float(entry.estimated_cost_usd)) for entry in tools]
         spend_label = "Estimated spend by tool"
     else:
-        spend_entries = [(entry.name, float(entry.estimated_cost_usd)) for entry in window.projects[:6]]
+        spend_entries = [(entry.name, float(entry.estimated_cost_usd)) for entry in window.projects[:5]]
+        other = window.summary.estimated_cost_usd - sum(value for _, value in spend_entries)
+        if len(window.projects) > 5 and other > 0:
+            spend_entries.append(("Other projects", other))
         spend_label = "Estimated spend by project"
     spend_donut = _svg_donut_chart(
         [
@@ -5762,7 +5573,7 @@ def _format_visual_summary(window: DashboardWindow) -> str:
         <section class="panel" data-view="visual">
           <div class="section-header">
             <div>
-              <p class="section-kicker">The Shape of It</p>
+              <p class="section-kicker">Usage breakdown</p>
               <h2>Visual Summary</h2>
             </div>
           </div>
@@ -5880,8 +5691,8 @@ def _svg_line_chart(
         return _format_empty_chart("No trend yet.", "Activity on more than one day in this window is what draws the trend line.")
     width = 760
     height = 240
-    padding_left = 48
-    padding_right = 20
+    padding_left = 96
+    padding_right = 32
     padding_top = 20
     padding_bottom = 38
     values = [value for _, value in points]
@@ -5899,14 +5710,14 @@ def _svg_line_chart(
 
     line_points = " ".join(f"{point_x(index):.1f},{point_y(value):.1f}" for index, (_, value) in enumerate(points))
     area_points = f"{padding_left:.1f},{padding_top + inner_height:.1f} {line_points} {padding_left + inner_width:.1f},{padding_top + inner_height:.1f}"
-    max_labels = 8
+    max_labels = 6
     label_indexes = (
         sorted({round(i * (len(points) - 1) / max_labels) for i in range(max_labels + 1)})
         if len(points) > max_labels
         else set(range(len(points)))
     )
     labels = "".join(
-        f'<text x="{point_x(index):.1f}" y="{height - 12}" text-anchor="middle" font-size="11" fill="#6d645d">{escape(label)}</text>'
+        f'<text x="{point_x(index):.1f}" y="{height - 12}" text-anchor="middle" font-size="15" fill="#64718a">{escape(label)}</text>'
         for index, (label, _) in enumerate(points)
         if index in label_indexes
     )
@@ -5919,11 +5730,11 @@ def _svg_line_chart(
         if index in dot_indexes
     )
     grid = "".join(
-        f'<line x1="{padding_left}" y1="{padding_top + step * (inner_height / 3):.1f}" x2="{width - padding_right}" y2="{padding_top + step * (inner_height / 3):.1f}" stroke="rgba(72,53,36,0.12)" stroke-dasharray="4 6" />'
+        f'<line x1="{padding_left}" y1="{padding_top + step * (inner_height / 3):.1f}" x2="{width - padding_right}" y2="{padding_top + step * (inner_height / 3):.1f}" stroke="#dae0ef" stroke-dasharray="4 6" />'
         for step in range(4)
     )
     y_labels = "".join(
-        f'<text x="{padding_left - 8}" y="{padding_top + inner_height - step * (inner_height / 3) + 4:.1f}" text-anchor="end" font-size="11" fill="#6d645d">{escape(value_formatter((max_value / 3) * step))}</text>'
+        f'<text x="{padding_left - 8}" y="{padding_top + inner_height - step * (inner_height / 3) + 4:.1f}" text-anchor="end" font-size="15" fill="#64718a">{escape(value_formatter((max_value / 3) * step))}</text>'
         for step in range(4)
     )
     return (
@@ -5967,7 +5778,7 @@ def _svg_bar_chart(
             f'<text x="{padding}" y="{y + 20}" font-size="12" fill="#1f1a17">{escape(fitted)}<title>{escape(label)}</title></text>'
             f'<rect x="{padding + label_width}" y="{y + 6}" width="{bar_max_width:.1f}" height="16" rx="8" fill="rgba(72,53,36,0.08)" />'
             f'<rect class="chart-bar" style="--i:{min(index, 20)}" x="{padding + label_width}" y="{y + 6}" width="{bar_width:.1f}" height="16" rx="8" fill="{bar_color}" />'
-            f'<text x="{padding + label_width + bar_max_width + 10}" y="{y + 19}" font-size="12" fill="#6d645d">{escape(value_formatter(value))}</text>'
+            f'<text x="{padding + label_width + bar_max_width + 10}" y="{y + 19}" font-size="12" fill="#64718a">{escape(value_formatter(value))}</text>'
         )
     return f'<svg xmlns="http://www.w3.org/2000/svg" class="chart-svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="Bar chart">{"".join(rows)}</svg>'
 
@@ -6008,7 +5819,7 @@ def _svg_donut_chart(
         offset += dash
     center = (
         f'<text x="{cx}" y="{cy - 2}" text-anchor="middle" font-size="21" font-weight="700" fill="#1f1a17">{escape(center_value)}</text>'
-        f'<text x="{cx}" y="{cy + 22}" text-anchor="middle" font-size="11" fill="#6d645d">{escape(center_label)}</text>'
+        f'<text x="{cx}" y="{cy + 22}" text-anchor="middle" font-size="11" fill="#64718a">{escape(center_label)}</text>'
     )
     legend_x = 300
     line_height = 34
@@ -6021,7 +5832,7 @@ def _svg_donut_chart(
             f'<rect x="{legend_x}" y="{y - 11:.1f}" width="14" height="14" rx="4" fill="{color}" />'
             f'<text x="{legend_x + 24}" y="{y + 1:.1f}" font-size="13" font-weight="600" fill="#1f1a17">'
             f"{escape(_fit_label(label, 34))}</text>"
-            f'<text x="{width - 24}" y="{y + 1:.1f}" text-anchor="end" font-size="13" fill="#6d645d">'
+            f'<text x="{width - 24}" y="{y + 1:.1f}" text-anchor="end" font-size="13" fill="#64718a">'
             f"{escape(value_formatter(value))} · {share:.0%}</text>"
         )
     return (
@@ -6062,7 +5873,7 @@ def _svg_column_chart(
             f"<title>{escape(label)}: {escape(value_formatter(value))}</title></rect>"
             f'<text x="{center:.1f}" y="{top - 10:.1f}" text-anchor="middle" font-size="12" '
             f'font-weight="600" fill="#1f1a17">{escape(value_formatter(value))}</text>'
-            f'<text x="{center:.1f}" y="{height - 14}" text-anchor="middle" font-size="12" fill="#6d645d">{escape(label)}</text>'
+            f'<text x="{center:.1f}" y="{height - 14}" text-anchor="middle" font-size="12" fill="#64718a">{escape(label)}</text>'
         )
     grid = "".join(
         f'<line x1="{padding_left}" y1="{padding_top + step * (inner_height / 3):.1f}" '
@@ -6072,7 +5883,7 @@ def _svg_column_chart(
     )
     y_labels = "".join(
         f'<text x="{padding_left - 8}" y="{padding_top + inner_height - step * (inner_height / 3) + 4:.1f}" '
-        f'text-anchor="end" font-size="11" fill="#6d645d">{escape(value_formatter((max_value / 3) * step))}</text>'
+        f'text-anchor="end" font-size="11" fill="#64718a">{escape(value_formatter((max_value / 3) * step))}</text>'
         for step in range(4)
     )
     return (
@@ -6114,7 +5925,7 @@ def _svg_gauge(
     foreground = _arc_path(cx, cy, radius, start, start + sweep * ratio) if ratio > 0 else ""
     percent = "n/a" if value is None else f"{ratio:.0%}"
     detail_svg = (
-        f'<text x="{cx}" y="{cy + 46}" text-anchor="middle" font-size="11" fill="#6d645d">{escape(detail)}</text>'
+        f'<text x="{cx}" y="{cy + 46}" text-anchor="middle" font-size="11" fill="#64718a">{escape(detail)}</text>'
         if detail
         else ""
     )
@@ -6124,7 +5935,7 @@ def _svg_gauge(
         f'<path d="{background}" fill="none" stroke="rgba(72,53,36,0.12)" stroke-width="{thickness}" stroke-linecap="round" />'
         f'<path class="gauge-value" pathLength="1" d="{foreground}" fill="none" stroke="{accent}" stroke-width="{thickness}" stroke-linecap="round" />'
         f'<text x="{cx}" y="{cy + 4}" text-anchor="middle" font-size="30" font-weight="700" fill="#1f1a17">{percent}</text>'
-        f'<text x="{cx}" y="{cy + 26}" text-anchor="middle" font-size="12" fill="#6d645d">{escape(label)}</text>'
+        f'<text x="{cx}" y="{cy + 26}" text-anchor="middle" font-size="12" fill="#64718a">{escape(label)}</text>'
         f'{detail_svg}</svg>'
     )
 
@@ -6265,7 +6076,7 @@ def _svg_scatter(
     )
     y_labels = "".join(
         f'<text x="{padding_left - 8}" y="{padding_top + inner_height - step * (inner_height / 3) + 4:.1f}" '
-        f'text-anchor="end" font-size="11" fill="#6d645d">{escape(y_formatter((max_y / 3) * step))}</text>'
+        f'text-anchor="end" font-size="11" fill="#64718a">{escape(y_formatter((max_y / 3) * step))}</text>'
         for step in range(4)
     )
     x_ticks = []
@@ -6275,16 +6086,16 @@ def _svg_scatter(
             break
         tick_x = padding_left + (math.log10(1 + tick) / max_log_x) * inner_width
         x_ticks.append(
-            f'<text x="{tick_x:.1f}" y="{height - 24}" text-anchor="middle" font-size="10" fill="#6d645d">'
+            f'<text x="{tick_x:.1f}" y="{height - 24}" text-anchor="middle" font-size="10" fill="#64718a">'
             f"{escape(_compact_count(tick))}</text>"
         )
     x_title = (
         f'<text x="{padding_left + inner_width / 2:.1f}" y="{height - 8}" text-anchor="middle" '
-        f'font-size="11" fill="#6d645d">Tokens per session (log scale)</text>'
+        f'font-size="11" fill="#64718a">Tokens per session (log scale)</text>'
     )
     y_title = (
         f'<text x="14" y="{padding_top + inner_height / 2:.1f}" text-anchor="middle" '
-        f'font-size="11" fill="#6d645d" transform="rotate(-90 14 {padding_top + inner_height / 2:.1f})">Cost per session</text>'
+        f'font-size="11" fill="#64718a" transform="rotate(-90 14 {padding_top + inner_height / 2:.1f})">Cost per session</text>'
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" class="chart-svg" width="{width}" height="{height}" '
@@ -6327,7 +6138,7 @@ def _svg_calendar_heatmap(points: list[tuple[str, float]]) -> str:
         if month_key not in seen_months and (day_date.day <= 7 or not seen_months):
             seen_months.add(month_key)
             month_labels.append(
-                f'<text x="{x:.1f}" y="{top - 8}" font-size="11" fill="#6d645d">{day_date.strftime("%b")}</text>'
+                f'<text x="{x:.1f}" y="{top - 8}" font-size="11" fill="#64718a">{day_date.strftime("%b")}</text>'
             )
         cells.append(
             f'<rect class="chart-cell" style="--i:{min(index - offset, 60)}" x="{x:.1f}" y="{y:.1f}" '
@@ -6337,7 +6148,7 @@ def _svg_calendar_heatmap(points: list[tuple[str, float]]) -> str:
         )
     weekday_labels = "".join(
         f'<text x="{left - 8}" y="{top + weekday * (cell + gap) + cell / 2 + 4:.1f}" '
-        f'text-anchor="end" font-size="11" fill="#6d645d">{label}</text>'
+        f'text-anchor="end" font-size="11" fill="#64718a">{label}</text>'
         for weekday, label in ((0, "Mon"), (2, "Wed"), (4, "Fri"))
     )
     return (
@@ -6405,7 +6216,7 @@ def _svg_stacked_area(
             polygon = " ".join(top_points + list(reversed(bottom_points)))
             areas.append(
                 f'<polygon class="chart-area" style="--i:{layer}" points="{polygon}" '
-                f'fill="{colors.get(source, "#6d645d")}" fill-opacity="0.78">'
+                f'fill="{colors.get(source, "#64718a")}" fill-opacity="0.78">'
                 f"<title>{escape(source_label(source))}</title></polygon>"
             )
     grid = "".join(
@@ -6416,7 +6227,7 @@ def _svg_stacked_area(
     )
     y_labels = "".join(
         f'<text x="{padding_left - 8}" y="{padding_top + inner_height - step * (inner_height / 3) + 4:.1f}" '
-        f'text-anchor="end" font-size="11" fill="#6d645d">{escape(value_formatter((max_total / 3) * step))}</text>'
+        f'text-anchor="end" font-size="11" fill="#64718a">{escape(value_formatter((max_total / 3) * step))}</text>'
         for step in range(4)
     )
     max_x_labels = 8
@@ -6424,13 +6235,13 @@ def _svg_stacked_area(
         {round(i * (len(days) - 1) / max_x_labels) for i in range(max_x_labels + 1)} if len(days) > 1 else {0}
     )
     x_labels = "".join(
-        f'<text x="{point_x(index):.1f}" y="{height - 12}" text-anchor="middle" font-size="11" fill="#6d645d">'
+        f'<text x="{point_x(index):.1f}" y="{height - 12}" text-anchor="middle" font-size="11" fill="#64718a">'
         f"{escape(day[5:])}</text>"
         for index, day in enumerate(days)
         if index in label_indexes
     )
     legend = "".join(
-        f'<rect x="{48 + legend_index * 150}" y="6" width="12" height="12" rx="3" fill="{colors.get(source, "#6d645d")}"/>'
+        f'<rect x="{48 + legend_index * 150}" y="6" width="12" height="12" rx="3" fill="{colors.get(source, "#64718a")}"/>'
         f'<text x="{66 + legend_index * 150}" y="17" font-size="12" fill="#1f1a17">{escape(source_label(source))}</text>'
         for legend_index, (source, _) in enumerate([entry for entry in series if any(v > 0 for _, v in entry[1])])
     )
@@ -6488,7 +6299,7 @@ def _svg_stacked_bar_chart(
             bars.append(
                 f'<rect class="chart-area" style="--i:{min(index, 24)}" x="{center - bar_width / 2:.1f}" '
                 f'y="{y_top:.1f}" width="{bar_width:.1f}" height="{max(0.0, bar_height):.1f}" rx="2" '
-                f'fill="{colors.get(source, "#6d645d")}"><title>{escape(source)}: {escape(value_formatter(value))} on {escape(day)}</title></rect>'
+                f'fill="{colors.get(source, "#64718a")}"><title>{escape(source)}: {escape(value_formatter(value))} on {escape(day)}</title></rect>'
             )
             stack_heights[day] += bar_height
     grid = "".join(
@@ -6496,18 +6307,18 @@ def _svg_stacked_bar_chart(
         for step in range(4)
     )
     y_labels = "".join(
-        f'<text x="{padding_left - 8}" y="{padding_top + inner_height - step * (inner_height / 3) + 4:.1f}" text-anchor="end" font-size="11" fill="#6d645d">{escape(value_formatter((max_total / 3) * step))}</text>'
+        f'<text x="{padding_left - 8}" y="{padding_top + inner_height - step * (inner_height / 3) + 4:.1f}" text-anchor="end" font-size="11" fill="#64718a">{escape(value_formatter((max_total / 3) * step))}</text>'
         for step in range(4)
     )
     max_x_labels = 8
     label_indexes = set(round(i * (len(days) - 1) / max_x_labels) for i in range(max_x_labels + 1)) if len(days) > 1 else {0}
     x_labels = "".join(
-        f'<text x="{padding_left + slot * index + slot / 2:.1f}" y="{height - 12}" text-anchor="middle" font-size="11" fill="#6d645d">{escape(day[5:])}</text>'
+        f'<text x="{padding_left + slot * index + slot / 2:.1f}" y="{height - 12}" text-anchor="middle" font-size="11" fill="#64718a">{escape(day[5:])}</text>'
         for index, day in enumerate(days)
         if index in label_indexes
     )
     legend = "".join(
-        f'<rect x="{48 + legend_index * 150}" y="6" width="12" height="12" rx="3" fill="{colors.get(source, "#6d645d")}"/>'
+        f'<rect x="{48 + legend_index * 150}" y="6" width="12" height="12" rx="3" fill="{colors.get(source, "#64718a")}"/>'
         f'<text x="{66 + legend_index * 150}" y="17" font-size="12" fill="#1f1a17">{escape(source_label(source))}</text>'
         for legend_index, (source, _) in enumerate([entry for entry in series if any(value > 0 for _, value in entry[1])])
     )
@@ -6593,11 +6404,11 @@ def _svg_heatmap_chart(cells: list[HeatmapCell]) -> str:
                 f"</rect>"
             )
     hour_labels = "".join(
-        f'<text x="{left + hour * (cell_width + gap) + cell_width / 2:.1f}" y="{top - 8}" text-anchor="middle" font-size="10" fill="#6d645d">{hour:02d}</text>'
+        f'<text x="{left + hour * (cell_width + gap) + cell_width / 2:.1f}" y="{top - 8}" text-anchor="middle" font-size="10" fill="#64718a">{hour:02d}</text>'
         for hour in range(24)
     )
     day_labels = "".join(
-        f'<text x="{left - 10}" y="{top + weekday * (cell_height + gap) + 17}" text-anchor="end" font-size="12" fill="#6d645d">{label}</text>'
+        f'<text x="{left - 10}" y="{top + weekday * (cell_height + gap) + 17}" text-anchor="end" font-size="12" fill="#64718a">{label}</text>'
         for weekday, label in enumerate(weekday_labels)
     )
     legend_start_x = 520
@@ -6609,23 +6420,23 @@ def _svg_heatmap_chart(cells: list[HeatmapCell]) -> str:
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" class="chart-svg" width="{width}" height="{height}" viewBox="0 0 {width} {height}" role="img" aria-label="Activity heatmap">'
         f'{hour_labels}{day_labels}{"".join(rects)}'
-        f'<text x="{legend_start_x}" y="{legend_y - 8}" font-size="11" fill="#6d645d">Lower activity</text>'
+        f'<text x="{legend_start_x}" y="{legend_y - 8}" font-size="11" fill="#64718a">Lower activity</text>'
         f'{legend}'
-        f'<text x="{legend_start_x + (4 * 34) + 24}" y="{legend_y - 8}" text-anchor="end" font-size="11" fill="#6d645d">Higher activity</text>'
+        f'<text x="{legend_start_x + (4 * 34) + 24}" y="{legend_y - 8}" text-anchor="end" font-size="11" fill="#64718a">Higher activity</text>'
         f"</svg>"
     )
 
 
 def _heatmap_color(ratio: float) -> str:
     if ratio <= 0:
-        return "rgba(72,53,36,0.08)"
+        return "#eef1f8"
     if ratio < 0.25:
-        return "#d7efe7"
+        return "#d7deff"
     if ratio < 0.5:
-        return "#8ed3c5"
+        return "#a8b6ff"
     if ratio < 0.75:
-        return "#2ea596"
-    return "#0f766e"
+        return "#798afa"
+    return "#505df0"
 
 
 def _heatmap_title(day_label: str, hour: int, sessions: int, tokens: int) -> str:
@@ -6648,10 +6459,10 @@ def _format_summary_card_svg(report: DashboardWindow, title: str) -> str:
     </linearGradient>
     <linearGradient id="teal" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#115e59"/>
-      <stop offset="100%" stop-color="#0f766e"/>
+      <stop offset="100%" stop-color="#505df0"/>
     </linearGradient>
     <linearGradient id="amber" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#b45309"/>
+      <stop offset="0%" stop-color="#d46a26"/>
       <stop offset="100%" stop-color="#d97706"/>
     </linearGradient>
   </defs>
@@ -6660,13 +6471,13 @@ def _format_summary_card_svg(report: DashboardWindow, title: str) -> str:
 
   <circle cx="1056" cy="126" r="118" fill="rgba(15,118,110,0.10)"/>
   <circle cx="1116" cy="206" r="72" fill="rgba(217,119,6,0.10)"/>
-  <circle cx="1012" cy="214" r="18" fill="#0f766e"/>
+  <circle cx="1012" cy="214" r="18" fill="#505df0"/>
   <circle cx="1066" cy="164" r="18" fill="#d97706"/>
-  <circle cx="1120" cy="114" r="18" fill="#0f766e"/>
+  <circle cx="1120" cy="114" r="18" fill="#505df0"/>
 
-  <text x="74" y="86" font-size="18" letter-spacing="3" fill="#0f766e">CODEX STATS</text>
+  <text x="74" y="86" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
   <text x="74" y="150" font-size="60" font-weight="700" fill="#1f1a17">{escape(title)}</text>
-  <text x="74" y="194" font-size="24" fill="#6d645d">Compact share card for release notes, README embeds, and social posts.</text>
+  <text x="74" y="194" font-size="24" fill="#64718a">Compact share card for release notes, README embeds, and social posts.</text>
 
   <rect x="74" y="226" width="336" height="52" rx="26" fill="rgba(15,118,110,0.08)"/>
   <text x="102" y="258" font-size="20" fill="#134e4a">Top model {escape(report.summary.top_model or "unknown")}</text>
@@ -6681,14 +6492,14 @@ def _format_summary_card_svg(report: DashboardWindow, title: str) -> str:
   <text x="98" y="423" font-size="18" fill="#d7faf5">{report.summary.sessions} sessions</text>
 
   <rect x="334" y="314" width="220" height="120" rx="24" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="358" y="350" font-size="16" letter-spacing="2" fill="#6d645d">EST. COST</text>
+  <text x="358" y="350" font-size="16" letter-spacing="2" fill="#64718a">EST. COST</text>
   <text x="358" y="397" font-size="40" font-weight="700" fill="#1f1a17">${report.summary.estimated_cost_usd:.2f}</text>
-  <text x="358" y="423" font-size="18" fill="#6d645d">Projected ${report.costs.projected_monthly_cost_usd:.2f}</text>
+  <text x="358" y="423" font-size="18" fill="#64718a">Projected ${report.costs.projected_monthly_cost_usd:.2f}</text>
 
   <rect x="574" y="314" width="220" height="120" rx="24" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="598" y="350" font-size="16" letter-spacing="2" fill="#6d645d">REQUESTS</text>
+  <text x="598" y="350" font-size="16" letter-spacing="2" fill="#64718a">REQUESTS</text>
   <text x="598" y="397" font-size="40" font-weight="700" fill="#1f1a17">{report.summary.requests}</text>
-  <text x="598" y="423" font-size="18" fill="#6d645d">Largest {report.summary.largest_session_tokens:,}</text>
+  <text x="598" y="423" font-size="18" fill="#64718a">Largest {report.summary.largest_session_tokens:,}</text>
 
   <rect x="814" y="314" width="312" height="120" rx="24" fill="url(#amber)"/>
   <text x="838" y="350" font-size="16" letter-spacing="2" fill="#ffedd5">AVG / REQUEST</text>
@@ -6705,7 +6516,7 @@ def _format_summary_card_svg(report: DashboardWindow, title: str) -> str:
   <text x="616" y="530" font-size="20" fill="#4b4036">• {escape(first_action)}</text>
   <text x="616" y="556" font-size="20" fill="#4b4036">• {escape(second_action)}</text>
 
-  <text x="1128" y="590" text-anchor="end" font-size="18" fill="#6d645d">Generated by codex-stats</text>
+  <text x="1128" y="590" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
 </svg>"""
 
 
@@ -6714,24 +6525,24 @@ def _format_cost_card_svg(report: DashboardWindow, title: str) -> str:
         return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} cost card">
   <rect width="1200" height="630" fill="#f7efe2"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#b45309">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#d46a26">CODEX STATS</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Cost Snapshot</text>
-  <text x="76" y="194" font-size="24" fill="#6d645d">{escape(title)}</text>
+  <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
 
-  <rect x="76" y="244" width="254" height="154" rx="28" fill="#b45309"/>
+  <rect x="76" y="244" width="254" height="154" rx="28" fill="#d46a26"/>
   <text x="104" y="286" font-size="16" letter-spacing="2" fill="#ffedd5">WINDOW TOTAL</text>
   <text x="104" y="348" font-size="48" font-weight="700" fill="#ffffff">${report.summary.estimated_cost_usd:.2f}</text>
   <text x="104" y="378" font-size="20" fill="#ffedd5">{escape(report.summary.label.title())}</text>
 
   <rect x="348" y="244" width="254" height="154" rx="28" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="376" y="286" font-size="16" letter-spacing="2" fill="#6d645d">CURRENT COMPARE</text>
+  <text x="376" y="286" font-size="16" letter-spacing="2" fill="#64718a">CURRENT COMPARE</text>
   <text x="376" y="348" font-size="48" font-weight="700" fill="#1f1a17">${report.comparison.current.estimated_cost_usd:.2f}</text>
-  <text x="376" y="378" font-size="20" fill="#6d645d">{escape(report.comparison.current.label)}</text>
+  <text x="376" y="378" font-size="20" fill="#64718a">{escape(report.comparison.current.label)}</text>
 
   <rect x="620" y="244" width="254" height="154" rx="28" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="648" y="286" font-size="16" letter-spacing="2" fill="#6d645d">PREVIOUS COMPARE</text>
+  <text x="648" y="286" font-size="16" letter-spacing="2" fill="#64718a">PREVIOUS COMPARE</text>
   <text x="648" y="348" font-size="48" font-weight="700" fill="#1f1a17">${report.comparison.previous.estimated_cost_usd:.2f}</text>
-  <text x="648" y="378" font-size="20" fill="#6d645d">{escape(report.comparison.previous.label)}</text>
+  <text x="648" y="378" font-size="20" fill="#64718a">{escape(report.comparison.previous.label)}</text>
 
   <rect x="892" y="244" width="236" height="154" rx="28" fill="#115e59"/>
   <text x="920" y="286" font-size="16" letter-spacing="2" fill="#d7faf5">PROJECTED</text>
@@ -6739,11 +6550,11 @@ def _format_cost_card_svg(report: DashboardWindow, title: str) -> str:
   <text x="920" y="378" font-size="20" fill="#d7faf5">Monthly run rate</text>
 
   <rect x="76" y="436" width="1052" height="112" rx="28" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="104" y="474" font-size="18" letter-spacing="2" fill="#6d645d">HIGHEST SESSION</text>
+  <text x="104" y="474" font-size="18" letter-spacing="2" fill="#64718a">HIGHEST SESSION</text>
   <text x="104" y="522" font-size="38" font-weight="700" fill="#1f1a17">${report.costs.highest_session_cost_usd:.2f}</text>
   <text x="420" y="522" font-size="24" fill="#4b4036">Window delta ${report.comparison.cost_delta_usd:+.2f}  •  Savings ${report.insights.possible_savings_usd:.2f}</text>
 
-  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#6d645d">Generated by codex-stats</text>
+  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
 </svg>"""
 
 
@@ -6755,9 +6566,9 @@ def _format_focus_card_svg(report: DashboardWindow, title: str) -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} focus card">
   <rect width="1200" height="630" fill="#f2ece3"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#0f766e">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Focus Card</text>
-  <text x="76" y="194" font-size="24" fill="#6d645d">{escape(title)}</text>
+  <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
 
   <rect x="76" y="216" width="492" height="306" rx="28" fill="rgba(180,83,9,0.08)" stroke="rgba(180,83,9,0.18)"/>
   <text x="90" y="252" font-size="20" letter-spacing="2" fill="#8a4b0f">WHAT LOOKS OFF</text>
@@ -6789,8 +6600,8 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
         rhythm = report.work_rhythm
         trend_svg = _svg_line_chart(
             [(point.day[5:], float(point.total_tokens)) for point in report.daily_points],
-            stroke="#0f766e",
-            fill="rgba(15, 118, 110, 0.12)",
+            stroke="#505df0",
+            fill="rgba(80, 93, 240, 0.12)",
             value_formatter=lambda value: f"{int(value):,}",
         )
     else:
@@ -6800,7 +6611,7 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
         rhythm = None
         trend_svg = _svg_bar_chart(
             [(entry.name, float(entry.total_tokens)) for entry in report.projects[:5]],
-            bar_color="#0f766e",
+            bar_color="#505df0",
             value_formatter=lambda value: f"{int(value):,}",
             empty_label="No project data available for this view.",
         )
@@ -6811,18 +6622,18 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
     project_rows_svg = "".join(
         f'<text x="92" y="{1152 + index * 54}" font-size="20" fill="#1f1a17">{escape((entry.name[:26] + "...") if len(entry.name) > 29 else entry.name)}</text>'
         f'<rect x="392" y="{1138 + index * 54}" width="288" height="14" rx="7" fill="rgba(72,53,36,0.08)" />'
-        f'<rect x="392" y="{1138 + index * 54}" width="{max(8.0, 288 * (entry.total_tokens / max_project_tokens)):.1f}" height="14" rx="7" fill="#0f766e" />'
+        f'<rect x="392" y="{1138 + index * 54}" width="{max(8.0, 288 * (entry.total_tokens / max_project_tokens)):.1f}" height="14" rx="7" fill="#505df0" />'
         f'<text x="692" y="{1150 + index * 54}" font-size="18" fill="#4b4036">{entry.total_tokens:,}</text>'
         f'<text x="790" y="{1150 + index * 54}" font-size="18" fill="#4b4036">${entry.estimated_cost_usd:.2f}</text>'
         for index, entry in enumerate(project_rows)
-    ) or '<text x="92" y="1152" font-size="20" fill="#6d645d">No project breakdown available for this view.</text>'
+    ) or '<text x="92" y="1152" font-size="20" fill="#64718a">No project breakdown available for this view.</text>'
     session_rows_svg = "".join(
         f'<text x="92" y="{1440 + index * 42}" font-size="20" fill="#1f1a17">{escape(((entry.project_name + " / " + (entry.model or "unknown"))[:31] + "...") if len(entry.project_name + " / " + (entry.model or "unknown")) > 34 else (entry.project_name + " / " + (entry.model or "unknown")))}</text>'
         f'<text x="600" y="{1440 + index * 42}" font-size="18" fill="#4b4036">{entry.requests} req</text>'
         f'<text x="710" y="{1440 + index * 42}" font-size="18" fill="#4b4036">{entry.total_tokens:,}</text>'
         f'<text x="860" y="{1440 + index * 42}" font-size="18" fill="#4b4036">${entry.estimated_cost_usd:.2f}</text>'
         for index, entry in enumerate(session_rows)
-    ) or '<text x="92" y="1440" font-size="20" fill="#6d645d">No top sessions available for this view.</text>'
+    ) or '<text x="92" y="1440" font-size="20" fill="#64718a">No top sessions available for this view.</text>'
     badge_rows = "".join(
         f'<rect x="{76 + index * 260}" y="248" width="236" height="46" rx="23" fill="rgba(255,255,255,0.72)" stroke="rgba(66,48,31,0.10)"/>'
         f'<text x="{94 + index * 260}" y="276" font-size="18" fill="#1f1a17">{escape(badge.label)}: {escape(badge.value)}</text>'
@@ -6858,9 +6669,9 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
   <rect width="1200" height="2100" fill="url(#page-bg)"/>
   <rect x="36" y="28" width="1128" height="2044" rx="30" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
 
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#0f766e">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
   <text x="76" y="156" font-size="56" font-weight="700" fill="#1f1a17">{escape(title)}</text>
-  <text x="76" y="198" font-size="24" fill="#6d645d">Single-image export of the active dashboard view.</text>
+  <text x="76" y="198" font-size="24" fill="#64718a">Single-image export of the active dashboard view.</text>
 
   <rect x="76" y="322" width="236" height="152" rx="24" fill="#115e59"/>
   <text x="102" y="362" font-size="16" letter-spacing="2" fill="#d7faf5">TOKENS</text>
@@ -6868,16 +6679,16 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
   <text x="102" y="446" font-size="18" fill="#d7faf5">{summary.requests} requests / {summary.sessions} sessions</text>
 
   <rect x="328" y="322" width="236" height="152" rx="24" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="354" y="362" font-size="16" letter-spacing="2" fill="#6d645d">EST. COST</text>
+  <text x="354" y="362" font-size="16" letter-spacing="2" fill="#64718a">EST. COST</text>
   <text x="354" y="418" font-size="42" font-weight="700" fill="#1f1a17">${summary.estimated_cost_usd:.2f}</text>
-  <text x="354" y="446" font-size="18" fill="#6d645d">Top model {escape(summary.top_model or "unknown")}</text>
+  <text x="354" y="446" font-size="18" fill="#64718a">Top model {escape(summary.top_model or "unknown")}</text>
 
   <rect x="580" y="322" width="264" height="152" rx="24" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="606" y="362" font-size="16" letter-spacing="2" fill="#6d645d">WINDOW DELTA</text>
+  <text x="606" y="362" font-size="16" letter-spacing="2" fill="#64718a">WINDOW DELTA</text>
   <text x="606" y="418" font-size="42" font-weight="700" fill="#1f1a17">{escape(delta_text)}</text>
-  <text x="606" y="446" font-size="18" fill="#6d645d">{comparison.total_tokens_delta:+,} tokens</text>
+  <text x="606" y="446" font-size="18" fill="#64718a">{comparison.total_tokens_delta:+,} tokens</text>
 
-  <rect x="860" y="322" width="262" height="152" rx="24" fill="#b45309"/>
+  <rect x="860" y="322" width="262" height="152" rx="24" fill="#d46a26"/>
   <text x="886" y="362" font-size="16" letter-spacing="2" fill="#ffedd5">CACHE</text>
   <text x="886" y="418" font-size="42" font-weight="700" fill="#ffffff">{escape(_fmt_percent(summary.cache_ratio))}</text>
   <text x="886" y="446" font-size="18" fill="#ffedd5">Avg/request {summary.average_tokens_per_request:,.0f}</text>
@@ -6897,22 +6708,22 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
 
   <rect x="76" y="1094" width="1046" height="250" rx="24" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
   <text x="92" y="1130" font-size="18" letter-spacing="2" fill="#115e59">TOP PROJECTS</text>
-  <text x="690" y="1130" font-size="16" letter-spacing="2" fill="#6d645d">TOKENS</text>
-  <text x="790" y="1130" font-size="16" letter-spacing="2" fill="#6d645d">COST</text>
+  <text x="690" y="1130" font-size="16" letter-spacing="2" fill="#64718a">TOKENS</text>
+  <text x="790" y="1130" font-size="16" letter-spacing="2" fill="#64718a">COST</text>
   {project_rows_svg}
 
   <rect x="76" y="1364" width="1046" height="246" rx="24" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
   <text x="92" y="1400" font-size="18" letter-spacing="2" fill="#115e59">TOP SESSIONS</text>
-  <text x="600" y="1400" font-size="16" letter-spacing="2" fill="#6d645d">REQ</text>
-  <text x="710" y="1400" font-size="16" letter-spacing="2" fill="#6d645d">TOKENS</text>
-  <text x="860" y="1400" font-size="16" letter-spacing="2" fill="#6d645d">COST</text>
+  <text x="600" y="1400" font-size="16" letter-spacing="2" fill="#64718a">REQ</text>
+  <text x="710" y="1400" font-size="16" letter-spacing="2" fill="#64718a">TOKENS</text>
+  <text x="860" y="1400" font-size="16" letter-spacing="2" fill="#64718a">COST</text>
   {session_rows_svg}
 
   <rect x="76" y="1630" width="1046" height="430" rx="24" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
   <text x="92" y="1666" font-size="18" letter-spacing="2" fill="#115e59">ACTIVITY HEATMAP</text>
   <g transform="translate(92 1696)">{heatmap_svg}</g>
 
-  <text x="1124" y="2050" text-anchor="end" font-size="18" fill="#6d645d">Generated by codex-stats</text>
+  <text x="1124" y="2050" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
 </svg>"""
 
 
@@ -6922,9 +6733,9 @@ def _format_projects_card_svg(report: DashboardWindow, title: str) -> str:
         return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} projects card">
   <rect width="1200" height="630" fill="#f5eee4"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#0f766e">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Project Snapshot</text>
-  <text x="76" y="194" font-size="24" fill="#6d645d">{escape(title)}</text>
+  <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
   <text x="76" y="320" font-size="30" fill="#4b4036">No project breakdown is available for this scoped report.</text>
 </svg>"""
     max_tokens = max(entry.total_tokens for entry in project_rows) or 1
@@ -6935,7 +6746,7 @@ def _format_projects_card_svg(report: DashboardWindow, title: str) -> str:
         rows.append(
             f'<text x="90" y="{y}" font-size="26" fill="#1f1a17">{escape(entry.name)}</text>'
             f'<rect x="90" y="{y + 18}" width="520" height="18" rx="9" fill="rgba(72,53,36,0.08)" />'
-            f'<rect x="90" y="{y + 18}" width="{width:.1f}" height="18" rx="9" fill="#0f766e" />'
+            f'<rect x="90" y="{y + 18}" width="{width:.1f}" height="18" rx="9" fill="#505df0" />'
             f'<text x="636" y="{y + 34}" font-size="22" fill="#4b4036">{entry.total_tokens:,} tokens</text>'
             f'<text x="868" y="{y + 34}" font-size="22" fill="#4b4036">{entry.requests} req</text>'
             f'<text x="1014" y="{y + 34}" font-size="22" fill="#4b4036">${entry.estimated_cost_usd:.2f}</text>'
@@ -6948,24 +6759,24 @@ def _format_projects_card_svg(report: DashboardWindow, title: str) -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} projects card">
   <rect width="1200" height="630" fill="#f5eee4"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#0f766e">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Project Snapshot</text>
-  <text x="76" y="194" font-size="24" fill="#6d645d">{escape(title)}</text>
+  <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
   {''.join(rows)}
   <text x="700" y="224" font-size="20" letter-spacing="2" fill="#8a4b0f">TOP SESSIONS</text>
   {session_lines}
-  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#6d645d">Generated by codex-stats</text>
+  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
 </svg>"""
 
 
 def _wrap_chart_svg(title: str, subtitle: str, chart_svg: str) -> str:
     chart_body = chart_svg.strip()
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-label="{escape(title)}">
-  <rect width="1200" height="720" fill="#f6efe4"/>
+  <rect width="1200" height="720" fill="#f5f7fc"/>
   <rect x="40" y="36" width="1120" height="648" rx="30" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="72" y="94" font-size="18" letter-spacing="3" fill="#0f766e">CODEX STATS</text>
+  <text x="72" y="94" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
   <text x="72" y="148" font-size="42" font-weight="700" fill="#1f1a17">{escape(title)}</text>
-  <text x="72" y="184" font-size="22" fill="#6d645d">{escape(subtitle)}</text>
+  <text x="72" y="184" font-size="22" fill="#64718a">{escape(subtitle)}</text>
   <g transform="translate(72 220)">{chart_body}</g>
 </svg>"""
 

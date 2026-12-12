@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.27.0] - 2026-12-12
+
+- Summary now compares tokens, estimated cost, sessions and requests with the previous period and shows token share by project.
+- Explore daily tokens, requests and estimated cost as lines or bars. Use the arrow keys to inspect a day or download the daily values as CSV.
+- Graphs opens directly on the visual breakdown. The redesigned report adapts to phone screens and respects reduced motion.
+- Fixed missing days in the All Time chart when the most recent session was before today.
+
 ## [1.26.0] - 2026-12-11
 
 - Summary now explains changes in estimated spend for each tool and time range. Expand the project name to compare its sessions, tokens, and cost with the previous period.

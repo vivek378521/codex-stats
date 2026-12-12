@@ -1075,9 +1075,9 @@ def _filter_details_between(
 def _all_time_trend_days(details: list[SessionDetails], now: datetime) -> int:
     if not details:
         return 30
-    newest_day = max(local_date(detail.session.created_at, now.tzinfo) for detail in details)
+    # Daily buckets end today. Include the quiet days since the last session.
     oldest_day = min(local_date(detail.session.created_at, now.tzinfo) for detail in details)
-    span_days = (newest_day - oldest_day).days + 1
+    span_days = (now.date() - oldest_day).days + 1
     return min(max(span_days, 1), 90)
 
 

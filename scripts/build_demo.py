@@ -17,31 +17,31 @@ AS_OF = datetime(2026, 4, 30, 18, tzinfo=UTC)
 PROJECTS = ("notebook", "trail-map", "book-club")
 
 
-def sample_session(days_ago: int) -> SessionDetails:
+def sample_session(days_ago: int, extra: int = 0) -> SessionDetails:
     # A map redesign makes the final week busier than the preceding weeks.
-    redesign = days_ago < 7 and days_ago % 3 != 0
-    project = "trail-map" if redesign else PROJECTS[days_ago % len(PROJECTS)]
-    source = SOURCE_CODEX if days_ago % 2 == 0 else SOURCE_CLAUDE
+    redesign = not extra and days_ago < 7 and days_ago % 3 != 0
+    project = "trail-map" if redesign else PROJECTS[(days_ago + extra) % len(PROJECTS)]
+    source = SOURCE_CODEX if (days_ago + extra) % 2 == 0 else SOURCE_CLAUDE
     model, provider = ("gpt-5.4", "openai") if source == SOURCE_CODEX else ("claude-sonnet-4.6", "anthropic")
     units = (19 if redesign else 3) + days_ago % 5
     total = units * 8000
-    started = AS_OF - timedelta(days=days_ago, hours=2 + days_ago % 6)
+    started = AS_OF - timedelta(days=days_ago, hours=2 + days_ago % 6 + 3 * extra)
     session = SessionRecord(
-        session_id=f"demo-{days_ago:02}",
+        session_id=f"demo-{days_ago:02}-{extra}",
         created_at=started,
         updated_at=started + timedelta(minutes=units * 3),
         cwd=f"/demo/{project}",
         model=model,
         model_provider=provider,
         tokens_used=total,
-        rollout_path=Path(f"/demo/sessions/{days_ago}.jsonl"),
+        rollout_path=Path(f"/demo/sessions/{days_ago}-{extra}.jsonl"),
         git_branch="map-redesign" if redesign else "main",
         git_origin_url=None,
         source=source,
     )
     return SessionDetails(
         session=session,
-        request_count=units * 2,
+        request_count=units + (days_ago + extra) % 7,
         input_tokens=units * 3000,
         cached_input_tokens=units * 4000,
         output_tokens=units * 1000,
@@ -55,6 +55,8 @@ def sample_session(days_ago: int) -> SessionDetails:
 
 def build_demo() -> str:
     sessions = [sample_session(day) for day in range(90) if day < 7 or day % 3 == 1 or day % 7 == 0]
+    for day, additional in enumerate((2, 1, 3, 0, 2, 1, 2)):
+        sessions.extend(sample_session(day, extra) for extra in range(1, additional + 1))
     pricing = PricingConfig()
     scopes = []
     for key in ("overview", SOURCE_CODEX, SOURCE_CLAUDE):
@@ -73,4 +75,4 @@ def build_demo() -> str:
 
 
 if __name__ == "__main__":
-    print(build_demo())
+    print("\n".join(line.rstrip() for line in build_demo().splitlines()))

@@ -68,6 +68,7 @@ def _build(name: str) -> Path:
         "--paths",
         str(ROOT / "src"),
         "--collect-submodules=zstandard",
+        "--collect-data=codex_stats",
     ]
     if sys.platform == "darwin":
         command.extend(["--osx-bundle-identifier", "dev.codexstats.app"])

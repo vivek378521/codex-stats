@@ -15,6 +15,7 @@ import sys
 import unittest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -417,6 +418,31 @@ class IdleLabelTest(unittest.TestCase):
         self.assertEqual(_fmt_idle(29), "29 days ago")
         self.assertEqual(_fmt_idle(30), "1 mo ago")
         self.assertEqual(_fmt_idle(75), "2 mo ago")
+
+
+class OverviewTest(unittest.TestCase):
+    def test_daily_series_keeps_quiet_days_after_last_session(self) -> None:
+        scope = _build_scope(
+            key="codex", label="Codex", description="", source="codex",
+            details=[detail(days_ago=4, recorded_cost_usd=0.75)], pricing=None, now=NOW,
+        )
+        lifetime = next(window for window in scope.windows if window.key == "all")
+        html = format_dashboard_html(DashboardData(generated_at=NOW, windows=[lifetime]))
+        series = json.loads(unescape(html.split('data-series="', 1)[1].split('"', 1)[0]))
+        self.assertEqual(len(series), 5)
+        self.assertEqual(series[0], {
+            "day": "2026-03-30", "total_tokens": 10_000, "requests": 4, "estimated_cost_usd": 0.75,
+        })
+        self.assertEqual(series[-1]["total_tokens"], 0)
+        self.assertIn("data-csv", html)
+
+    def test_mix_counts_projects_outside_the_top_four_and_escapes_names(self) -> None:
+        sessions = [detail(session_id=str(i), project=f"<project{i}>", total_tokens=1000 * i)
+                    for i in range(1, 12)]
+        html = format_dashboard_html(DashboardData(generated_at=NOW, windows=[window_for(sessions)]))
+        self.assertIn("&lt;project11&gt;", html)
+        self.assertIn("<span>Other projects</span><strong>28,000</strong>", html)
+        self.assertNotIn("<project11>", html)
 
 
 class SummaryCostChangeTest(unittest.TestCase):
