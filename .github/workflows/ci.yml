@@ -31,7 +31,8 @@ jobs:
           python -m coverage report
 
   frontend:
-    runs-on: ubuntu-latest
+    # Playwright 1.58 ships Chromium's headless shell for Ubuntu 24.04.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
