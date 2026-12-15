@@ -9,6 +9,7 @@ ICONS = {
     "Summary": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     "Graphs": "M3 3v18h18M6 15l5-6 4 3 6-8",
     "Stats": "M3 4h18v16H3zM3 10h18M3 15h18M10 10v10",
+    "Canvas": "M3 5h7v6H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 15h7v6H3zM10 8h4M10 18h4M17.5 8v4",
     "Tokens": "M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10M7.5 4.5l9 5",
     "Estimated cost": "M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3 3 0 0 1 0 6H6",
     "Sessions": "M2 5h20v14H2zM6 9l3 3-3 3M13 15h4",

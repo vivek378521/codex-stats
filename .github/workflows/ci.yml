@@ -29,3 +29,29 @@ jobs:
         run: |
           PYTHONPATH=src python -m coverage run -m unittest discover -s tests -v
           python -m coverage report
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/canvas/package-lock.json
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend/canvas
+      - name: Type check frontend
+        run: npm run typecheck --prefix frontend/canvas
+      - name: Verify generated Canvas assets
+        run: |
+          npm run build --prefix frontend/canvas
+          git diff --exit-code -- src/codex_stats/canvas.js src/codex_stats/canvas.css
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Exercise the offline dashboard and live Canvas in Chromium
+        working-directory: frontend/canvas
+        run: |
+          npx playwright install --with-deps chromium --only-shell
+          npm test

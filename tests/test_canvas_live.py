@@ -1,0 +1,261 @@
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import sys
+import tempfile
+import threading
+import unittest
+from datetime import UTC, datetime, timedelta
+from http.client import HTTPConnection
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from codex_stats.canvas.inspector import messages
+from codex_stats.canvas.monitor import LiveIndex, SourceWatcher
+from codex_stats.canvas.rollout import Rollout
+from codex_stats.canvas.server import CanvasServer, _layout
+from codex_stats.canvas.status import infer_canvas_status
+from codex_stats.config import Paths, PricingConfig
+
+
+class LiveTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        env = patch.dict(
+            os.environ,
+            {
+                "HOME": tmp.name,
+                "XDG_CACHE_HOME": tmp.name,
+                "CODEX_HOME": tmp.name,
+                "CODEX_STATS_OPENCODE_HOME": tmp.name,
+                "CODEX_STATS_HERMES_HOME": tmp.name,
+                "CODEX_STATS_CLAUDE_PROJECTS_DIR": str(self.home / "claude"),
+                "CODEX_STATS_DSH_HOME": str(self.home / "dsh"),
+                "CODEX_STATS_MAX_SESSIONS": "1",
+            },
+        )
+        env.start()
+        self.addCleanup(env.stop)
+        self.paths = Paths.discover()
+        self.paths.output_dir.mkdir()
+        self.now = datetime.now(UTC)
+
+    def watcher(self, source):
+        return SourceWatcher(source, self.paths, PricingConfig())
+
+    def database(self, path):
+        db = sqlite3.connect(path)
+        self.addCleanup(db.close)
+        db.execute("PRAGMA journal_mode=WAL")
+        return db
+
+    def test_sqlite_wal_discovery_and_updates(self):
+        db = self.database(self.home / "opencode.db")
+        db.execute("""CREATE TABLE session(id, directory, model, cost, tokens_input, tokens_output,
+            tokens_reasoning, tokens_cache_read, tokens_cache_write, time_created, time_updated,
+            summary_files, summary_additions, summary_deletions, summary_diffs, parent_id)""")
+        db.execute("CREATE TABLE message (session_id, data)")
+        db.execute("CREATE TABLE part (session_id, data)")
+        for key, parent in [("a", None), ("b", "a")]:
+            db.execute(
+                "INSERT INTO session VALUES (?, '/x', NULL, 0, 1, 2, 0, 0, 0, 1000, 2000, 0, 0, 0, 0, ?)", (key, parent)
+            )
+        db.commit()
+        watcher = self.watcher("opencode")
+        nodes = watcher.poll()
+        self.assertEqual(len(nodes), 2)
+        self.assertEqual(nodes["opencode:b"]["parent_id"], "opencode:a")
+        self.assertIsNone(watcher.poll())
+        db.execute("INSERT INTO message VALUES ('b', ?)", (json.dumps({"role": "user"}),))
+        db.commit()
+        self.assertEqual(watcher.poll()["opencode:b"]["requests"], 1)
+        db.execute("DELETE FROM session WHERE id = 'b'")
+        db.commit()
+        self.assertNotIn("opencode:b", watcher.poll())
+
+        db = self.database(self.home / "state.db")
+        db.execute("""CREATE TABLE sessions(id, cwd, git_branch, git_repo_root, model, message_count,
+            input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens,
+            estimated_cost_usd, started_at, ended_at, last_activity_at, display_name, title,
+            compression_ineffective_count)""")
+        db.execute("INSERT INTO sessions (id,cwd,started_at,input_tokens) VALUES ('c','/x',1000,100)")
+        db.commit()
+        watcher = self.watcher("hermes")
+        self.assertEqual(watcher.poll()["hermes:c"]["total_tokens"], 100)
+        db.execute("UPDATE sessions SET input_tokens=120")
+        db.commit()
+        self.assertEqual(watcher.poll()["hermes:c"]["total_tokens"], 120)
+
+    def test_claude_nested_child_question_and_reply(self):
+        folder = self.home / "claude/app/main/subagents"
+        folder.mkdir(parents=True)
+        child = folder / "agent-one.jsonl"
+        question = {"type": "tool_use", "name": "AskUserQuestion", "id": "ask"}
+        child.write_text(
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "timestamp": self.now.isoformat(),
+                    "cwd": "/x",
+                    "message": {"content": [question]},
+                }
+            )
+            + "\n"
+        )
+        watcher = self.watcher("claude")
+        key = "claude:main:agent-one"
+        node = watcher.poll()[key]
+        self.assertEqual(node["status"]["state"], "waiting")
+        self.assertEqual(node["parent_id"], "claude:main")
+        with child.open("a") as out:
+            out.write(
+                json.dumps(
+                    {
+                        "type": "user",
+                        "timestamp": self.now.isoformat(),
+                        "message": {"content": [{"type": "tool_result", "tool_use_id": "ask", "content": "secret"}]},
+                    }
+                )
+                + "\n"
+            )
+        self.assertEqual(watcher.poll()[key]["status"]["state"], "unknown")
+        self.assertEqual(messages("claude", child, self.home)["messages"], [])
+        child.unlink()
+        self.assertEqual(watcher.poll(), {})
+
+    def test_dsh_switch_generations(self):
+        folder = self.home / "dsh/app/session"
+        folder.mkdir(parents=True)
+        watcher = self.watcher("dsh")
+        self.assertEqual(watcher.poll(), {})
+        for version, kind in [(3, "blocked"), (4, "completed")]:
+            path = folder / f"session.v{version}.jsonl"
+            events = [
+                {"type": "session", "id": "s", "createdAt": int(self.now.timestamp() * 1000)},
+                {"type": "user/message", "data": {"message": {"content": "hello"}}},
+                {"type": "turn/end", "time": int(self.now.timestamp() * 1000), "data": {"reason": {"kind": kind}}},
+            ]
+            path.write_text("".join(json.dumps(row) + "\n" for row in events))
+            node = watcher.poll()["dsh:s"]
+            self.assertEqual(node["status"]["state"], "waiting" if version == 3 else "done")
+            self.assertEqual(messages("dsh", path, self.home)["messages"][0]["text"], "hello")
+
+    def test_unrelated_metadata_cannot_revive_stale_claude_tools(self):
+        folder = self.home / "claude/app"
+        folder.mkdir(parents=True)
+        events = [
+            {
+                "type": "assistant",
+                "timestamp": (self.now - timedelta(hours=2)).isoformat(),
+                "message": {"content": [{"type": "tool_use", "name": "Read", "id": "read"}]},
+            },
+            {"type": "system", "timestamp": self.now.isoformat()},
+        ]
+        (folder / "main.jsonl").write_text("".join(json.dumps(row) + "\n" for row in events))
+        self.assertEqual(self.watcher("claude").poll()["claude:main"]["status"]["state"], "unknown")
+
+    def test_rollout_append_rotation_and_staleness(self):
+        db = self.database(self.paths.state_db)
+        db.execute("""CREATE TABLE threads(id, created_at, updated_at, cwd, model, model_provider,
+                      tokens_used, rollout_path, git_branch, git_origin_url)""")
+        path = self.home / "session.jsonl"
+        db.execute("INSERT INTO threads VALUES ('abc',100,100,'/project',NULL,'codex',0,?,NULL,NULL)", (str(path),))
+        db.commit()
+        watcher = self.watcher("codex")
+        event = {"timestamp": self.now.isoformat(), "type": "event_msg", "payload": {"type": "task_started"}}
+        path.write_text("broken\n" + json.dumps(event) + "\n")
+        self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "working")
+        detail = watcher.records["abc"]
+        status = infer_canvas_status(detail, activity_at=None, live_at=self.now + timedelta(minutes=3))
+        self.assertEqual(status.state, "unknown")
+        path.write_text('{"payload":{"type":"turn_failed"}}\n')
+        self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "failed")
+        new = self.home / "new"
+        new.write_text(json.dumps(dict(event, payload={"type": "task_complete"})) + "\n")
+        new.replace(path)
+        self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "done")
+
+    def test_rollout_rejects_stale_turn_and_ignores_late_accounting(self):
+        r = Rollout()
+        for event in [
+            {"type": "turn_started", "turn_id": "new"},
+            {"type": "turn_completed", "turn_id": "old"},
+        ]:
+            r.consume(event, "event_msg", self.now)
+        self.assertEqual(r.signal, "running")
+        r.consume({"type": "turn_completed", "turn_id": "new"}, "event_msg", self.now)
+        r.consume({"type": "token_count", "info": {"total_token_usage": {"total_tokens": 5}}}, "event_msg", self.now)
+        self.assertEqual(r.signal, "turn_completed")
+        self.assertEqual(r.usage["total_tokens"], 5)
+
+    def test_history_is_bounded_and_only_returns_visible_messages(self):
+        path = self.home / "messages"
+        with path.open("w") as out:
+            for i in range(35):
+                out.write(
+                    json.dumps({"type": "event_msg", "payload": {"type": "agent_message", "message": str(i)}}) + "\n"
+                )
+            out.write('{"type":"event_msg","payload":{"type":"agent_reasoning","message":"hidden"}}\n')
+        recent = messages("codex", path, self.home)
+        self.assertEqual(len(recent["messages"]), 30)
+        self.assertEqual(recent["before"], 5)
+        self.assertNotIn("hidden", str(recent))
+        self.assertEqual(len(messages("codex", path, self.home, 5)["messages"]), 5)
+        with self.assertRaises(ValueError):
+            messages("codex", path, self.home / "other")
+
+    def test_reconnect_sends_current_state_and_removes_missing_rows(self):
+        index = LiveIndex(self.paths)
+        index.rows = {"codex": {"old": {"id": "old"}}}
+        version, first, data = index.changes({}, -1)
+        self.assertEqual(data["reset"], ["codex"])
+        index.rows = {"codex": {"new": {"id": "new"}}}
+        index.version += 1
+        _, _, data = index.changes(first, version)
+        self.assertEqual(data["removed"], ["old"])
+        self.assertEqual(data["upsert"], [{"id": "new"}])
+        self.assertEqual(index.changes({}, -1)[2]["reset"], ["codex"])
+
+    def test_private_server_handshake_layout_and_idle_shutdown(self):
+        server = CanvasServer(self.paths, "<div data-canvas-mount></div>", canvas_first=True)
+        thread = threading.Thread(target=server.run, args=(0.6,), daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+
+        def request(method, route, body=None, **headers):
+            conn = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            try:
+                conn.request(method, route, body, headers)
+                response = conn.getresponse()
+                return response.status, response.read()
+            finally:
+                conn.close()
+
+        route = server.prefix
+        key = server.launch_key
+        self.assertEqual(request("GET", route)[0], 404)
+        self.assertEqual(request("POST", "/session", key, Origin="https://example.com")[0], 403)
+        self.assertEqual(request("POST", "/session", key, Origin=server.origin)[0], 200)
+        self.assertEqual(request("POST", "/session", key, Origin=server.origin)[0], 403)
+        headers = {"Cookie": server.cookie, "Origin": server.origin, "X-Canvas": "layout"}
+        self.assertEqual(request("GET", route, Host="bad.invalid", **headers)[0], 404)
+        self.assertEqual(request("GET", route + "messages?id=unknown", **headers)[0], 404)
+        self.assertIn(b"data-live", request("GET", route, **headers)[1])
+        self.assertEqual(request("PUT", route + "layout", b"{}", **headers)[0], 400)
+        data = b'{"version":1,"positions":{"session:a":{"x":1,"y":2}}}'
+        self.assertEqual(request("PUT", route + "layout", data, **headers)[0], 200)
+        self.assertIn(b"data-layout", request("GET", route, **headers)[1])
+        self.assertEqual(_layout(server.layout.read_bytes()), json.loads(data))
+        thread.join(3)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(server.index.stop.is_set())
+
+
+if __name__ == "__main__":
+    unittest.main()

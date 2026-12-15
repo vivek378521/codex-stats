@@ -1,0 +1,91 @@
+import { memo } from "react";
+import { Handle, Position, type NodeProps } from "@xyflow/react";
+import { Avatar } from "./Avatar";
+import type { SessionFlowNode } from "./layout";
+import type { StatusState } from "./types";
+
+const STATUS_LABEL: Record<StatusState, string> = {
+  working: "Working",
+  waiting: "Needs you",
+  done: "Done",
+  failed: "Failed",
+  unknown: "Unknown",
+};
+
+const STATUS_SYMBOL: Record<StatusState, string> = {
+  working: "●",
+  waiting: "Ⅱ",
+  done: "✓",
+  failed: "!",
+  unknown: "?",
+};
+
+export function formatCount(value: number | null): string {
+  if (value === null) return "Not recorded";
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}m`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
+  return String(value);
+}
+
+export function formatElapsed(duration: number | null, updatedAt: string | null): string {
+  if (duration !== null) {
+    if (duration < 60) return `${duration}s`;
+    if (duration < 3_600) return `${Math.floor(duration / 60)}m`;
+    if (duration < 86_400) return `${Math.floor(duration / 3_600)}h`;
+    return `${Math.floor(duration / 86_400)}d`;
+  }
+  if (!updatedAt) return "Not recorded";
+  const parsed = Date.parse(updatedAt);
+  if (!Number.isFinite(parsed)) return "Not recorded";
+  const minutes = Math.max(0, Math.round((Date.now() - parsed) / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 1_440) return `${Math.floor(minutes / 60)}h ago`;
+  return `${Math.floor(minutes / 1_440)}d ago`;
+}
+
+function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
+  const { session, zoom, onInspect } = data;
+  const state = session.status.state;
+  const action = session.latest_action === "Not recorded"
+    ? session.requests + (session.requests === 1 ? " request" : " requests")
+    : session.latest_action;
+  return (
+    <article className={`session-card status-${state}${data.selected ? " is-selected" : ""}`}>
+      {session.revision > 1 && <span key={session.revision} className="session-flash" aria-hidden="true" />}
+      <Handle type="target" position={Position.Left} className="canvas-handle" />
+      <div className="session-card-top">
+        <Avatar id={session.id} plain={data.plainAvatar} label={session.agent_name} />
+        <div className="session-card-heading">
+          <span className="session-agent">{session.is_subagent ? "Subagent" : session.agent_name}</span>
+          <span className={`status-pill status-${state}`}>
+            <span aria-hidden="true">{STATUS_SYMBOL[state]}</span> {STATUS_LABEL[state]}
+          </span>
+        </div>
+      </div>
+      <h3 className="session-title" title={session.title}>{session.title}</h3>
+      {zoom >= 0.5 && (
+        <p className="session-action">
+          {session.latest_action !== "Not recorded" && <span className="session-action-label">Last tool · </span>}
+          {action} · {formatElapsed(session.duration_seconds, session.updated_at)}
+        </p>
+      )}
+      <div className="session-meta">
+        <span title={session.model ?? undefined}>{session.model || "Model not recorded"}</span>
+        <span>{formatCount(session.total_tokens)} tokens</span>
+      </div>
+      <button
+        type="button"
+        aria-label={`Inspect ${session.title}`}
+        className="session-inspect"
+        onClick={(event) => {
+          event.stopPropagation();
+          onInspect(session.id);
+        }}
+      >↗</button>
+      <Handle type="source" position={Position.Right} className="canvas-handle" />
+    </article>
+  );
+}
+
+export const SessionNode = memo(SessionNodeComponent);

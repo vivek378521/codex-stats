@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+- Added a live Agent Canvas tab with project groups, recorded delegation links, activity indicators, filters, a minimap, saved layouts and a session inspector. Supported conversations load locally on demand.
+- Run `codex-stats --live` to open Canvas directly or `codex-stats --snapshot` for the offline report. The default command still opens Summary.
+
 ## [1.28.0] - 2026-12-12
 
 - Explore 365 days of sessions and tokens on an interactive activity calendar. Compare current and best streaks for each agent or across all agents.

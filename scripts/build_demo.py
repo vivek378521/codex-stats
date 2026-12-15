@@ -4,9 +4,11 @@ With the two repositories side by side, run from the codex-stats checkout:
 PYTHONPATH=src python3 scripts/build_demo.py > ../codex-stats-leaderboard/public/demo.html
 """
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from codex_stats.canvas import build_canvas_snapshot
 from codex_stats.cli import _build_scope
 from codex_stats.config import PricingConfig
 from codex_stats.display import format_dashboard_html
@@ -22,6 +24,8 @@ def sample_session(days_ago: int, extra: int = 0) -> SessionDetails:
     redesign = not extra and days_ago < 7 and days_ago % 3 != 0
     project = "trail-map" if redesign else PROJECTS[(days_ago + extra) % len(PROJECTS)]
     source = SOURCE_CODEX if (days_ago + extra) % 2 == 0 else SOURCE_CLAUDE
+    if days_ago == 0 and extra == 2:
+        project = "notebook"  # Child of the first notebook session.
     model, provider = ("gpt-5.4", "openai") if source == SOURCE_CODEX else ("claude-sonnet-4.6", "anthropic")
     units = (19 if redesign else 3) + days_ago % 5
     total = units * 8000
@@ -73,7 +77,34 @@ def build_demo() -> str:
             now=AS_OF,
             build_tool_breakdown=overview,
         ))
-    return format_dashboard_html(DashboardData(generated_at=AS_OF, scopes=scopes), demo=True)
+    # A fictional delegation example for the Canvas walkthrough. Preserve
+    # the existing report's totals and use only identities in the demo.
+    demo_sessions = [
+        replace(
+            item,
+            parent_session_id="demo-00-0" if item.session.session_id == "demo-00-2" else None,
+            last_turn_event="task_complete" if item.session.session_id in ("demo-00-0", "demo-00-2") else None,
+            last_turn_at=item.session.updated_at if item.session.session_id in ("demo-00-0", "demo-00-2") else None,
+        )
+        for item in sessions
+    ]
+    canvas = build_canvas_snapshot(
+        demo_sessions,
+        generated_at=AS_OF,
+        pricing=pricing,
+        mode="demo",
+    ).to_dict()
+    titles = {
+        "codex:demo-00-0": "Add reading list sync",
+        "codex:demo-00-2": "Check duplicate bookmarks",
+        "claude:demo-00-1": "Redesign the trail map",
+    }
+    for node in canvas["sessions"]:
+        node["title"] = titles.get(node["id"], node["title"])
+    return format_dashboard_html(
+        DashboardData(generated_at=AS_OF, scopes=scopes, canvas=canvas),
+        demo=True,
+    )
 
 
 if __name__ == "__main__":

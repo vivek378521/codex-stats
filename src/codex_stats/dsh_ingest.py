@@ -292,6 +292,8 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
     edits: list[FileEdit] = []
     compaction_events: list[CompactionEvent] = []
     peak_context_tokens: int | None = None
+    signal: str | None = None
+    signal_at: datetime | None = None
 
     def _add_usage(usage: object) -> None:
         nonlocal input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens
@@ -332,7 +334,10 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
         data = event.get("data")
         data = data if isinstance(data, dict) else {}
 
+        if event_type in ("user/message", "tool/call", "turn/end"):
+            signal_at = _dt_from_unix_millis(time_ms)
         if event_type == "user/message":
+            signal = "user_message"
             # Every user/message is input a person (or an approved reply)
             # admitted to the inbox; tool results are their own event type.
             request_count += 1
@@ -362,6 +367,7 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
             if isinstance(config, dict) and isinstance(config.get("model"), str):
                 model_counter[config["model"]] += 1
         elif event_type == "tool/call":
+            signal = "running"
             call_id = data.get("callId")
             if isinstance(call_id, str) and call_id:
                 pending_calls.append(
@@ -388,6 +394,10 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
         elif event_type == "turn/end":
             reason = data.get("reason")
             kind = reason.get("kind") if isinstance(reason, dict) else None
+            signal = {
+                "blocked": "input_requested", "aborted": "turn_aborted",
+                "error": "turn_failed", "completed": "turn_completed",
+            }.get(kind) if isinstance(kind, str) else None
             if kind in _ABANDONED_TURN_KINDS:
                 abandoned_turns += 1
 
@@ -435,6 +445,8 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
         file_edits=tuple(edits),
         token_accounting=CACHED_SEPARATE,
         tool_calls=tuple(_dsh_tool_calls(pending_calls, call_results)),
+        last_turn_event=signal,
+        last_turn_at=signal_at,
         abandoned_turns=abandoned_turns,
         compaction_events=tuple(compaction_events),
         peak_context_tokens=peak_context_tokens,

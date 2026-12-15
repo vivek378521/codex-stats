@@ -79,3 +79,8 @@ body:not([data-view="summary"]) .personal { display:none; }
   .mast .view-tabs { padding-right:0; }
   .mast .view-button { padding-inline:4px; }
 }
+@media(max-width:520px) {
+  .mast .view-tabs { gap:2px; }
+  .mast .view-tabs button:not(.export-item) { font-size:12px; padding:0 3px; gap:3px; }
+  .mast .view-tabs svg { display:none; }
+}

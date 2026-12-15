@@ -22,6 +22,34 @@ python -m pip install -e ".[dev]"
 python -m build
 ```
 
+## Rebuild Agent Canvas assets
+
+The dashboard uses committed React assets, so Node.js is only needed when changing the
+frontend. Use Node 22 or newer:
+
+```bash
+cd frontend/canvas
+npm ci
+npm run typecheck
+npm run build
+```
+
+The build writes `src/codex_stats/canvas.js` and `src/codex_stats/canvas.css`; commit both
+generated files with the frontend source.
+
+Run the browser tests from `frontend/canvas` after rebuilding the assets.
+
+```bash
+npx playwright install chromium --only-shell
+npm test
+```
+
+Playwright runs the CLI against temporary homes with synthetic logs. It checks the
+offline file, both live entry points, local-only requests and seven write-to-screen
+updates in Chromium. Each update must appear within two seconds. Set `PYTHON` to an
+absolute Python 3.11+ executable path to override `python3`. See the
+[Canvas architecture and test plan](docs/agent-canvas.md).
+
 ## Build a desktop bundle
 
 ```bash

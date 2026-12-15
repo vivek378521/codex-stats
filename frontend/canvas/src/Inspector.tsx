@@ -1,0 +1,154 @@
+import { memo, useEffect, useState } from "react";
+import { formatCount, formatElapsed } from "./SessionNode";
+import type { CanvasSession, CanvasSnapshot } from "./types";
+
+interface InspectorProps {
+  session: CanvasSession;
+  snapshot: CanvasSnapshot;
+  onClose: () => void;
+  onInspect: (id: string) => void;
+}
+
+type Tab = "tools" | "usage" | "conversation";
+
+interface MessagePage {
+  messages: {role: string; text: string}[];
+  before: number | null;
+}
+
+function Conversation({ session }: { session: CanvasSession }) {
+  const [page, setPage] = useState<MessagePage | null>(null);
+  const [before, setBefore] = useState<number | null>(null);
+  const [error, setError] = useState(false);
+  const revision = before === null ? session.revision : 0;
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ id: session.id });
+    if (before !== null) params.set("before", String(before));
+    setError(false);
+    fetch("messages?" + params, { signal: controller.signal, cache: "no-store" })
+      .then(response => {
+        if (!response.ok) throw new Error();
+        return response.json();
+      })
+      .then(data => { if (!controller.signal.aborted) setPage(data); })
+      .catch(() => { if (!controller.signal.aborted) setError(true); });
+    return () => controller.abort();
+  }, [session.id, revision, before]);
+  if (error) return <p>Conversation unavailable.</p>;
+  if (!page) return <p>Loading messages…</p>;
+  return (
+    <section className="inspector-section">
+      {page.before !== null && <button className="inspector-parent" onClick={() => setBefore(page.before)}>Older messages</button>}
+      {before !== null && <button className="inspector-parent" onClick={() => setBefore(null)}>Latest messages</button>}
+      {!page.messages.length && <p>No visible messages recorded.</p>}
+      {page.messages.map((message, i) => (
+        <div key={i} className="inspector-message">
+          <strong>{message.role === "user" ? "You" : session.agent_name}</strong>
+          <p>{message.text}</p>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+function formatTime(value: string | null): string {
+  if (!value) return "Not recorded";
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) return "Not recorded";
+  return new Date(parsed).toLocaleString();
+}
+
+function InspectorComponent({ session, snapshot, onClose, onInspect }: InspectorProps) {
+  const [tab, setTab] = useState<Tab>("usage");
+  const tabs: Tab[] = ["usage", "tools"];
+  if (snapshot.mode === "live" && ["codex", "claude", "dsh"].includes(session.source)) tabs.push("conversation");
+  const active = tabs.includes(tab) ? tab : "usage";
+  const parent = snapshot.sessions.find(item => item.id === session.parent_id);
+  const children = snapshot.sessions.filter(item => item.parent_id === session.id);
+  const reasons: Record<string, string> = {
+    running: "The harness reported an active turn or tool.",
+    input_requested: "Waiting for an answer in the original harness.",
+    turn_aborted: "The last turn was interrupted.",
+    turn_failed: "The last turn failed.",
+    task_complete: "The last task completed.",
+    turn_completed: "The last turn completed.",
+  };
+  return (
+    <aside className="canvas-inspector" role="dialog" aria-label={`Inspector: ${session.title}`}>
+      <div className="inspector-head">
+        <div>
+          <p className="inspector-eyebrow">{session.project_name}</p>
+          <h2>{session.title}</h2>
+        </div>
+        <button type="button" autoFocus className="inspector-close" aria-label="Close inspector" onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <div className="inspector-tabs" role="tablist" aria-label="Inspector views">
+        {tabs.map((item) => (
+          <button
+            key={item}
+            type="button"
+            role="tab"
+            aria-selected={active === item}
+            className={active === item ? "is-active" : ""}
+            onClick={() => setTab(item)}
+          >
+            {item[0].toUpperCase() + item.slice(1)}
+          </button>
+        ))}
+      </div>
+      <div className="inspector-body">
+        <section className="inspector-section">
+          <p><strong>{session.source_label}</strong> · {session.model || "Model not recorded"}</p>
+          <p className="inspector-muted">{reasons[session.status.reason] ?? "No confirmed turn outcome in this snapshot."}</p>
+          {session.status.state !== "unknown" && session.status.at && <p>{formatTime(session.status.at)}</p>}
+        </section>
+        {active === "conversation" && <Conversation key={session.id} session={session} />}
+        {active === "usage" && (
+          <section className="inspector-section">
+            <h3>Usage</h3>
+            <dl className="inspector-stats">
+              <div><dt>Requests</dt><dd>{session.requests}</dd></div>
+              <div><dt>Input</dt><dd>{formatCount(session.input_tokens)}</dd></div>
+              <div><dt>Cached read</dt><dd>{formatCount(session.cached_input_tokens)}</dd></div>
+              <div><dt>Output</dt><dd>{formatCount(session.output_tokens)}</dd></div>
+              <div><dt>Total</dt><dd>{formatCount(session.total_tokens)}</dd></div>
+              <div><dt>Cost</dt><dd>{session.cost_usd === null ? "Not recorded" : `$${session.cost_usd.toFixed(4)}`}</dd></div>
+              <div><dt>Cost basis</dt><dd>{session.cost_basis}</dd></div>
+              <div><dt>Elapsed</dt><dd>{formatElapsed(session.duration_seconds, session.updated_at)}</dd></div>
+              <div><dt>Created</dt><dd>{formatTime(session.created_at)}</dd></div>
+              <div><dt>Last activity</dt><dd>{formatTime(session.updated_at)}</dd></div>
+            </dl>
+          </section>
+        )}
+        {active === "tools" && (
+          <section className="inspector-section">
+            <h3>Tool calls</h3>
+            <p>{session.tool_count} recorded · {session.tool_errors} errors</p>
+            {session.recent_tools.length > 0 && <small>Latest first</small>}
+            {session.recent_tools.slice().reverse().map(([name, status], index) => (
+              <p key={index} className="inspector-tool">{name} <span>{status}</span></p>
+            ))}
+          </section>
+        )}
+        {(session.parent_id || children.length > 0) && (
+          <section className="inspector-section">
+            <h3>Delegation</h3>
+            {session.parent_id && !parent && <p>Parent outside this snapshot</p>}
+            {parent && <button className="inspector-parent" onClick={() => onInspect(parent.id)}>← Parent · {parent.title}</button>}
+            {children.map(child => (
+              <button key={child.id} className="inspector-parent" onClick={() => onInspect(child.id)}>↳ {child.title}</button>
+            ))}
+          </section>
+        )}
+        <section className="inspector-section">
+          <p className="inspector-muted">Saved HTML excludes conversations and tool arguments.</p>
+        </section>
+      </div>
+    </aside>
+  );
+}
+
+export const Inspector = memo(InspectorComponent);

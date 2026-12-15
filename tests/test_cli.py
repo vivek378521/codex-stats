@@ -28,6 +28,8 @@ class CliTestCase(unittest.TestCase):
         self.assertEqual(
             vars(parser.parse_args([])),
             {
+                "live": False,
+                "snapshot": False,
                 "install_helper": False,
                 "protocol_url": None,
                 "calculate_total": False,
@@ -166,7 +168,7 @@ class CliTestCase(unittest.TestCase):
         ) as build_mock, mock.patch(
             "codex_stats.cli.LeaderboardConfig.from_env", return_value=None
         ), contextlib.redirect_stdout(stdout):
-            exit_code = main([])
+            exit_code = main(["--snapshot"])
         self.assertEqual(exit_code, 0)
         build_mock.assert_called_once()
         discover.assert_called_once()

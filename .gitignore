@@ -8,6 +8,7 @@ build/
 .venv/
 .DS_Store
 pip-wheel-metadata/
+node_modules/
 *.log
 
 # Scratch files from local dashboard previews

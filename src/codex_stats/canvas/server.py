@@ -1,0 +1,300 @@
+"""A private same-origin dashboard and SSE stream, independent of leaderboard submission."""
+
+from __future__ import annotations
+
+import html
+import json
+import math
+import os
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+from urllib.parse import parse_qs, urlsplit
+
+from ..config import Paths
+from ..dsh_ingest import dsh_sessions_dir
+from ..sources import _claude_projects_dir
+from .inspector import messages
+from .monitor import LiveIndex, Rows
+
+IDLE_SECONDS = 60
+MAX_LAYOUT = 512 * 1024
+
+# Redeem the single-use fragment before loading any report data. The address
+# bar, request logs, referrers and saved HTML never retain the credential.
+_BOOTSTRAP = b"""<!doctype html><meta charset="utf-8"><title>codex-stats</title>
+<p>Opening the local dashboard...</p><script>
+const key = location.hash.slice(1);
+history.replaceState(null, "", "/");
+fetch("/session", {method: "POST", body: key}).then(async r => {
+  if (!r.ok) throw new Error();
+  location.replace((await r.json()).path);
+}).catch(() => document.querySelector("p").textContent = "Run codex-stats to open a new dashboard.");
+</script>"""
+
+
+def _layout(body: bytes) -> dict[str, Any]:
+    if len(body) > MAX_LAYOUT:
+        raise ValueError
+    data = json.loads(body)
+    if not isinstance(data, dict) or data.get("version") != 1:
+        raise ValueError
+    allowed = {"version", "positions", "pinned", "collapsed", "viewport", "filters", "minimap", "plainAvatar"}
+    if data.keys() - allowed or not isinstance(data.get("positions"), dict):
+        raise ValueError
+    filters = data.get("filters", {})
+    if not isinstance(filters, dict) or filters.keys() - {"project", "source", "range", "status"}:
+        raise ValueError
+    if not all(isinstance(v, str) and len(v) <= 64 for v in filters.values()):
+        raise ValueError
+    for name in ("pinned", "collapsed"):
+        values = data.get(name, [])
+        if not isinstance(values, list) or not all(isinstance(k, str) and len(k) <= 256 for k in values):
+            raise ValueError
+    for name in ("minimap", "plainAvatar"):
+        if name in data and not isinstance(data[name], bool):
+            raise ValueError
+    for key, point in [*data["positions"].items(), ("viewport", data.get("viewport"))]:
+        if key == "viewport" and point is None:
+            continue
+        fields = {"x", "y", "zoom"} if key == "viewport" else {"x", "y"}
+        if not isinstance(point, dict) or point.keys() != fields or len(key) > 256:
+            raise ValueError
+        if not all(isinstance(v, (int, float)) and abs(v) < 1e9 and math.isfinite(v) for v in point.values()):
+            raise ValueError
+    return data
+
+
+def _json(data: object) -> bytes:
+    return json.dumps(data, separators=(",", ":"), allow_nan=False).encode()
+
+
+class CanvasServer(ThreadingHTTPServer):
+    def __init__(self, paths: Paths, page: str, *, canvas_first: bool = False) -> None:
+        self.index = LiveIndex(paths)
+        self.layout = paths.dashboard_file.with_name("canvas-layout.json")
+        self.prefix = f"/dashboard-{secrets.token_hex(8)}/"
+        self.launch_key = secrets.token_urlsafe(32).encode()
+        self.cookie = f"canvas={secrets.token_urlsafe(32)}"
+        self.page = page
+        if canvas_first:
+            self.page = page.replace(
+                'data-default-view="summary" data-view="summary"', 'data-default-view="canvas" data-view="canvas"'
+            )
+        self.page = self.page.replace("data-canvas-mount></div>", "data-canvas-mount data-live></div>", 1)
+        self.last_seen = time.monotonic()
+        self.streams = threading.BoundedSemaphore(8)
+        super().__init__(("127.0.0.1", 0), Handler)
+        self.origin = f"http://127.0.0.1:{self.server_port}"
+        self.url = self.origin + "/#" + self.launch_key.decode()
+
+    def run(self, idle: float = IDLE_SECONDS) -> None:
+        self.timeout = min(1, idle)
+        self.index.start()
+        try:
+            while time.monotonic() - self.last_seen < idle:
+                self.handle_request()
+        finally:
+            self.index.stop.set()
+            with self.index.condition:
+                self.index.condition.notify_all()
+            self.server_close()
+
+    def dashboard(self) -> bytes:
+        try:
+            prefs = _layout(self.layout.read_bytes())
+            attr = html.escape(_json(prefs).decode(), quote=True)
+            return self.page.replace(
+                "data-canvas-mount data-live>", f'data-canvas-mount data-live data-layout="{attr}">', 1
+            ).encode()
+        except (OSError, ValueError, RecursionError):
+            return self.page.encode()
+
+
+class Handler(BaseHTTPRequestHandler):
+    server: CanvasServer
+
+    def log_message(self, format: str, *args: Any) -> None:
+        pass  # Do not log private paths, session IDs or credentials.
+
+    def _local(self, *, writing: bool = False) -> bool:
+        origin = self.headers.get("Origin")
+        return (
+            self.headers.get("Host") == self.server.origin.removeprefix("http://")
+            and (origin == self.server.origin or (not writing and origin is None))
+            and self.headers.get("Sec-Fetch-Site") in (None, "none", "same-origin")
+        )
+
+    def _allowed(self, *, writing: bool = False) -> bool:
+        return (
+            self._local(writing=writing)
+            and self.path.startswith(self.server.prefix)
+            and self.server.cookie in self.headers.get("Cookie", "").split("; ")
+        )
+
+    def do_POST(self) -> None:
+        if not self._local(writing=True) or self.path != "/session" or self.headers.get("Content-Length") != "43":
+            self.send_error(403)
+            return
+        self.connection.settimeout(3)
+        key = self.rfile.read(43)
+        with self.server.index.condition:
+            if not key or not secrets.compare_digest(self.server.launch_key, key):
+                self.send_error(403)
+                return
+            self.server.launch_key = b""
+        body = _json({"path": self.server.prefix})
+        self.send_response(200)
+        self.send_header("Set-Cookie", f"{self.server.cookie}; Path={self.server.prefix}; HttpOnly; SameSite=Strict")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _headers(self, mime: str, size: int | None = None) -> None:
+        self.send_response(200)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Type", mime)
+        if size is not None:
+            self.send_header("Content-Length", str(size))
+        self.end_headers()
+
+    def _send(self, body: bytes, mime: str = "application/json") -> None:
+        self._headers(mime, len(body))
+        self.wfile.write(body)
+
+    def do_GET(self) -> None:
+        if self.path == "/" and self._local():
+            self._send(_BOOTSTRAP, "text/html; charset=utf-8")
+            return
+        if not self._allowed():
+            self.send_error(404)
+            return
+        route = urlsplit(self.path[len(self.server.prefix) :])
+        self.server.last_seen = time.monotonic()
+        if not route.path:
+            self._send(self.server.dashboard(), "text/html; charset=utf-8")
+        elif route.path == "events":
+            self._stream()
+        elif route.path == "messages":
+            params = parse_qs(route.query)
+            try:
+                key = params["id"][0]
+                source = key.partition(":")[0]
+                with self.server.index.condition:
+                    path = self.server.index.locations[source][key]
+                root = {
+                    "codex": self.server.index.paths.codex_home,
+                    "claude": _claude_projects_dir(),
+                    "dsh": dsh_sessions_dir(),
+                }[source]
+                before = int(params["before"][0]) if "before" in params else None
+                self._send(_json(messages(source, path, root, before)))
+            except (KeyError, OSError, ValueError):
+                self.send_error(404)
+        else:
+            self.send_error(404)
+
+    def do_PUT(self) -> None:
+        if not self._allowed(writing=True) or self.path != self.server.prefix + "layout":
+            self.send_error(404)
+            return
+        try:
+            size = int(self.headers.get("Content-Length", "0"))
+            if not 0 < size <= MAX_LAYOUT or self.headers.get("X-Canvas") != "layout":
+                raise ValueError
+            self.connection.settimeout(5)
+            body = _json(_layout(self.rfile.read(size)))
+            target = self.server.layout
+            with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+                stream.write(body)
+            try:
+                os.replace(stream.name, target)
+            finally:
+                Path(stream.name).unlink(missing_ok=True)
+            self._send(b"{}")
+        except (ValueError, OSError, RecursionError):
+            self.send_error(400)
+
+    def _stream(self) -> None:
+        if not self.server.streams.acquire(blocking=False):
+            self.send_error(503)
+            return
+        try:
+            self.connection.settimeout(5)
+            self._headers("text/event-stream")
+            index = self.server.index
+            previous: dict[str, Rows] = {}
+            version = -1
+            while not index.stop.is_set():
+                self.server.last_seen = time.monotonic()
+                version, previous, patch = index.changes(previous, version)
+                if patch:
+                    self.wfile.write(f"id: {version}\ndata: ".encode() + _json(patch) + b"\n\n")
+                else:
+                    self.wfile.write(b": keepalive\n\n")
+                self.wfile.flush()
+        except OSError:
+            pass
+        finally:
+            self.server.streams.release()
+
+
+def launch(paths: Paths, *, canvas_first: bool) -> str | None:
+    """Start a clean interpreter, including on platforms without fork."""
+    with tempfile.TemporaryDirectory(prefix="codex-stats-") as tmp:
+        ready = Path(tmp) / "ready"
+        env = os.environ.copy()
+        args = [sys.executable]
+        if getattr(sys, "frozen", False):
+            args.append("--canvas-worker")
+            env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        else:
+            args.extend(["-P", "-m", "codex_stats.canvas.server"])
+            env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
+        env["CODEX_STATS_READY"] = str(ready)
+        env["CODEX_STATS_CANVAS_FIRST"] = "1" if canvas_first else "0"
+        env["XDG_CACHE_HOME"] = str(paths.dashboard_file.parent.parent)
+        process = subprocess.Popen(
+            args,
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=os.name != "nt",
+            creationflags=0x08000000 if os.name == "nt" else 0,
+        )
+        deadline = time.monotonic() + 8
+        while process.poll() is None and time.monotonic() < deadline:
+            if ready.exists():
+                return ready.read_text(encoding="ascii")
+            time.sleep(0.025)
+        if process.poll() is None:
+            process.terminate()
+        return None
+
+
+def worker() -> int:
+    paths = Paths.discover()
+    ready = Path(os.environ.pop("CODEX_STATS_READY"))
+    page = paths.dashboard_file.read_text(encoding="utf-8")
+    server = CanvasServer(paths, page, canvas_first=os.environ.pop("CODEX_STATS_CANVAS_FIRST") == "1")
+    pending = ready.with_suffix(".tmp")
+    pending.write_text(server.url, encoding="ascii")
+    pending.replace(ready)
+    server.run()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(worker())

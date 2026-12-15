@@ -1,0 +1,25 @@
+{
+  "name": "codex-stats-canvas",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/live.mjs && node test/canvas.mjs"
+  },
+  "dependencies": {
+    "@xyflow/react": "12.12.1",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.2.18",
+    "@types/react-dom": "19.2.7",
+    "@vitejs/plugin-react": "5.1.4",
+    "playwright": "1.58.2",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

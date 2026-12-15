@@ -240,6 +240,10 @@ class SessionDetails:
     opencode_summary: tuple[int, int, int, int] | None = None
     compaction_events: tuple[CompactionEvent, ...] = ()
     peak_context_tokens: int | None = None
+    # Explicit rollout metadata only. Never store message bodies here.
+    parent_session_id: str | None = None
+    last_turn_event: str | None = None
+    last_turn_at: datetime | None = None
 
     def fresh_input_tokens(self) -> int:
         raw = self.input_tokens or 0
@@ -1330,6 +1334,7 @@ class DashboardData:
     source_health: list[SourceHealth] = field(default_factory=list)
     telemetry: "TelemetryReport | None" = None
     recent_commits: list["RecentCommit"] = field(default_factory=list, repr=False)
+    canvas: dict[str, Any] | None = None
 
     def __post_init__(self) -> None:
         if not self.scopes and self.windows:

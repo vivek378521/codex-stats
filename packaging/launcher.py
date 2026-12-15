@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -51,6 +52,10 @@ def _report_crash(error: BaseException) -> Path:
 
 def main() -> int:
     try:
+        if sys.argv[1:] == ["--canvas-worker"] and "CODEX_STATS_READY" in os.environ:
+            from codex_stats.canvas.server import worker
+
+            return worker()
         from codex_stats.cli import main as cli_main
 
         return cli_main(sys.argv[1:])

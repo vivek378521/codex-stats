@@ -8,6 +8,7 @@ from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .canvas import build_canvas_snapshot
 from .commits import collect_recent_commits
 from .config import (
     BudgetConfig,
@@ -91,6 +92,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Open a local coding-agent usage dashboard in the browser.",
     )
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--snapshot", action="store_true", help="Open the saved HTML only, without live monitoring.")
+    actions.add_argument("--live", action="store_true", help="Start on Canvas instead of Summary.")
     actions.add_argument(
         "--install-helper",
         action="store_true",
@@ -155,7 +158,22 @@ def main(argv: list[str] | None = None) -> int:
         paths.dashboard_file,
     )
     print(f"Wrote dashboard to {output_path}")
-    if _open_report_in_browser(output_path):
+    live_url = None
+    if not args.snapshot:
+        from .canvas.server import launch
+
+        try:
+            live_url = launch(paths, canvas_first=args.live)
+        except OSError:
+            pass
+        if not live_url:
+            print("Live Canvas unavailable. Opening the saved snapshot.")
+    if live_url:
+        if webbrowser.open(live_url):
+            print("Opened dashboard in browser. Live Canvas stops automatically after the tab closes.")
+        else:
+            print(f"Open this private local URL: {live_url}")
+    elif _open_report_in_browser(output_path):
         print(f"Opened dashboard in browser: {output_path}")
     else:
         print(f"No browser could be opened automatically. Open this file: {output_path}")
@@ -492,6 +510,13 @@ def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData
         source_health=source_health,
         telemetry=build_telemetry_report(paths, now=current_time),
         recent_commits=recent_commits,
+        canvas=build_canvas_snapshot(
+            all_details,
+            generated_at=current_time,
+            pricing=pricing,
+            source_health=source_health,
+            coverage_note=coverage_note,
+        ).to_dict(),
     )
     return _attach_project_policies(dashboard, all_details, pricing)
 

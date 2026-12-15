@@ -84,6 +84,10 @@ that people run occasionally.
     The dashboard offers leaderboard submission by default, with an explicit confirmation
     before publishing and an environment variable for a hard opt-out. CI now runs lint,
     type checks, tests, and branch coverage on Python 3.11 through 3.14.
+15. [Live Agent Canvas](agent-canvas.md)
+    A fourth dashboard view groups sessions by project, follows recorded delegation
+    links and streams local updates. It supports navigation, filters, search, session
+    inspection and saved layouts. The HTML report includes an offline snapshot.
 
 ## Explicitly Out of Scope
 

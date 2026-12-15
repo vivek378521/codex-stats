@@ -1,0 +1,165 @@
+import { memo, useState } from "react";
+import type { CanvasSnapshot, Filters } from "./types";
+
+interface ToolbarProps {
+  filters: Filters;
+  onFilters: (filters: Filters) => void;
+  snapshot: CanvasSnapshot;
+  projects: [string, string][];
+  sources: [string, string][];
+  waiting: number;
+  hiddenWaiting: number;
+  onAttention: () => void;
+  onRevealWaiting: () => void;
+  zoom: number;
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onFit: () => void;
+  onAutoLayout: () => void;
+  onUndoLayout: () => void;
+  canUndo: boolean;
+  minimap: boolean;
+  onMinimap: () => void;
+  plainAvatar: boolean;
+  onPlainAvatar: () => void;
+  fullscreen: boolean;
+  onFullscreen: () => void;
+  sessionOptions: { id: string; label: string }[];
+  onSelectSession: (id: string) => void;
+}
+
+function ToolbarComponent({
+  filters,
+  onFilters,
+  snapshot,
+  projects,
+  sources,
+  waiting,
+  hiddenWaiting,
+  onAttention,
+  onRevealWaiting,
+  zoom,
+  onZoomIn,
+  onZoomOut,
+  onFit,
+  onAutoLayout,
+  onUndoLayout,
+  canUndo,
+  minimap,
+  onMinimap,
+  plainAvatar,
+  onPlainAvatar,
+  fullscreen,
+  onFullscreen,
+  sessionOptions,
+  onSelectSession,
+}: ToolbarProps) {
+  const [expanded, setExpanded] = useState(false);
+  const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
+  const modeLabel = snapshot.mode[0].toUpperCase() + snapshot.mode.slice(1);
+  const latest = snapshot.sessions.find(s => s.id === snapshot.latest);
+  const stale = ["offline", "reconnecting"].includes(snapshot.mode);
+  return (
+    <>
+      <div className="canvas-toolbar">
+        <div className="canvas-toolbar-row">
+          <span className={`canvas-mode mode-${snapshot.mode}`} role="status" title={new Date(snapshot.generated_at).toLocaleString()}>{modeLabel}</span>
+          <label className="canvas-find">
+            <input type="search" aria-label="Find a session" value={filters.search}
+              placeholder="Find a session" onChange={(event) => set({ search: event.target.value })} />
+          </label>
+          <button className="canvas-filter-toggle" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+            {expanded ? "Hide filters" : "Filters"}
+          </button>
+          <div className={`canvas-filters${expanded ? " is-open" : ""}`}>
+            <label>
+              Harness
+              <select value={filters.source} onChange={(event) => set({ source: event.target.value })}>
+                <option value="all">All harnesses</option>
+                {sources.map(([source, label]) => (
+                  <option key={source} value={source}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Project
+              <select value={filters.project} onChange={(event) => set({ project: event.target.value })}>
+                <option value="all">All projects</option>
+                {projects.map(([project, label]) => (
+                  <option key={project} value={project}>{label}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Status
+              <select value={filters.status} onChange={(event) => set({ status: event.target.value })}>
+                <option value="all">Any status</option>
+                {["working", "waiting", "done", "failed", "unknown"].filter(status =>
+                  status === filters.status || snapshot.sessions.some(item => item.status.state === status)
+                ).map((status) => (
+                  <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Time
+              <select value={filters.range} onChange={(event) => set({ range: event.target.value })}>
+                <option value="today">Today</option>
+                <option value="week">Last 7 Days</option>
+                <option value="month">Last 30 Days</option>
+                <option value="all">All Time</option>
+              </select>
+            </label>
+            <label className="canvas-session-list">
+              Session
+              <select
+                value=""
+                onChange={(event) => {
+                  if (event.target.value) onSelectSession(event.target.value);
+                  setExpanded(false);
+                }}
+              >
+                <option value="">Choose a session</option>
+                {sessionOptions.map((option) => (
+                  <option key={option.id} value={option.id}>{option.label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {waiting > 0 && <button
+            type="button"
+            className="canvas-attention"
+            onClick={onAttention}
+          >
+            {waiting} {waiting === 1 ? "needs" : "need"} you
+          </button>}
+        </div>
+          {hiddenWaiting > 0 && (
+            <button type="button" className="canvas-hidden-attention" onClick={onRevealWaiting}>
+              {hiddenWaiting} input request hidden by filters · Reveal
+            </button>
+          )}
+        {stale && <p className="canvas-coverage">Showing the last update. {snapshot.mode === "offline" ? "Rerun codex-stats to reconnect." : "Trying to reconnect…"}</p>}
+        {snapshot.mode === "live" && (latest ? (
+          <button className="canvas-latest" onClick={() => onSelectSession(latest.id)}>
+            Latest activity · {latest.project_name} / {latest.title} · {latest.status.state} ↗
+          </button>
+        ) : <span className="canvas-latest canvas-listening">Watching for local activity</span>)}
+        {snapshot.coverage_note && <p className="canvas-coverage">{snapshot.coverage_note}</p>}
+      </div>
+      <div className="canvas-toolbar-secondary">
+          <button type="button" aria-label="Zoom out" title="Zoom out" onClick={onZoomOut}>−</button>
+          <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
+          <button type="button" aria-label="Zoom in" title="Zoom in" onClick={onZoomIn}>+</button>
+          <button type="button" onClick={onFit}>Fit</button>
+          <button type="button" onClick={onAutoLayout}>Auto layout</button>
+          {canUndo && <button type="button" onClick={onUndoLayout}>Undo layout</button>}
+          <button className="canvas-map-toggle" type="button" aria-pressed={minimap} onClick={onMinimap}>Minimap</button>
+          <button className="canvas-icon-toggle" type="button" aria-pressed={plainAvatar} onClick={onPlainAvatar}>Plain icons</button>
+          {document.fullscreenEnabled && <button type="button" onClick={onFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title="Toggle full screen">⛶</button>}
+      </div>
+    </>
+  );
+}
+
+export const Toolbar = memo(ToolbarComponent);

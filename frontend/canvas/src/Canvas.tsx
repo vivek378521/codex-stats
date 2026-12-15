@@ -1,0 +1,379 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  Background,
+  BackgroundVariant,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useEdgesState,
+  useNodesState,
+  useReactFlow,
+  useViewport,
+  type Edge,
+  type NodeTypes,
+} from "@xyflow/react";
+import { Inspector } from "./Inspector";
+import { buildGraph, type CanvasFlowNode } from "./layout";
+import { ProjectNode } from "./ProjectNode";
+import { SessionNode } from "./SessionNode";
+import { Toolbar } from "./Toolbar";
+import type { CanvasBridge } from "./bridge";
+import { loadPreferences, savePreferences, type Preferences } from "./store";
+import { EMPTY_FILTERS, type CanvasSession, type CanvasSnapshot, type Filters } from "./types";
+
+const nodeTypes = {
+  project: ProjectNode,
+  session: SessionNode,
+} as NodeTypes;
+
+const DAY_MS = 86_400_000;
+
+function inRange(session: CanvasSession, range: string, reference: number): boolean {
+  if (range === "all") return true;
+  const raw = session.updated_at || session.created_at;
+  if (!raw) return false;
+  const parsed = Date.parse(raw);
+  if (!Number.isFinite(parsed)) return false;
+  const now = new Date(reference);
+  if (range === "today") {
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    return parsed >= start.getTime();
+  }
+  const days = range === "week" ? 7 : 30;
+  return parsed >= now.getTime() - days * DAY_MS;
+}
+
+function matchesSearch(session: CanvasSession, search: string): boolean {
+  if (!search.trim()) return true;
+  const needle = search.trim().toLowerCase();
+  return [session.title, session.agent_name, session.model, session.project_name, session.latest_action]
+    .filter(Boolean)
+    .some((value) => (value as string).toLowerCase().includes(needle));
+}
+
+function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
+  const [snapshot, setSnapshot] = useState(bridge.snapshot);
+  const [filters, setFilters] = useState<Filters>(() => ({
+    ...EMPTY_FILTERS,
+    ...bridge.preferences?.filters,
+  }));
+  const [preferences, setPreferences] = useState<Preferences>(() => bridge.preferences ?? loadPreferences());
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [queueOpen, setQueueOpen] = useState(false);
+  const [minimap, setMinimap] = useState(preferences.minimap ?? true);
+  const [plainAvatar, setPlainAvatar] = useState(preferences.plainAvatar ?? false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [undoStack, setUndoStack] = useState<Preferences[]>([]);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const lastInvokerRef = useRef<HTMLElement | null>(null);
+  const flowRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const columns = Math.max(1, Math.min(3, Math.floor(width / 345)));
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    observer.observe(flowRef.current!);
+    return () => observer.disconnect();
+  }, []);
+  const { zoom } = useViewport();
+  const flow = useReactFlow<CanvasFlowNode, Edge>();
+  const [nodes, setNodes, onNodesChange] = useNodesState<CanvasFlowNode>([]);
+  const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
+
+  useEffect(() => {
+    bridge.setSnapshot = setSnapshot;
+    setSnapshot(bridge.snapshot);
+    return () => {
+      bridge.setSnapshot = null;
+    };
+  }, [bridge]);
+
+  useEffect(() => {
+    bridge.preferences = { ...preferences, minimap, plainAvatar };
+    savePreferences(bridge.preferences);
+  }, [preferences, bridge, minimap, plainAvatar]);
+
+  const referenceTime = useMemo(() => {
+    const parsed = Date.parse(snapshot.generated_at);
+    return Number.isFinite(parsed) ? parsed : Date.now();
+  }, [snapshot.generated_at]);
+  const filtered = useMemo(
+    () =>
+      snapshot.sessions.filter(
+        (session) =>
+          (filters.source === "all" || session.source === filters.source) &&
+          (filters.project === "all" || session.project_key === filters.project) &&
+          (filters.status === "all" || session.status.state === filters.status) &&
+          inRange(session, filters.range, referenceTime) &&
+          matchesSearch(session, filters.search),
+      ),
+    [snapshot.sessions, filters, referenceTime],
+  );
+
+  const inspect = useCallback((id: string) => {
+    if (!lastInvokerRef.current) lastInvokerRef.current = document.activeElement as HTMLElement | null;
+    setSelectedId(id);
+    setQueueOpen(false);
+  }, []);
+
+  const toggleProject = useCallback((key: string) => {
+    setPreferences((previous) => ({
+      ...previous,
+      collapsed: previous.collapsed.includes(key)
+        ? previous.collapsed.filter((item) => item !== key)
+        : [...previous.collapsed, key],
+    }));
+  }, []);
+
+  const detailZoom = zoom < 0.5 ? 0.4 : 1;
+  const graphPreferences = useMemo(() => ({
+    positions: preferences.positions, collapsed: preferences.collapsed,
+  }), [preferences.positions, preferences.collapsed]);
+  const graphSelection = filtered.some(item => item.id === selectedId) ? selectedId : null;
+  useLayoutEffect(() => {
+    const graph = buildGraph(filtered, graphPreferences, {
+      zoom: detailZoom,
+      columns,
+      selectedId: graphSelection,
+      plainAvatar,
+      onInspect: inspect,
+      onToggleProject: toggleProject,
+    });
+    setNodes(current => {
+      const dragging = new Map(current.filter(n => n.dragging).map(n => [n.id, n]));
+      return graph.nodes.map(n => dragging.get(n.id) ?? n);
+    });
+    setEdges(graph.edges);
+  }, [filtered, graphPreferences, detailZoom, columns, graphSelection, plainAvatar, inspect, toggleProject, setNodes, setEdges]);
+
+  // Start at a readable scale even if the history spans hundreds of screens.
+  // Restore the user's viewport once. Reframe after explicit filters or a resize.
+  const initialViewport = useRef(preferences.viewport);
+  const [layoutVersion, setLayoutVersion] = useState(0);
+  useEffect(() => {
+    if (!width || !flow.viewportInitialized) return;
+    const frame = requestAnimationFrame(() => {
+      const saved = initialViewport.current;
+      initialViewport.current = null;
+      if (saved) {
+        void flow.setViewport(saved);
+        return;
+      }
+      const projects = flow.getNodes().filter(n => n.type === "project");
+      const span = Math.min(columns * 380 - 24,
+        Math.max(356, ...projects.map(p => p.position.x + Number(p.style?.width))));
+      const scale = Math.min(1, (width - 18) / span);
+      void flow.setViewport({ x: (width - span * scale) / 2, y: 30, zoom: scale });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [width, columns, filters, layoutVersion, flow]);
+
+  useEffect(() => {
+    const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => document.removeEventListener("fullscreenchange", onFullscreenChange);
+  }, []);
+
+  const closeInspector = useCallback(() => {
+    setSelectedId(null);
+    setQueueOpen(false);
+    const invoker = lastInvokerRef.current;
+    if (invoker && document.contains(invoker)) invoker.focus();
+    lastInvokerRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!bridge.active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (selectedId || queueOpen) {
+        event.preventDefault();
+        closeInspector();
+        return;
+      }
+      if (document.fullscreenElement) {
+        event.preventDefault();
+        void document.exitFullscreen();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [bridge.active, selectedId, queueOpen, closeInspector]);
+
+  const waiting = useMemo(
+    () =>
+      filtered
+        .filter((session) => session.status.state === "waiting")
+        .sort((a, b) => (a.status.at || "").localeCompare(b.status.at || "")),
+    [filtered],
+  );
+  const hiddenWaiting = useMemo(
+    () => snapshot.sessions.filter(session => session.status.state === "waiting").length - waiting.length,
+    [snapshot.sessions, waiting.length],
+  );
+
+  const projects = useMemo(
+    () => Array.from(new Map(snapshot.sessions.map(s => [s.project_key, s.project_name]))).sort((a,b) => a[1].localeCompare(b[1])),
+    [snapshot.sessions],
+  );
+  const sources = useMemo(
+    () => Array.from(new Map(snapshot.sessions.map(s => [s.source, s.source_label]))).sort(),
+    [snapshot.sessions],
+  );
+  const selected = snapshot.sessions.find((session) => session.id === selectedId) ?? null;
+
+  const onFilters = useCallback(
+    (next: Filters) => {
+      setSelectedId(null);
+      setQueueOpen(false);
+      setFilters(next);
+      setPreferences((previous) => ({
+        ...previous,
+        filters: {
+          source: next.source,
+          project: next.project,
+          status: next.status,
+          range: next.range,
+        },
+      }));
+    },
+    [],
+  );
+
+  const onAutoLayout = () => {
+    setLayoutVersion(value => value + 1);
+    setUndoStack((previous) => [...previous.slice(-9), preferences]);
+    setPreferences((previous) => ({ ...previous, positions: {}, pinned: [] }));
+  };
+
+  const onUndoLayout = () => {
+    const saved = undoStack[undoStack.length - 1];
+    if (!saved) return;
+    setPreferences(previous => ({ ...previous, positions: saved.positions, pinned: saved.pinned }));
+    if (saved.viewport) void flow.setViewport(saved.viewport);
+    setUndoStack((previous) => previous.slice(0, -1));
+  };
+
+  const sessionOptions = useMemo(() => filtered.map(s => ({ id: s.id, label: s.title })), [filtered]);
+
+  return (
+    <div className="canvas-shell" ref={containerRef}>
+      <Toolbar
+        filters={filters}
+        onFilters={onFilters}
+        snapshot={snapshot}
+        projects={projects}
+        sources={sources}
+        waiting={waiting.length}
+        hiddenWaiting={hiddenWaiting}
+        onAttention={() => {
+          if (waiting.length === 1) inspect(waiting[0].id);
+          else if (waiting.length > 1) setQueueOpen((value) => !value);
+        }}
+        onRevealWaiting={() => onFilters({ ...EMPTY_FILTERS, range: "all", status: "waiting" })}
+        zoom={zoom}
+        onZoomIn={() => void flow.zoomIn()}
+        onZoomOut={() => void flow.zoomOut()}
+        onFit={() => void flow.fitView({ padding: 0.2 })}
+        onAutoLayout={onAutoLayout}
+        onUndoLayout={onUndoLayout}
+        canUndo={undoStack.length > 0}
+        minimap={minimap}
+        onMinimap={() => setMinimap((value) => !value)}
+        plainAvatar={plainAvatar}
+        onPlainAvatar={() => setPlainAvatar((value) => !value)}
+        fullscreen={fullscreen}
+        onFullscreen={() => {
+          if (document.fullscreenElement) void document.exitFullscreen();
+          else void containerRef.current?.requestFullscreen();
+        }}
+        sessionOptions={sessionOptions}
+        onSelectSession={inspect}
+      />
+      {queueOpen && waiting.length > 1 && (
+        <div className="canvas-attention-queue" role="list" aria-label="Input requests">
+          {waiting.map((session) => (
+            <button key={session.id} type="button" role="listitem" onClick={() => inspect(session.id)}>
+              {session.title} · {session.project_name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="canvas-flow" ref={flowRef}>
+        <ReactFlow<CanvasFlowNode, Edge>
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          onNodesChange={onNodesChange}
+          onEdgesChange={onEdgesChange}
+          onNodeClick={(_, node) => {
+            if (node.type === "session") inspect(node.data.session.id);
+          }}
+          onNodeDragStop={(_, node) => {
+            if (!node.id.startsWith("session:")) return;
+            setPreferences((previous) => ({
+              ...previous,
+              positions: { ...previous.positions, [node.id]: node.position },
+              pinned: Array.from(new Set([...previous.pinned, node.id])),
+            }));
+          }}
+          onMoveEnd={(_, viewport) => {
+            setPreferences((previous) => ({ ...previous, viewport }));
+          }}
+          onPaneClick={() => {
+            if (selectedId || queueOpen) closeInspector();
+          }}
+          deleteKeyCode={null}
+          nodesConnectable={false}
+          minZoom={0.2}
+          maxZoom={2}
+          proOptions={{ hideAttribution: true }}
+          onlyRenderVisibleElements
+          nodesFocusable
+          edgesFocusable={false}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--canvas-grid-dot)" />
+          {minimap && width >= 680 && <MiniMap pannable zoomable className="canvas-minimap"
+            nodeColor={node => node.type === "project" ? "var(--bg-deep)" : "var(--accent)"}
+            maskColor="var(--canvas-map-mask)" /> }
+        </ReactFlow>
+        {!filtered.length && <div className="canvas-empty">
+          {snapshot.sessions.length ? <>
+            <strong>No sessions match these filters</strong>
+            <button onClick={() => onFilters({ ...EMPTY_FILTERS, range: "all" })}>Show all sessions</button>
+          </> : <strong>No sessions found. Check Data sources on Summary.</strong>}
+        </div>}
+      </div>
+      {selected ? (
+        <Inspector session={selected} snapshot={snapshot} onClose={closeInspector} onInspect={inspect} />
+      ) : (
+        <p className="canvas-status" role="status">
+          {snapshot.sessions.length === 0
+            ? "No sessions were indexed for this snapshot."
+            : `${filtered.length} of ${snapshot.sessions.length} sessions · ${new Date(snapshot.generated_at).toLocaleString()}`}
+        </p>
+      )}
+
+    </div>
+  );
+}
+
+export function CanvasApp({ bridge }: { bridge: CanvasBridge }) {
+  const [active, setActive] = useState(bridge.active);
+
+  useEffect(() => {
+    bridge.setActive = setActive;
+    return () => {
+      bridge.setActive = null;
+    };
+  }, [bridge]);
+
+  if (!active) return <div className="canvas-paused" aria-hidden="true" />;
+  return (
+    <ReactFlowProvider>
+      <CanvasSurface bridge={bridge} />
+    </ReactFlowProvider>
+  );
+}
+
+export type { CanvasSnapshot };

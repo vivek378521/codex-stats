@@ -225,7 +225,8 @@ def _dt_from_iso(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
     except ValueError:
         return None
 
@@ -349,7 +350,7 @@ def _hermes_coverage(state_db: Path) -> tuple[int, int]:
     return _bounded_coverage(_count_sqlite(state_db, "SELECT COUNT(*) FROM sessions WHERE started_at > 0"))
 
 
-def _ingest_opencode(db_path: Path) -> list[SessionDetails]:
+def _ingest_opencode(db_path: Path, *, live: bool = False) -> list[SessionDetails]:
     if not db_path.exists():
         return []
     connection = _connect_sqlite(db_path)
@@ -377,12 +378,12 @@ def _ingest_opencode(db_path: Path) -> list[SessionDetails]:
             ORDER BY time_updated DESC
             """
         max_sessions = resolve_max_sessions()
-        if max_sessions:
+        if max_sessions and not live:
             # Safe to push into SQL: the ordering above is already newest first, so
             # the limit keeps the most recent sessions and drops the oldest. This is
             # the same bound Codex applies, and the coverage note reports what it drops.
             query += f"\n            LIMIT {max_sessions}"
-        rows = _fetchall(connection, query)
+        rows = connection.execute(query).fetchall() if live else _fetchall(connection, query)
         selected_ids = {row["id"] for row in rows}
         # Restrict both reads below to the capped session set inside SQL. The session
         # cap bounds which sessions matter, but message and part tables have no cap
@@ -666,6 +667,9 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
     result_times: dict[str, datetime] = {}
     compaction_events: list[CompactionEvent] = []
     peak_context_tokens: int | None = None
+    signal: str | None = None
+    signal_at: datetime | None = None
+    question: str | None = None
     with path.open("r", encoding="utf-8", errors="ignore") as handle:
         for raw_line in handle:
             line = raw_line.strip()
@@ -705,9 +709,14 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
                 )
             if event_type == "user" and _is_user_request(event):
                 user_count += 1
+                signal, question = "user_message", None
+                signal_at = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
             message = event.get("message")
             if not isinstance(message, dict):
                 continue
+            if event_type == "assistant" and message.get("stop_reason") == "end_turn":
+                signal, question = "turn_completed", None
+                signal_at = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
             usage = message.get("usage")
             if event_type == "assistant" and isinstance(usage, dict):
                 input_tokens += _as_int(usage.get("input_tokens"))
@@ -734,6 +743,11 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
                     tool_name = block.get("name")
                     tool_input = block.get("input")
                     use_id = block.get("id")
+                    if not question:
+                        signal_at = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
+                    if isinstance(use_id, str) and tool_name == "AskUserQuestion":
+                        question = use_id
+                    signal = "input_requested" if question else "running"
                     if isinstance(use_id, str):
                         pending_calls.append(
                             {"name": tool_name, "arguments": tool_input, "call_id": use_id}
@@ -745,6 +759,10 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
                         edits.extend(_claude_edits_from_tool_use(tool_name, tool_input))
                 elif block_type == "tool_result":
                     use_id = block.get("tool_use_id")
+                    if question and question == use_id:
+                        question = None
+                        signal = None
+                        signal_at = None
                     if isinstance(use_id, str):
                         call_results[use_id] = bool(block.get("is_error"))
                         finished = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
@@ -784,6 +802,8 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
         file_edits=tuple(edits),
         token_accounting=CACHED_SEPARATE,
         tool_calls=tuple(_claude_tool_calls(pending_calls, call_results, call_times, result_times)),
+        last_turn_event=signal,
+        last_turn_at=signal_at,
         compaction_events=tuple(compaction_events),
         peak_context_tokens=peak_context_tokens,
     )
@@ -874,7 +894,7 @@ def _decode_claude_project_path(encoded: str) -> str:
     return decoded if decoded.startswith("/") else f"/{decoded}"
 
 
-def _ingest_hermes(state_db: Path) -> list[SessionDetails]:
+def _ingest_hermes(state_db: Path, *, live: bool = False) -> list[SessionDetails]:
     if not state_db.exists():
         return []
     connection = _connect_sqlite(state_db)
@@ -905,11 +925,11 @@ def _ingest_hermes(state_db: Path) -> list[SessionDetails]:
             ORDER BY started_at DESC
             """
         max_sessions = resolve_max_sessions()
-        if max_sessions:
+        if max_sessions and not live:
             # Same bound and rationale as Codex: the ordering is already newest first,
             # so the limit drops the oldest sessions and the coverage note says so.
             query += f"\n            LIMIT {max_sessions}"
-        rows = _fetchall(connection, query)
+        rows = connection.execute(query).fetchall() if live else _fetchall(connection, query)
         tool_calls = _hermes_tool_calls(connection, {row["id"] for row in rows})
     finally:
         connection.close()

@@ -22,6 +22,25 @@ When you run codex-stats in a Git repository, Graphs and Stats include a list of
 commits. Expand a commit to see its sessions. Spend is approximate because sessions are
 matched to the nearest commit by end time.
 
+## Canvas
+
+Run `codex-stats` and select **Canvas**, or run `codex-stats --live` to land there directly.
+Look for **Live** in the toolbar. The command starts a private server on this machine,
+opens the dashboard and returns control to the terminal. Close the dashboard to stop
+monitoring after about a minute. Rerun the command if the worker has stopped.
+
+- Filter by harness, project, status or time. **Today** is the initial range. Pick **All Time** to browse older sessions while the live index fills in.
+- Pan, zoom, drag cards, collapse projects and use the minimap. **Fit** reframes the view. **Auto layout** resets placement and can be undone. Layout and filters are saved locally.
+- Choose **Latest activity** to inspect an update or **Needs you** for an outstanding request. Answer in the original harness. Silence or a successful tool call alone cannot establish completion.
+- Follow recorded parent links in Codex, nested Claude Code logs and supported OpenCode databases. Missing evidence produces **Unknown**. See [source capabilities](agent-canvas.md#source-adapters).
+- Select a card for usage, recent tool outcomes and errors. **Conversation** loads private text on demand for Codex, Claude Code and DeepSeek Harness. Keep it closed when recording a demo with real sessions.
+
+The saved HTML and `codex-stats --snapshot` work offline. Their Canvas data excludes
+message bodies, prompt-derived task titles and raw tool arguments. Other dashboard tabs
+reflect the last report run. Rerun the command to update those tabs. If the local server
+cannot start, the command opens the saved report. During a lost connection, Canvas keeps
+the last updates visible and tries to reconnect. See the [architecture and test plan](agent-canvas.md).
+
 ## Data sources
 
 | Tool | Location | Notes |

@@ -62,12 +62,12 @@ def _dt_from_unix(timestamp: int) -> datetime:
 
 
 def _connect_sqlite(path: Path) -> sqlite3.Connection:
-    connection = sqlite3.connect(path)
+    connection = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True, timeout=0.25)
     connection.row_factory = sqlite3.Row
     return connection
 
 
-def iter_sessions(paths: Paths) -> Iterable[SessionRecord]:
+def iter_sessions(paths: Paths, *, live: bool = False) -> Iterable[SessionRecord]:
     if not paths.state_db.exists():
         return []
 
@@ -87,7 +87,7 @@ def iter_sessions(paths: Paths) -> Iterable[SessionRecord]:
         ORDER BY updated_at DESC, created_at DESC
     """
     max_sessions = resolve_max_sessions()
-    if max_sessions:
+    if max_sessions and not live:
         # Safe to push into SQL: the ordering above is already newest first, so
         # the limit keeps the most recent sessions and drops the oldest.
         query += f"\n        LIMIT {max_sessions}"
@@ -96,6 +96,8 @@ def iter_sessions(paths: Paths) -> Iterable[SessionRecord]:
         try:
             rows = connection.execute(query).fetchall()
         except sqlite3.Error:
+            if live:
+                raise
             # A schema change in the Codex database must cost the reader the Codex
             # tab, not the whole dashboard. The other three sources still render.
             return []
@@ -158,6 +160,16 @@ def iter_session_details(paths: Paths) -> list[SessionDetails]:
     return [get_session_details(paths, session) for session in iter_sessions(paths)]
 
 
+def _rollout_time(value: object) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
+
+
 def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[ToolCall]]:
     details: dict[str, Any] = {
         "request_count": 0,
@@ -180,6 +192,7 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
     pending_calls: list[dict] = []
     call_outputs: dict[str, object] = {}
     last_context_tokens: int | None = None
+    active_turn: str | None = None
 
     with path.open("r", encoding="utf-8") as handle:
         for raw_line in handle:
@@ -191,11 +204,19 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
             except json.JSONDecodeError:
                 continue
 
+            if not isinstance(event, dict):
+                continue
             event_type = event.get("type")
             payload = event.get("payload", {})
             if not isinstance(payload, dict):
                 payload = {}
             if event_type == "session_meta":
+                source = payload.get("source")
+                agent = source.get("subagent") if isinstance(source, dict) else None
+                spawn = agent.get("thread_spawn") if isinstance(agent, dict) else None
+                parent = spawn.get("parent_thread_id") if isinstance(spawn, dict) else None
+                if isinstance(parent, str) and parent.strip():
+                    details["parent_session_id"] = parent
                 timestamp = payload.get("timestamp")
                 if isinstance(timestamp, str):
                     details["started_at"] = timestamp
@@ -221,6 +242,15 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
 
             if event_type != "event_msg":
                 continue
+            if payload_type in ("task_started", "turn_started", "user_message", "turn_aborted",
+                                "task_complete", "turn_completed", "turn_failed"):
+                turn_id = payload.get("turn_id")
+                if payload_type in ("task_started", "turn_started"):
+                    active_turn = turn_id if isinstance(turn_id, str) else None
+                elif active_turn and turn_id and active_turn != turn_id and payload_type != "user_message":
+                    continue
+                details["last_turn_event"] = payload_type
+                details["last_turn_at"] = _rollout_time(event.get("timestamp"))
 
             if payload_type == "user_message":
                 details["request_count"] = int(details["request_count"] or 0) + 1
@@ -550,10 +580,7 @@ def _edit_from_event_payload(payload_type: object, payload: dict) -> FileEdit | 
 
 def get_session_details(paths: Paths, session: SessionRecord) -> SessionDetails:
     rollout_details, edits, tool_calls = _read_rollout(session.rollout_path)
-    started_at_raw = rollout_details["started_at"]
-    started_at = None
-    if isinstance(started_at_raw, str):
-        started_at = datetime.fromisoformat(started_at_raw.replace("Z", "+00:00"))
+    started_at = _rollout_time(rollout_details["started_at"])
 
     return SessionDetails(
         session=session,
@@ -571,6 +598,9 @@ def get_session_details(paths: Paths, session: SessionRecord) -> SessionDetails:
         abandoned_turns=int(rollout_details["abandoned_turns"] or 0),
         compaction_events=tuple(rollout_details["compaction_events"]),
         peak_context_tokens=_as_optional_int(rollout_details["peak_context_tokens"]),
+        parent_session_id=rollout_details.get("parent_session_id"),
+        last_turn_event=rollout_details.get("last_turn_event"),
+        last_turn_at=rollout_details.get("last_turn_at"),
     )
 
 
