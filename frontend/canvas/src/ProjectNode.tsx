@@ -1,12 +1,17 @@
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 import type { NodeProps } from "@xyflow/react";
 import type { ProjectFlowNode } from "./layout";
 
 function ProjectNodeComponent({ data }: NodeProps<ProjectFlowNode>) {
   const { label, key, working, waiting, done, total, collapsed, onToggle } = data;
   return (
-    <div className="project-group">
+    <div className="project-group" style={{ "--project-hue": data.hue } as CSSProperties}>
       <div className="project-group-head">
+        <svg className="project-folder" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M2 6a3 3 0 0 1 3-3h4l3 3h7a3 3 0 0 1 3 3v1H2Z" opacity=".6"/>
+          <rect x="2" y="8" width="20" height="13" rx="3"/>
+        </svg>
+        <strong className="project-label" title={label}>{label}</strong>
         <button
           type="button"
           className="project-toggle"
@@ -19,12 +24,11 @@ function ProjectNodeComponent({ data }: NodeProps<ProjectFlowNode>) {
         >
           {collapsed ? "▸" : "▾"}
         </button>
-        <strong className="project-label">{label}</strong>
         <span className="project-counts">
+          <span>{total} {total === 1 ? "session" : "sessions"}</span>
           {working > 0 && <span>{working} working</span>}
           {waiting > 0 && <span className="is-attention">{waiting} waiting</span>}
           {done > 0 && <span>{done} done</span>}
-          <span>{total} {total === 1 ? "session" : "sessions"}</span>
         </span>
       </div>
     </div>

@@ -13,7 +13,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import { Inspector } from "./Inspector";
-import { buildGraph, type CanvasFlowNode } from "./layout";
+import { boardWidth, buildGraph, projectHues, type CanvasFlowNode } from "./layout";
 import { ProjectNode } from "./ProjectNode";
 import { SessionNode } from "./SessionNode";
 import { Toolbar } from "./Toolbar";
@@ -69,7 +69,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
   const lastInvokerRef = useRef<HTMLElement | null>(null);
   const flowRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const columns = Math.max(1, Math.min(3, Math.floor(width / 345)));
+  const columns = Math.max(1, Math.min(6, Math.floor(width / 345)));
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
     observer.observe(flowRef.current!);
@@ -129,10 +129,12 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
   const graphPreferences = useMemo(() => ({
     positions: preferences.positions, collapsed: preferences.collapsed,
   }), [preferences.positions, preferences.collapsed]);
+  const hues = useMemo(() => projectHues(snapshot.sessions), [snapshot.sessions]);
   const graphSelection = filtered.some(item => item.id === selectedId) ? selectedId : null;
   useLayoutEffect(() => {
     const graph = buildGraph(filtered, graphPreferences, {
       zoom: detailZoom,
+      hues,
       columns,
       selectedId: graphSelection,
       plainAvatar,
@@ -144,7 +146,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
       return graph.nodes.map(n => dragging.get(n.id) ?? n);
     });
     setEdges(graph.edges);
-  }, [filtered, graphPreferences, detailZoom, columns, graphSelection, plainAvatar, inspect, toggleProject, setNodes, setEdges]);
+  }, [filtered, hues, graphPreferences, detailZoom, columns, graphSelection, plainAvatar, inspect, toggleProject, setNodes, setEdges]);
 
   // Start at a readable scale even if the history spans hundreds of screens.
   // Restore the user's viewport once. Reframe after explicit filters or a resize.
@@ -160,8 +162,8 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
         return;
       }
       const projects = flow.getNodes().filter(n => n.type === "project");
-      const span = Math.min(columns * 380 - 24,
-        Math.max(356, ...projects.map(p => p.position.x + Number(p.style?.width))));
+      const span = Math.min(boardWidth(columns),
+        Math.max(boardWidth(1), ...projects.map(p => p.position.x + Number(p.style?.width))));
       const scale = Math.min(1, (width - 18) / span);
       void flow.setViewport({ x: (width - span * scale) / 2, y: 30, zoom: scale });
     });
@@ -334,7 +336,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--canvas-grid-dot)" />
           {minimap && width >= 680 && <MiniMap pannable zoomable className="canvas-minimap"
-            nodeColor={node => node.type === "project" ? "var(--bg-deep)" : "var(--accent)"}
+            nodeColor={node => node.type === "project" ? "var(--bg-deep)" : `hsl(${node.data.hue} 66% 60%)`}
             maskColor="var(--canvas-map-mask)" /> }
         </ReactFlow>
         {!filtered.length && <div className="canvas-empty">

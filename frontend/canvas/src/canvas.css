@@ -172,64 +172,64 @@ html[data-theme="dark"] .canvas-shell {
   opacity: 0;
 }
 
+.project-group, .session-card {
+  --project-color: hsl(var(--project-hue) 72% 28%);
+  --project-tint: hsl(var(--project-hue) 72% 58%);
+}
+html[data-theme="dark"] :is(.project-group, .session-card) {
+  --project-color: hsl(var(--project-hue) 88% 78%);
+}
 .project-group {
   width: 100%;
   height: 100%;
-  padding: 14px 22px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: linear-gradient(180deg, rgba(72, 85, 231, 0.06), transparent 55%);
+  padding: 17px 23px;
+  border: 1px solid color-mix(in srgb, var(--project-tint) 38%, var(--line));
+  border-radius: 22px;
+  background: linear-gradient(180deg, hsl(var(--project-hue) 80% 58% / 12%), transparent 240px),
+    hsl(var(--project-hue) 70% 60% / 4%);
   color: var(--ink);
 }
-
 .canvas-project.is-related .project-group {
-  background: linear-gradient(180deg, rgba(72, 85, 231, 0.14), transparent 60%);
+  border-color: var(--project-color);
+  box-shadow: 0 0 0 3px hsl(var(--project-hue) 80% 65% / 14%);
 }
-
 .project-group-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: 26px minmax(0,1fr) 28px;
+  gap: 4px 10px;
   align-items: center;
-  gap: 10px;
   white-space: nowrap;
 }
-
+.project-folder { width: 26px; color: var(--project-color); }
 .project-toggle {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--project-color) 23%, transparent);
+  border-radius: 8px;
   background: var(--panel);
-  color: var(--muted);
+  color: var(--project-color);
   cursor: pointer;
 }
-
 .project-label {
-  flex: 1;
   text-overflow: ellipsis;
   overflow: hidden;
-  font-size: 15px;
-  letter-spacing: -0.02em;
+  color: var(--project-color);
+  font-size: 23px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
 }
-
 .project-counts {
+  grid-column: 1 / -1;
   display: flex;
-  gap: 10px;
+  gap: 12px;
   color: var(--muted);
   font-size: 12px;
+  font-weight: 550;
+  overflow: hidden;
 }
-
-.project-counts .is-attention {
-  color: #a25b00;
-  font-weight: 700;
-}
-
-.project-hidden {
-  display: inline-block;
-  margin-top: 10px;
-  color: var(--muted);
-  font-size: 12px;
-}
+.project-counts .is-attention { color: var(--warn); font-weight: 700; }
 
 .session-card {
   position: relative;
@@ -240,14 +240,14 @@ html[data-theme="dark"] .canvas-shell {
   border: 1px solid var(--line);
   border-radius: 13px;
   background: var(--canvas-card);
-  box-shadow: var(--canvas-shadow);
+  box-shadow: inset 0 3px var(--project-tint), var(--canvas-shadow);
   color: var(--ink);
   transition: opacity 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
 }
 
 .session-card:hover, .session-card.is-selected {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px rgba(72, 85, 231, 0.18), var(--canvas-shadow);
+  border-color: var(--project-color);
+  box-shadow: inset 0 3px var(--project-tint), 0 0 0 3px hsl(var(--project-hue) 70% 60% / 20%), var(--canvas-shadow);
 }
 
 .session-card.status-done {
@@ -273,6 +273,21 @@ html[data-theme="dark"] .canvas-shell {
   min-width: 0;
 }
 
+.session-identity {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+  line-height: 1.2;
+}
+.session-project {
+  color: var(--project-color);
+  font-size: 16px;
+  font-weight: 720;
+  letter-spacing: -.025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
 .session-agent {
   overflow: hidden;
   color: var(--muted);
@@ -315,8 +330,8 @@ html[data-theme="dark"] .status-pill.status-done { background: #1e4c3f; color: #
 .session-title {
   margin: 10px 0 6px;
   overflow: hidden;
-  font-size: 16px;
-  letter-spacing: -0.035em;
+  font-size: 18px;
+  letter-spacing: -0.03em;
   line-height: 1.25;
   text-overflow: ellipsis;
   white-space: nowrap;

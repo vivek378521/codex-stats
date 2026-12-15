@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, type CSSProperties } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Avatar } from "./Avatar";
 import type { SessionFlowNode } from "./layout";
@@ -51,13 +51,16 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
     ? session.requests + (session.requests === 1 ? " request" : " requests")
     : session.latest_action;
   return (
-    <article className={`session-card status-${state}${data.selected ? " is-selected" : ""}`}>
+    <article style={{ "--project-hue": data.hue } as CSSProperties} className={`session-card status-${state}${data.selected ? " is-selected" : ""}`}>
       {session.revision > 1 && <span key={session.revision} className="session-flash" aria-hidden="true" />}
       <Handle type="target" position={Position.Left} className="canvas-handle" />
       <div className="session-card-top">
         <Avatar id={session.id} plain={data.plainAvatar} label={session.agent_name} />
         <div className="session-card-heading">
-          <span className="session-agent">{session.is_subagent ? "Subagent" : session.agent_name}</span>
+          <div className="session-identity">
+            <strong className="session-project" title={session.project_name}>{session.project_name}</strong>
+            <span className="session-agent">{session.agent_name}{session.is_subagent && " · Subagent"}</span>
+          </div>
           <span className={`status-pill status-${state}`}>
             <span aria-hidden="true">{STATUS_SYMBOL[state]}</span> {STATUS_LABEL[state]}
           </span>

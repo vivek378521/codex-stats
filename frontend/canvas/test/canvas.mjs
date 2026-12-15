@@ -42,6 +42,19 @@ try {
   assert(await edge.evaluate(path => path.getTotalLength() > 0 && getComputedStyle(path).stroke !== "none"));
   assert.equal(await page.locator(".session-card").count(), 3);
   assert.equal(await page.locator(".session-card.status-done").count(), 1);
+  const groups = await page.locator(".project-group").evaluateAll(items => items.map(el => {
+    const label = el.querySelector(".project-label");
+    const {left,right} = el.getBoundingClientRect();
+    return {name:label.textContent, color:getComputedStyle(label).color,
+      size:parseFloat(getComputedStyle(label).fontSize), left, right};
+  }));
+  assert.equal(groups.length, 2);
+  assert.notEqual(groups[0].color, groups[1].color);
+  assert(groups.every(group => group.size >= 22));
+  assert(groups[1].left - groups[0].right >= 50, "Projects should have room between them");
+  const project = card.locator(".session-project");
+  assert.equal(await project.innerText(), "app");
+  assert.equal(await project.evaluate(el => getComputedStyle(el).color), groups.find(g=>g.name==="app").color);
   assert.match(await card.innerText(), /4.2k tokens/);
   await card.click();
   await page.locator(".inspector-parent").click();

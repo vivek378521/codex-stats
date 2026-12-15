@@ -62,7 +62,9 @@ The usual report path is `~/.cache/codex-stats/dashboard.html`. Summary, Graphs 
 
 ### Visual direction
 
-Use the dashboard theme, a dotted grid, quiet project labels and curved links. Stable pixel avatars distinguish agents. **Plain icons** offers a simpler alternative. A short highlight identifies incoming changes and respects reduced motion. Text labels and symbols accompany the status colors. Below 50% zoom, cards hide the action line to reduce clutter.
+Each project has a large folder heading and a matching tint on its cards, connectors and minimap entries. Cards repeat the project name so it stays visible after dragging or panning. Independent runs share a row when space permits. Related agents stay in branches with room between project groups.
+
+Stable pixel avatars distinguish agents. **Plain icons** offers a simpler alternative. A short highlight identifies incoming changes and respects reduced motion. Text labels and symbols accompany the status colors. Below 50% zoom, cards hide the action line to reduce clutter.
 
 ### Navigation and persistence
 

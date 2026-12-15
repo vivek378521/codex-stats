@@ -4,6 +4,7 @@ import type { CanvasSession } from "./types";
 
 export interface ProjectNodeData extends Record<string, unknown> {
   label: string;
+  hue: number;
   key: string;
   working: number;
   waiting: number;
@@ -15,6 +16,7 @@ export interface ProjectNodeData extends Record<string, unknown> {
 
 export interface SessionNodeData extends Record<string, unknown> {
   session: CanvasSession;
+  hue: number;
   zoom: number;
   selected: boolean;
   plainAvatar: boolean;
@@ -25,13 +27,37 @@ export type ProjectFlowNode = Node<ProjectNodeData, "project">;
 export type SessionFlowNode = Node<SessionNodeData, "session">;
 export type CanvasFlowNode = ProjectFlowNode | SessionFlowNode;
 
-const COLUMN = 356;
-const ROW = 190;
-const HEADER = 56;
-const GAP = 24;
+const COLUMN = 376;
+const ROW = 212;
+const HEADER = 86;
+const GAP = 64;
+const PAD = 24;
+const CARD_WIDTH = 310;
+const CARD_HEIGHT = 166;
+const HUES = [173, 252, 204, 334, 272, 24, 149, 222, 307, 245];
 
-// Lay out each delegation tree in its own rows. Place a parent midway
-// between its first and last child. Stack traversal avoids recursion limits.
+// Pick colors from workspace IDs before filtering, so a status change or a
+// hidden project cannot recolor the remaining cards.
+export function projectHues(sessions: CanvasSession[]) {
+  const colors = new Map<string, number>();
+  const used = new Set<number>();
+  for (const { project_key: key } of sessions) {
+    if (colors.has(key)) continue;
+    if (used.size === HUES.length) used.clear();
+    let index = (parseInt(key.slice(0, 6), 16) || 0) % HUES.length;
+    while (used.has(index)) index = (index + 1) % HUES.length;
+    used.add(index);
+    colors.set(key, HUES[index]);
+  }
+  return colors;
+}
+
+export function boardWidth(columns: number) {
+  return columns * (CARD_WIDTH + 2 * PAD) + (columns - 1) * GAP;
+}
+
+// Give each tree a local grid and arrange independent trees side by side.
+// A parent sits between its first and last child, even for deep delegations.
 function slots(group: CanvasSession[], columns: number) {
   const ids = new Set(group.map(s => s.id));
   const children = new Map<string, string[]>();
@@ -46,24 +72,21 @@ function slots(group: CanvasSession[], columns: number) {
     }
   }
   const placed = new Map<string, { col: number; row: number }>();
-  let row = 0, col = 0;
+  let row = 0, col = 0, rowHeight = 0;
   for (const root of roots) {
-    if (!children.has(root)) {
-      placed.set(root, { col, row });
-      if (++col === columns) { row++; col = 0; }
-      continue;
-    }
-    if (col) { row++; col = 0; }
+    const tree = new Map<string, { col: number; row: number }>();
+    let width = 1, leaves = 0;
     const stack = [{ id: root, depth: 0, returning: false }];
     while (stack.length) {
       const node = stack.pop()!;
       const branch = children.get(node.id);
       if (!branch) {
-        placed.set(node.id, { col: node.depth, row: row++ });
+        tree.set(node.id, { col: node.depth, row: leaves++ });
+        width = Math.max(width, node.depth + 1);
       } else if (node.returning) {
-        const first = placed.get(branch[0])!;
-        const last = placed.get(branch[branch.length - 1])!;
-        placed.set(node.id, { col: node.depth, row: (first.row + last.row) / 2 });
+        const first = tree.get(branch[0])!;
+        const last = tree.get(branch[branch.length - 1])!;
+        tree.set(node.id, { col: node.depth, row: (first.row + last.row) / 2 });
       } else {
         stack.push({ ...node, returning: true });
         for (let i = branch.length - 1; i >= 0; i--) {
@@ -71,6 +94,13 @@ function slots(group: CanvasSession[], columns: number) {
         }
       }
     }
+    if (col && col + width > columns) {
+      row += rowHeight;
+      col = rowHeight = 0;
+    }
+    for (const [id, slot] of tree) placed.set(id, { col: col + slot.col, row: row + slot.row });
+    rowHeight = Math.max(rowHeight, leaves);
+    col += width;
   }
   return group.map((session, index) => placed.get(session.id) ?? { col: 0, row: row + index + 1 });
 }
@@ -81,6 +111,7 @@ export function buildGraph(
   options: {
     zoom: number;
     columns: number;
+    hues: Map<string, number>;
     selectedId: string | null;
     plainAvatar: boolean;
     onInspect: (id: string) => void;
@@ -96,19 +127,24 @@ export function buildGraph(
   const nodes: CanvasFlowNode[] = [];
   const edges: Edge[] = [];
   const visible = new Set<string>();
-  let nextX = 0, nextY = 0, rowHeight = 0;
+  // A short project can use the space alongside a taller one instead
+  // of waiting for the tallest project in the row to finish.
+  const lanes = Array<number>(options.columns).fill(0);
   for (const [key, group] of grouped) {
+    const hue = options.hues.get(key) ?? HUES[0];
     const collapsed = preferences.collapsed.includes(key);
     const grid = collapsed ? [] : slots(group, options.columns);
-    const width = grid.reduce((w, p) => Math.max(w, (p.col + 1) * COLUMN), COLUMN);
-    const height = grid.reduce((h, p) => Math.max(h, HEADER + (p.row + 1) * ROW), HEADER);
-    if (nextX && nextX + width > options.columns * (COLUMN + GAP)) {
-      nextY += rowHeight + GAP;
-      nextX = rowHeight = 0;
+    const span = grid.reduce((w, p) => Math.max(w, p.col + 1), 1);
+    const width = CARD_WIDTH + 2 * PAD + (span - 1) * COLUMN;
+    const height = grid.reduce((h, p) => Math.max(h, HEADER + p.row * ROW + CARD_HEIGHT + PAD), HEADER);
+    const count = Math.min(span, lanes.length);
+    let lane = 0, y = Infinity;
+    for (let i = 0; i <= lanes.length - count; i++) {
+      const top = Math.max(...lanes.slice(i, i + count));
+      if (top < y) { y = top; lane = i; }
     }
-    const x = nextX, y = nextY;
-    nextX += width + GAP;
-    rowHeight = Math.max(rowHeight, height);
+    const x = lane * (CARD_WIDTH + 2 * PAD + GAP);
+    lanes.fill(y + height + GAP, lane, lane + count);
     const selectedProject = options.selectedId
       ? group.some((session) => session.id === options.selectedId)
       : false;
@@ -118,6 +154,7 @@ export function buildGraph(
       position: { x, y },
       data: {
         label: group[0]?.project_name ?? key,
+        hue,
         key,
         working: group.filter((session) => session.status.state === "working").length,
         waiting: group.filter((session) => session.status.state === "waiting").length,
@@ -144,8 +181,9 @@ export function buildGraph(
           id,
           type: "session",
           parentId: groupNode.id,
-          position: saved ?? { x: 23 + grid[index].col * COLUMN, y: HEADER + grid[index].row * ROW },
+          position: saved ?? { x: PAD + grid[index].col * COLUMN, y: HEADER + grid[index].row * ROW },
           data: {
+            hue,
             session,
             zoom: options.zoom,
             selected: options.selectedId === session.id,
@@ -153,8 +191,8 @@ export function buildGraph(
             onInspect: options.onInspect,
           },
           draggable: true,
-          width: 310,
-          height: 166,
+          width: CARD_WIDTH,
+          height: CARD_HEIGHT,
           zIndex: 1,
           className: dimmed ? "canvas-session is-dimmed" : "canvas-session",
         };
@@ -174,7 +212,7 @@ export function buildGraph(
       target,
       type: "default",
       className: "canvas-edge",
-      style: { stroke: "var(--canvas-line-strong)", strokeWidth: 1.4 },
+      style: { stroke: `hsl(${options.hues.get(session.project_key)} 66% 60%)`, strokeWidth: 2 },
     });
   }
 
