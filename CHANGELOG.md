@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-16
+
 - Added a live Agent Canvas tab with project groups, recorded delegation links, activity indicators, filters, a minimap, saved layouts and a session inspector. Supported conversations load locally on demand.
 - Run `codex-stats --live` to open Canvas directly or `codex-stats --snapshot` for the offline report. The default command still opens Summary.
 

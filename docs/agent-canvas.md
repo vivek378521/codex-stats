@@ -2,7 +2,7 @@
 
 **Product specification, implementation guide and verification plan**
 
-Status · Implemented after v1.28.0. See [Unreleased](../CHANGELOG.md#unreleased) for release status.
+Agent Canvas is included in [codex-stats v1.29.0](../CHANGELOG.md#1290---2026-12-16).
 
 Agent Canvas is a fourth dashboard view for monitoring local coding sessions. A developer should be able to answer three questions at a glance.
 

@@ -17,6 +17,8 @@ pipx install codex-stats
 codex-stats
 ```
 
+Already using pipx? Run `pipx upgrade codex-stats` to get Agent Canvas, then run `codex-stats --live` to open it directly.
+
 Prefer a desktop app? Download the bundle for your platform, extract or mount it, and open CodexStats. The unsigned builds may prompt for confirmation on first launch. [Download for macOS, Windows, or Linux](https://github.com/vivek378521/codex-stats/releases/latest)
 
 The report opens on **Summary**. Pick a tool or time range to see sessions, tokens, estimated cost, and the project that used the most tokens. Switch **Daily usage** between tokens, requests, and estimated cost. Pick a line or bar chart, then hover or use the arrow keys to inspect a day. **CSV** exports all three measures for the dates shown. The All Time chart covers up to 90 days while the totals include all recorded history. Estimates use recorded costs where available and model rates otherwise.
