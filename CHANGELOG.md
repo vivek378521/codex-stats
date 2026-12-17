@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.30.2] - 2026-12-17
+
+- Agent Canvas now fills the available browser window instead of staying inside the centered 1200px report layout.
+
 ## [1.30.1] - 2026-12-17
 
 - Fixed the Canvas browser CI fixtures to keep private prompt markers out of saved snapshots while still checking prompt-derived titles and on-demand conversation loading.

@@ -1781,7 +1781,21 @@ def format_dashboard_html(
 {canvas_css}
 
     .canvas-surface {{ display: none; }}
-    body[data-view="canvas"] .canvas-surface {{ display: block; }}
+    body[data-view="canvas"] {{ display: flex; flex-direction: column; height: 100dvh; overflow: hidden; }}
+    body[data-view="canvas"] .page {{
+      display: flex;
+      flex: 1 1 auto;
+      flex-direction: column;
+      width: 100%;
+      max-width: none;
+      min-height: 0;
+      margin: 0;
+      padding: 0;
+    }}
+    body[data-view="canvas"] .canvas-surface {{ display: block; flex: 1 1 auto; min-height: 0; }}
+    body[data-view="canvas"] .canvas-mount,
+    body[data-view="canvas"] .canvas-shell {{ height: 100%; min-height: 0; }}
+    body[data-view="canvas"] .canvas-shell {{ border: 0; border-radius: 0; }}
     body[data-view="canvas"] .window,
     body[data-view="canvas"] .personal-section,
     body[data-view="canvas"] .hero,

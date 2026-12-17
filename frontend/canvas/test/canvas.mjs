@@ -36,6 +36,9 @@ try {
   assert.equal(await page.locator("body").getAttribute("data-view"), "summary");
   await tab("canvas");
   await card.waitFor();
+  const shellBox = await page.locator(".canvas-shell").boundingBox();
+  assert(shellBox.width >= 1260, "Canvas should use the full browser width");
+  assert(shellBox.height > 740, "Canvas should fill the available browser height");
   // A horizontal connector has a zero-height DOM bounding box.
   const edge = page.locator(".react-flow__edge-path").first();
   await edge.waitFor({state: "attached"});
