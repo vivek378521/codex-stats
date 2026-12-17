@@ -1,4 +1,4 @@
-"""Incremental Codex summaries. No message bodies or command arguments in the index."""
+"""Incremental Codex summaries. No full message bodies or command arguments in the index."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ..ingest import _TOOL_CALL_TYPES, _TOOL_OUTPUT_TYPES, _codex_call_status, _rollout_time
-from ..models import SessionDetails, SessionRecord, ToolCall
+from ..models import SessionDetails, SessionRecord, ToolCall, make_session_title
 from ..tools import make_tool_call
 
 
@@ -27,6 +27,7 @@ class Rollout:
     signal: str | None = None
     signal_at: datetime | None = None
     question: str | None = None
+    title: str | None = None
     requests: int = 0
     usage: dict[str, Any] = field(default_factory=dict)
     calls: list[ToolCall] = field(default_factory=list)
@@ -57,6 +58,13 @@ class Rollout:
             return
 
         event = data.get("type")
+        if (
+            kind == "response_item"
+            and event == "message"
+            and data.get("role") == "user"
+            and self.title is None
+        ):
+            self.title = make_session_title(data.get("content"))
         turn = data.get("turn_id")
         if event in ("task_started", "turn_started"):
             self.turn = turn if isinstance(turn, str) else None
@@ -71,6 +79,8 @@ class Rollout:
             return
         if event == "user_message":
             self.requests += 1
+            if self.title is None:
+                self.title = make_session_title(data.get("message"))
             self.question = None
         if event in _TOOL_CALL_TYPES and isinstance(data.get("name"), str):
             name = data["name"]
@@ -118,4 +128,5 @@ class Rollout:
             parent_session_id=self.parent,
             last_turn_event=self.signal,
             last_turn_at=self.signal_at,
+            title=self.title,
         )

@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-17
+
+- Agent Canvas cards now show recorded session titles when available, or a short prompt-derived title when no title was recorded. Full conversation content stays local and is only loaded on demand.
+- Codex, Claude Code, DeepSeek Harness, OpenCode and Hermes session titles are extracted consistently across static and live Canvas views.
+
 ## [1.29.0] - 2026-12-16
 
 - Added a live Agent Canvas tab with project groups, recorded delegation links, activity indicators, filters, a minimap, saved layouts and a session inspector. Supported conversations load locally on demand.

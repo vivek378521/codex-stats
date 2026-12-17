@@ -38,6 +38,7 @@ from .models import (
     SessionDetails,
     SessionRecord,
     ToolCall,
+    make_session_title,
 )
 from .tools import make_tool_call
 
@@ -294,6 +295,7 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
     peak_context_tokens: int | None = None
     signal: str | None = None
     signal_at: datetime | None = None
+    title: str | None = None
 
     def _add_usage(usage: object) -> None:
         nonlocal input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, reasoning_tokens
@@ -338,6 +340,8 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
             signal_at = _dt_from_unix_millis(time_ms)
         if event_type == "user/message":
             signal = "user_message"
+            if title is None:
+                title = make_session_title(data.get("message"))
             # Every user/message is input a person (or an approved reply)
             # admitted to the inbox; tool results are their own event type.
             request_count += 1
@@ -450,6 +454,7 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
         abandoned_turns=abandoned_turns,
         compaction_events=tuple(compaction_events),
         peak_context_tokens=peak_context_tokens,
+        title=title,
     )
 
 

@@ -23,7 +23,7 @@ For a demo from a source checkout with the project virtual environment, run
 
 Canvas starts with **Today** unless the user saved another range. Zoom out for project groups, use the session picker to inspect a specific card, or select **All Time** for older sessions. The amber **Needs you** control surfaces recorded requests. The user responds in their original harness.
 
-The sketch below is the original design target with fictional tasks. The current cards use neutral harness and ID labels, the last tool, recorded duration, model and token count. They omit prompt previews and question bodies. The [source table](#source-adapters) identifies where the inspector can retrieve visible messages.
+The sketch below is the original design target with fictional tasks. Current cards use a harness-recorded title, or a short title derived from the first user prompt when the harness records no subject, plus the last tool, recorded duration, model and token count. They exclude full conversations and question bodies. The [source table](#source-adapters) identifies where the inspector can retrieve visible messages.
 
 ```text
  codex-stats     Summary    Graphs    Stats    [Canvas]        Theme   Full screen
@@ -136,7 +136,7 @@ Use a stable harness-qualified key such as `codex:thread-42`. When child IDs are
   "source": "codex",
   "project_key": "project-7",
   "project_name": "codex-stats",
-  "title": "Codex subagent read42",
+  "title": "Review the canvas layout",
   "agent_name": "Codex",
   "is_subagent": true,
   "parent_id": "codex:thread-11",

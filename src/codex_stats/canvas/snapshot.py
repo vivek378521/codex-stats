@@ -56,6 +56,15 @@ def _cost(detail: SessionDetails, pricing: PricingConfig | None) -> tuple[float 
     return estimate_detail_cost(detail, pricing), "estimated"
 
 
+def _title(detail: SessionDetails, parent_id: str | None) -> str:
+    raw = (detail.title or "").strip()
+    if raw:
+        return raw[:120]
+    source = detail.session.source
+    kind = "subagent" if parent_id else "session"
+    return f"{source_label(source)} {kind} {_short_id(detail.session.session_id)}"
+
+
 def _session_snapshot(
     detail: SessionDetails,
     *,
@@ -75,14 +84,13 @@ def _session_snapshot(
     status = infer_canvas_status(detail, activity_at=_iso(activity), live_at=live_at)
     source = detail.session.source
     project = detail.session.project_key or f"unassigned:{source}"
-    kind = "subagent" if parent_id else "session"
     return CanvasSessionSnapshot(
         id=session_id,
         source=source,
         source_label=source_label(source),
         project_key=sha256(project.encode("utf-8", "surrogatepass")).hexdigest()[:24],
         project_name=_project_name(detail, labels),
-        title=f"{source_label(source)} {kind} {_short_id(detail.session.session_id)}",
+        title=_title(detail, parent_id),
         agent_name=source_label(source),
         status=status,
         model=detail.session.model,

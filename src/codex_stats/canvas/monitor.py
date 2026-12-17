@@ -54,7 +54,10 @@ def _database(source: str, path: Path) -> list[SessionDetails]:
             parents = dict(db.execute("SELECT id, parent_id FROM session WHERE parent_id IS NOT NULL"))
     if source == "opencode":
         rows = _ingest_opencode(path, live=True)
-        return [replace(row, parent_session_id=parents.get(row.session.session_id)) for row in rows]
+        return [
+            replace(row, parent_session_id=parents.get(row.session.session_id, row.parent_session_id))
+            for row in rows
+        ]
     return _ingest_hermes(path, live=True)
 
 

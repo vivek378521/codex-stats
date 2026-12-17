@@ -190,6 +190,13 @@ class DshIngestTest(unittest.TestCase):
     def test_sessions_dir_honours_override(self) -> None:
         self.assertEqual(dsh_sessions_dir(), self.root)
 
+    def test_first_user_message_becomes_title(self) -> None:
+        events = _basic_events()
+        events[0] = _event("user/message", {"message": {"content": [{"type": "text", "text": "Review the canvas layout"}]}}, 1, T0 + 10)
+        _write_session(self.root, [_header(), *events])
+        (detail,) = iter_dsh_session_details(self.root)
+        self.assertEqual(detail.title, "Review the canvas layout")
+
     def test_missing_dir_yields_empty(self) -> None:
         self.root.rmdir()
         self.assertEqual(iter_dsh_session_details(self.root), [])

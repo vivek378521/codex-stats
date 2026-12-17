@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +10,52 @@ if TYPE_CHECKING:
     from .telemetry import TelemetryReport
 
 DEFAULT_SOURCE = "codex"
+
+_TITLE_NOISE_PREFIXES = (
+    "<environment_context",
+    "<system-reminder",
+    "<system_reminder",
+    "<skills_instructions",
+    "<multi_agent",
+    "<permissions",
+    "<ide_",
+    "You are Codex, an agent based on",
+)
+
+
+def _title_blocks(value: object) -> list[str]:
+    if isinstance(value, str):
+        stripped = value.strip()
+        if stripped.startswith(("{", "[")):
+            try:
+                return _title_blocks(json.loads(stripped))
+            except ValueError:
+                pass
+        return [value]
+    if isinstance(value, dict):
+        blocks: list[str] = []
+        for key in ("text", "message", "content", "parts"):
+            if key in value:
+                blocks.extend(_title_blocks(value[key]))
+        return blocks
+    if isinstance(value, list):
+        blocks = []
+        for item in value:
+            blocks.extend(_title_blocks(item))
+        return blocks
+    return []
+
+
+def make_session_title(value: object, *, limit: int = 100) -> str | None:
+    for block in _title_blocks(value):
+        for line in block.splitlines():
+            text = " ".join(line.split()).lstrip("#>*-• ")
+            if not text or any(text.startswith(prefix) for prefix in _TITLE_NOISE_PREFIXES):
+                continue
+            if text.startswith("<") and text.endswith(">"):
+                continue
+            return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+    return None
 
 
 TOOL_STATUS_COMPLETED = "completed"
@@ -244,6 +291,7 @@ class SessionDetails:
     parent_session_id: str | None = None
     last_turn_event: str | None = None
     last_turn_at: datetime | None = None
+    title: str | None = None
 
     def fresh_input_tokens(self) -> int:
         raw = self.input_tokens or 0

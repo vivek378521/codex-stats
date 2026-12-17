@@ -241,6 +241,25 @@ class CodexExtractionTest(unittest.TestCase):
         details, _edits, _calls = _read_rollout(path)
         self.assertEqual(details["abandoned_turns"], 2)
 
+    def test_first_user_message_becomes_title(self) -> None:
+        path = self._write(
+            [
+                {
+                    "type": "response_item",
+                    "payload": {
+                        "type": "message",
+                        "role": "user",
+                        "content": [
+                            {"type": "input_text", "text": "<environment_context><cwd>/tmp</cwd>"},
+                            {"type": "input_text", "text": "Review the canvas layout"},
+                        ],
+                    },
+                }
+            ]
+        )
+        details, _edits, _calls = _read_rollout(path)
+        self.assertEqual(details["title"], "Review the canvas layout")
+
     def test_missing_rollout_yields_no_calls(self) -> None:
         details, edits, calls = _read_rollout(Path("/nonexistent/rollout.jsonl"))
         self.assertEqual(calls, [])
@@ -299,6 +318,20 @@ class ClaudeExtractionTest(unittest.TestCase):
         self.assertEqual([c.name for c in details.tool_calls], ["Bash", "Read"])
         self.assertEqual(details.tool_calls[0].status, TOOL_STATUS_COMPLETED)
         self.assertEqual(details.tool_calls[1].status, TOOL_STATUS_ERROR)
+
+    def test_first_user_request_becomes_title(self) -> None:
+        path = self._transcript(
+            [
+                {
+                    "type": "user",
+                    "timestamp": "2026-04-03T10:00:00Z",
+                    "message": {"content": "Review the canvas layout"},
+                }
+            ]
+        )
+        details = _parse_claude_session(path)
+        assert details is not None
+        self.assertEqual(details.title, "Review the canvas layout")
 
     def test_duration_uses_result_timestamp(self) -> None:
         path = self._transcript(
@@ -896,6 +929,92 @@ class OpenCodeSummaryIngestionTest(unittest.TestCase):
 
         self.assertIsNone(details[0].opencode_summary)
 
+    def test_title_and_parent_are_ingested_when_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "opencode.db"
+            connection = sqlite3.connect(db_path)
+            try:
+                connection.execute(
+                    "CREATE TABLE session(id, parent_id, title, directory, model, cost, "
+                    "tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, "
+                    "tokens_cache_write, time_created, time_updated, summary_files, "
+                    "summary_additions, summary_deletions, summary_diffs)"
+                )
+                connection.execute("CREATE TABLE message (session_id, data)")
+                connection.execute("CREATE TABLE part (session_id, data)")
+                connection.execute(
+                    "INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        "child",
+                        "parent",
+                        "Analyze duel animation (@explore subagent)",
+                        "/repos/alpha",
+                        "gpt-5.4",
+                        0.2,
+                        100,
+                        50,
+                        0,
+                        10,
+                        5,
+                        1_700_000_000,
+                        1_700_000_600,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ),
+                )
+                connection.commit()
+            finally:
+                connection.close()
+            details = _ingest_opencode(db_path)
+
+        self.assertEqual(details[0].title, "Analyze duel animation (@explore subagent)")
+        self.assertEqual(details[0].parent_session_id, "parent")
+
+    def test_first_user_part_is_used_when_no_title_is_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            db_path = Path(tmp) / "opencode.db"
+            connection = sqlite3.connect(db_path)
+            try:
+                connection.execute(f"CREATE TABLE session ({self.COLUMNS})")
+                connection.execute("CREATE TABLE message (id, session_id, time_created, data)")
+                connection.execute("CREATE TABLE part (id, message_id, session_id, data)")
+                connection.execute(
+                    "INSERT INTO session VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (
+                        "s1",
+                        "/repos/alpha",
+                        "gpt-5.4",
+                        0.2,
+                        100,
+                        50,
+                        0,
+                        10,
+                        5,
+                        1_700_000_000,
+                        1_700_000_600,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ),
+                )
+                connection.execute(
+                    "INSERT INTO message VALUES ('m1', 's1', 1, ?)",
+                    (json.dumps({"role": "user"}),),
+                )
+                connection.execute(
+                    "INSERT INTO part VALUES ('p1', 'm1', 's1', ?)",
+                    (json.dumps({"type": "text", "text": "Review the canvas layout"}),),
+                )
+                connection.commit()
+            finally:
+                connection.close()
+            details = _ingest_opencode(db_path)
+
+        self.assertEqual(details[0].title, "Review the canvas layout")
+
 
 class HermesBranchIngestionTest(unittest.TestCase):
     """Hermes sessions do carry a branch, so the docs must not claim otherwise.
@@ -959,6 +1078,80 @@ class HermesBranchIngestionTest(unittest.TestCase):
 
         self.assertEqual(len(details), 1)
         self.assertEqual(details[0].session.git_branch, "feat/login")
+
+    def test_recorded_title_is_ingested(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_db = self._db(
+                Path(tmp),
+                [
+                    (
+                        "s1",
+                        "/repos/alpha",
+                        None,
+                        "/repos/alpha",
+                        "claude-sonnet-4-6",
+                        4,
+                        100,
+                        50,
+                        0,
+                        0,
+                        0,
+                        1.5,
+                        1_700_000_000,
+                        1_700_000_600,
+                        1_700_000_600,
+                        None,
+                        "Review the canvas layout",
+                        0,
+                    )
+                ],
+            )
+            details = _ingest_hermes(state_db)
+
+        self.assertEqual(details[0].title, "Review the canvas layout")
+
+    def test_first_user_message_is_used_when_no_title_is_recorded(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            state_db = Path(tmp) / "state.db"
+            connection = sqlite3.connect(state_db)
+            try:
+                connection.execute(f"CREATE TABLE sessions ({self.COLUMNS})")
+                connection.execute(
+                    "CREATE TABLE messages (session_id, role, content, timestamp, tool_calls, tool_call_id, effect_disposition)"
+                )
+                connection.execute(
+                    f"INSERT INTO sessions VALUES ({', '.join('?' * len(self.COLUMNS.split(',')))})",
+                    (
+                        "s1",
+                        "/repos/alpha",
+                        None,
+                        "/repos/alpha",
+                        "claude-sonnet-4-6",
+                        4,
+                        100,
+                        50,
+                        0,
+                        0,
+                        0,
+                        1.5,
+                        1_700_000_000,
+                        1_700_000_600,
+                        1_700_000_600,
+                        None,
+                        None,
+                        0,
+                    ),
+                )
+                connection.execute(
+                    "INSERT INTO messages VALUES (?,?,?,?,?,?,?)",
+                    ("s1", "user", "Review the canvas layout", 1_700_000_000, None, None, None),
+                )
+                connection.commit()
+            finally:
+                connection.close()
+            details = _ingest_hermes(state_db)
+
+        self.assertEqual(details[0].title, "Review the canvas layout")
 
     def test_null_branch_stays_absent_rather_than_becoming_a_row(self) -> None:
         # A session started outside a checkout has no branch, and must be skipped

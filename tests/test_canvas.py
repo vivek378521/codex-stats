@@ -25,6 +25,7 @@ from codex_stats.models import (
     SessionRecord,
     SourceHealth,
     ToolCall,
+    make_session_title,
 )
 
 NOW = datetime(2026, 12, 15, 12, tzinfo=UTC)
@@ -213,6 +214,23 @@ class CanvasSnapshotTest(unittest.TestCase):
         by_id = {item.id: item for item in snapshot.sessions}
         self.assertEqual(by_id["codex:recorded"].cost_basis, "recorded")
         self.assertEqual(by_id["codex:estimated"].cost_basis, "estimated")
+
+    def test_recorded_title_becomes_the_canvas_title(self) -> None:
+        titled = replace(
+            session(session_id="SF3phe", source="opencode"),
+            title="Analyze duel animation (@explore subagent)",
+        )
+        snapshot = build_canvas_snapshot([titled], generated_at=NOW, pricing=PricingConfig())
+        self.assertEqual(snapshot.sessions[0].title, "Analyze duel animation (@explore subagent)")
+
+    def test_derived_title_skips_harness_noise(self) -> None:
+        value = [
+            {"type": "input_text", "text": "<environment_context>\n<cwd>/tmp</cwd>"},
+            {"type": "input_text", "text": "# Review the canvas layout\n"},
+        ]
+        titled = replace(session(session_id="thread-44"), title=make_session_title(value))
+        snapshot = build_canvas_snapshot([titled], generated_at=NOW, pricing=PricingConfig())
+        self.assertEqual(snapshot.sessions[0].title, "Review the canvas layout")
 
     def test_empty_snapshot_still_explains_itself(self) -> None:
         snapshot = empty_canvas_snapshot(generated_at=NOW)

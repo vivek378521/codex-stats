@@ -38,6 +38,7 @@ from .models import (
     SessionDetails,
     SessionRecord,
     ToolCall,
+    make_session_title,
 )
 from .tools import make_tool_call
 
@@ -377,6 +378,15 @@ def _ingest_opencode(db_path: Path, *, live: bool = False) -> list[SessionDetail
             WHERE time_updated > 0
             ORDER BY time_updated DESC
             """
+        available_columns = {row[1] for row in connection.execute("PRAGMA table_info(session)")}
+        if available_columns:
+            query = query.replace(
+                "                id,\n",
+                "                id,\n"
+                + ("                parent_id,\n" if "parent_id" in available_columns else "")
+                + ("                title,\n" if "title" in available_columns else ""),
+                1,
+            )
         max_sessions = resolve_max_sessions()
         if max_sessions and not live:
             # Safe to push into SQL: the ordering above is already newest first, so
@@ -408,6 +418,7 @@ def _ingest_opencode(db_path: Path, *, live: bool = False) -> list[SessionDetail
                 }
             )
         tool_calls = _opencode_tool_calls(connection, selected_ids)
+        first_titles = _opencode_first_titles(connection, selected_ids)
     finally:
         connection.close()
 
@@ -455,6 +466,8 @@ def _ingest_opencode(db_path: Path, *, live: bool = False) -> list[SessionDetail
                 token_accounting=CACHED_SEPARATE,
                 tool_calls=tuple(tool_calls.get(row["id"], ())),
                 opencode_summary=_opencode_file_summary(row),
+                parent_session_id=_opencode_parent_id(row),
+                title=_opencode_title(row) or first_titles.get(row["id"]),
             )
         )
     return details
@@ -476,6 +489,59 @@ def _opencode_file_summary(row: sqlite3.Row) -> tuple[int, int, int, int] | None
     if not any((files, additions, deletions, diffs)):
         return None
     return (files, additions, deletions, diffs)
+
+
+def _opencode_title(row: sqlite3.Row) -> str | None:
+    keys = row.keys()
+    if "title" not in keys:
+        return None
+    value = row["title"]
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _opencode_parent_id(row: sqlite3.Row) -> str | None:
+    keys = row.keys()
+    if "parent_id" not in keys:
+        return None
+    value = row["parent_id"]
+    return value.strip() if isinstance(value, str) and value.strip() else None
+
+
+def _opencode_first_titles(connection: sqlite3.Connection, session_ids: set[str]) -> dict[str, str]:
+    message_columns = {row[1] for row in connection.execute("PRAGMA table_info(message)")}
+    part_columns = {row[1] for row in connection.execute("PRAGMA table_info(part)")}
+    if not {"id", "time_created"} <= message_columns or "message_id" not in part_columns:
+        return {}
+    titles: dict[str, str] = {}
+    for chunk in _chunks(session_ids):
+        try:
+            rows = _fetchall(
+                connection,
+                """
+                SELECT m.session_id AS session_id, p.data AS data
+                FROM message AS m
+                JOIN part AS p ON p.message_id = m.id
+                WHERE m.session_id IN (%s)
+                  AND json_extract(m.data, '$.role') = 'user'
+                  AND json_extract(p.data, '$.type') = 'text'
+                ORDER BY m.session_id, m.time_created
+                """
+                % _placeholders(len(chunk)),
+                tuple(chunk),
+            )
+        except sqlite3.OperationalError:
+            return {}
+        for row in rows:
+            if row["session_id"] in titles:
+                continue
+            try:
+                part = json.loads(row["data"])
+            except (TypeError, ValueError):
+                continue
+            title = make_session_title(part.get("text") if isinstance(part, dict) else None)
+            if title:
+                titles[row["session_id"]] = title
+    return titles
 
 
 def _opencode_tool_calls(
@@ -670,6 +736,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
     signal: str | None = None
     signal_at: datetime | None = None
     question: str | None = None
+    title: str | None = None
     with path.open("r", encoding="utf-8", errors="ignore") as handle:
         for raw_line in handle:
             line = raw_line.strip()
@@ -709,6 +776,9 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
                 )
             if event_type == "user" and _is_user_request(event):
                 user_count += 1
+                if title is None:
+                    message = event.get("message")
+                    title = make_session_title(message.get("content") if isinstance(message, dict) else None)
                 signal, question = "user_message", None
                 signal_at = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
             message = event.get("message")
@@ -806,6 +876,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
         last_turn_at=signal_at,
         compaction_events=tuple(compaction_events),
         peak_context_tokens=peak_context_tokens,
+        title=title,
     )
 
 
@@ -930,7 +1001,9 @@ def _ingest_hermes(state_db: Path, *, live: bool = False) -> list[SessionDetails
             # so the limit drops the oldest sessions and the coverage note says so.
             query += f"\n            LIMIT {max_sessions}"
         rows = connection.execute(query).fetchall() if live else _fetchall(connection, query)
-        tool_calls = _hermes_tool_calls(connection, {row["id"] for row in rows})
+        selected_ids = {row["id"] for row in rows}
+        tool_calls = _hermes_tool_calls(connection, selected_ids)
+        first_titles = _hermes_first_titles(connection, selected_ids)
     finally:
         connection.close()
 
@@ -978,9 +1051,35 @@ def _ingest_hermes(state_db: Path, *, live: bool = False) -> list[SessionDetails
                 token_accounting=CACHED_SEPARATE,
                 tool_calls=tuple(tool_calls.get(row["id"], ())),
                 compression_ineffective_count=_as_int(row["compression_ineffective_count"]) or None,
+                title=row["title"] or row["display_name"] or first_titles.get(row["id"]),
             )
         )
     return details
+
+
+def _hermes_first_titles(connection: sqlite3.Connection, session_ids: set[str]) -> dict[str, str]:
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(messages)")}
+    if not {"session_id", "role", "content"} <= columns:
+        return {}
+    titles: dict[str, str] = {}
+    for chunk in _chunks(session_ids):
+        try:
+            rows = _fetchall(
+                connection,
+                "SELECT session_id, content FROM messages "
+                "WHERE session_id IN (%s) AND role = 'user' "
+                "ORDER BY session_id, %s" % (_placeholders(len(chunk)), "timestamp" if "timestamp" in columns else "rowid"),
+                tuple(chunk),
+            )
+        except sqlite3.OperationalError:
+            return {}
+        for row in rows:
+            if row["session_id"] in titles:
+                continue
+            title = make_session_title(row["content"])
+            if title:
+                titles[row["session_id"]] = title
+    return titles
 
 
 def _hermes_tool_calls(

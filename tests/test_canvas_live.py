@@ -181,6 +181,12 @@ class LiveTests(unittest.TestCase):
         new.replace(path)
         self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "done")
 
+    def test_rollout_captures_first_user_title(self):
+        r = Rollout()
+        r.consume({"type": "user_message", "message": "Review the canvas layout"}, "event_msg", self.now)
+        r.consume({"type": "user_message", "message": "Second request"}, "event_msg", self.now)
+        self.assertEqual(r.title, "Review the canvas layout")
+
     def test_rollout_rejects_stale_turn_and_ignores_late_accounting(self):
         r = Rollout()
         for event in [

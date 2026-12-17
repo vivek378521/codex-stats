@@ -20,6 +20,7 @@ from .models import (
     SessionDetails,
     SessionRecord,
     ToolCall,
+    make_session_title,
 )
 from .tools import make_tool_call, output_looks_failed
 
@@ -182,6 +183,7 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
         "abandoned_turns": 0,
         "peak_context_tokens": None,
         "compaction_events": [],
+        "title": None,
     }
     edits: list[FileEdit] = []
     if not path.exists():
@@ -224,6 +226,14 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
             payload_type = payload.get("type")
             edits.extend(_edits_from_event(payload_type, payload))
 
+            if (
+                event_type == "response_item"
+                and payload_type == "message"
+                and payload.get("role") == "user"
+                and details["title"] is None
+            ):
+                details["title"] = make_session_title(payload.get("content"))
+
             if payload_type in _TOOL_CALL_TYPES:
                 pending_calls.append(
                     {
@@ -254,6 +264,8 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
 
             if payload_type == "user_message":
                 details["request_count"] = int(details["request_count"] or 0) + 1
+                if details["title"] is None:
+                    details["title"] = make_session_title(payload.get("message"))
             elif payload_type == "token_count":
                 info = payload.get("info") or {}
                 total_usage = info.get("total_token_usage") or {}
@@ -601,6 +613,7 @@ def get_session_details(paths: Paths, session: SessionRecord) -> SessionDetails:
         parent_session_id=rollout_details.get("parent_session_id"),
         last_turn_event=rollout_details.get("last_turn_event"),
         last_turn_at=rollout_details.get("last_turn_at"),
+        title=rollout_details.get("title"),
     )
 
 
