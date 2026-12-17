@@ -439,7 +439,7 @@ def format_dashboard_html(
       min-height: 100vh;
     }}
     .page, .mast-inner {{
-      width: min(1200px, calc(100% - 40px));
+      width: calc(100% - clamp(40px, 4vw, 128px));
       margin: 0 auto;
     }}
     .page {{ padding: 32px 0 48px; }}

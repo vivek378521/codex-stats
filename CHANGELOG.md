@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.30.3] - 2026-12-17
+
+- Dashboard and header now expand to fit wide browser windows with responsive margins instead of staying inside a fixed 1200px layout.
+
 ## [1.30.2] - 2026-12-17
 
 - Agent Canvas now fills the available browser window instead of staying inside the centered 1200px report layout.
