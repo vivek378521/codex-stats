@@ -58,7 +58,7 @@ try {
   assert.match(await card.innerText(), /4.2k tokens/);
   await card.click();
   await page.locator(".inspector-parent").click();
-  assert.match(await page.locator(".inspector-head").innerText(), /subagent child/);
+  assert.match(await page.locator(".inspector-head").innerText(), /Codex session child task/);
   await page.getByRole("tab", {name:"Tools"}).click();
   assert.match(await page.locator(".inspector-tool").innerText(), /exec_command/);
   await page.keyboard.press("Escape");

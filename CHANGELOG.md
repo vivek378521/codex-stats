@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.30.1] - 2026-12-17
+
+- Fixed the Canvas browser CI fixtures to keep private prompt markers out of saved snapshots while still checking prompt-derived titles and on-demand conversation loading.
+
 ## [1.30.0] - 2026-12-17
 
 - Agent Canvas cards now show recorded session titles when available, or a short prompt-derived title when no title was recorded. Full conversation content stays local and is only loaded on demand.
