@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.30.4] - 2026-12-17
+
+- Limit the dashboard and header to 1800px so wide windows retain comfortable card proportions.
+- Cap the activity calendar width to keep its cells compact on wide screens.
+
 ## [1.30.3] - 2026-12-17
 
 - Dashboard and header now expand to fit wide browser windows with responsive margins instead of staying inside a fixed 1200px layout.

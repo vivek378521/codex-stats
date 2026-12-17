@@ -9,7 +9,7 @@ body:not([data-view="summary"]) .personal { display:none; }
 .streaks { justify-content:flex-start; gap:8px 28px; margin-bottom:12px; }
 .streaks strong { color:var(--ink); margin-right:7px; font-size:23px; }
 .year-scroll { overflow-x:auto; padding-block:4px; }
-.year-grid { display:grid; gap:3px; grid-template-columns:repeat(53,minmax(0,1fr)); min-width:650px; padding:2px; }
+.year-grid { display:grid; gap:3px; grid-template-columns:repeat(53,minmax(0,1fr)); min-width:650px; max-width:960px; padding:2px; }
 .year-grid span { font-size:11px; }
 .year-grid button,.year-key i { min-width:0; padding:0; aspect-ratio:1; background:var(--bg-deep); border-radius:2px; border:0; }
 .year-grid button:hover,.year-grid button:focus-visible { outline:2px solid var(--ink); outline-offset:0; }
