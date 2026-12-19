@@ -181,6 +181,52 @@ class LiveTests(unittest.TestCase):
         new.replace(path)
         self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "done")
 
+    def test_repetition_is_argument_and_turn_specific(self):
+        rollout = Rollout()
+        for index in range(10):
+            rollout.consume(
+                {"type": "function_call", "name": "shell", "arguments": {"cmd": str(index)}},
+                "response_item", self.now,
+            )
+        self.assertEqual(rollout.streak.count, 1)
+        for index in range(10):
+            args = '{"cmd":"secret","cwd":"repo"}' if index % 2 else {"cwd": "repo", "cmd": "secret"}
+            rollout.consume({"type": "function_call", "name": "shell", "arguments": args}, "response_item", self.now)
+            self.assertEqual(rollout.streak.count, index + 1)
+        self.assertNotIn("secret", repr(rollout))
+        rollout.consume({"type": "turn_started"}, "event_msg", self.now)
+        self.assertEqual(rollout.streak.count, 0)
+        for _ in range(10):
+            rollout.consume({"type": "function_call", "name": "shell"}, "response_item", self.now)
+        self.assertEqual(rollout.streak.count, 0)
+
+    def test_claude_repeating_resets_and_unchanged_rows_are_reused(self):
+        folder = self.home / "claude/app"
+        folder.mkdir(parents=True)
+        watcher = self.watcher("claude")
+        path = folder / "loop.jsonl"
+        def event(i):
+            block = {"type": "tool_use", "name": "Bash", "id": str(i), "input": {"command": "private-check"}}
+            return json.dumps({"type": "assistant", "timestamp": self.now.isoformat(), "cwd": "/repo",
+                               "message": {"content": [block]}}) + "\n"
+        path.write_text("".join(event(i) for i in range(9)))
+        done = json.dumps({"type": "assistant", "timestamp": self.now.isoformat(), "cwd": "/repo",
+                           "message": {"stop_reason": "end_turn", "content": []}}) + "\n"
+        (folder / "done.jsonl").write_text(done)
+        first = watcher.poll()
+        self.assertEqual(first["claude:loop"]["status"]["state"], "working")
+        with path.open("a") as stream:
+            stream.write(event(9))
+        second = watcher.poll()
+        self.assertIs(first["claude:done"], second["claude:done"])
+        status = second["claude:loop"]["status"]
+        self.assertEqual(status["state"], "repeating")
+        self.assertEqual(status["evidence"]["count"], 10)
+        self.assertNotIn("private-check", json.dumps(second))
+        with path.open("a") as stream:
+            stream.write(done)
+        self.assertEqual(watcher.poll()["claude:loop"]["status"]["state"], "done")
+
     def test_rollout_captures_first_user_title(self):
         r = Rollout()
         r.consume({"type": "user_message", "message": "Review the canvas layout"}, "event_msg", self.now)

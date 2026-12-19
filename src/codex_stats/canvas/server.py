@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from ..config import Paths
 from ..dsh_ingest import dsh_sessions_dir
+from ..leaderboard import LeaderboardSubmitServer
 from ..sources import _claude_projects_dir
 from .inspector import messages
 from .monitor import LiveIndex, Rows
@@ -77,6 +78,9 @@ def _json(data: object) -> bytes:
 
 class CanvasServer(ThreadingHTTPServer):
     def __init__(self, paths: Paths, page: str, *, canvas_first: bool = False) -> None:
+        self.paths = paths
+        self.submit: LeaderboardSubmitServer | None = None
+        self.refresh_lock = threading.Lock()
         self.index = LiveIndex(paths)
         self.layout = paths.dashboard_file.with_name("canvas-layout.json")
         self.prefix = f"/dashboard-{secrets.token_hex(8)}/"
@@ -105,6 +109,8 @@ class CanvasServer(ThreadingHTTPServer):
             with self.index.condition:
                 self.index.condition.notify_all()
             self.server_close()
+            if self.submit:
+                self.submit.close()
 
     def dashboard(self) -> bytes:
         try:
@@ -139,6 +145,38 @@ class Handler(BaseHTTPRequestHandler):
         )
 
     def do_POST(self) -> None:
+        if self.path == self.server.prefix + "refresh":
+            if not self._allowed(writing=True) or self.headers.get("X-Canvas") != "refresh":
+                self.send_error(403)
+                return
+            if not self.server.refresh_lock.acquire(blocking=False):
+                self.send_error(409)
+                return
+            try:
+                from ..cli import _build_dashboard, _leaderboard_preview, _start_leaderboard
+                from ..display import format_dashboard_html
+
+                dashboard = _build_dashboard(self.server.paths)
+                submit = _start_leaderboard(dashboard) if 'data-action="submit-leaderboard"' in self.server.page else None
+                if submit:
+                    submit.start()
+                try:
+                    page = format_dashboard_html(dashboard, leaderboard=_leaderboard_preview(submit))
+                except Exception:
+                    if submit:
+                        submit.close()
+                    raise
+                old, self.server.submit = self.server.submit, submit
+                if old:
+                    old.close()
+                self.server.page = page.replace("data-canvas-mount></div>", "data-canvas-mount data-live></div>", 1)
+            except Exception:
+                self.send_error(500)
+                return
+            finally:
+                self.server.refresh_lock.release()
+            self._send(b"{}")
+            return
         if not self._local(writing=True) or self.path != "/session" or self.headers.get("Content-Length") != "43":
             self.send_error(403)
             return

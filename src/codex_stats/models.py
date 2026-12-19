@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -113,7 +114,7 @@ class SessionRecord:
         cwd_path = Path(self.cwd)
         return cwd_path.name or self.cwd
 
-    @property
+    @cached_property
     def project_key(self) -> str:
         """Stable grouping key for the full workspace path.
 
@@ -292,6 +293,7 @@ class SessionDetails:
     last_turn_event: str | None = None
     last_turn_at: datetime | None = None
     title: str | None = None
+    consecutive_calls: int = 0
 
     def fresh_input_tokens(self) -> int:
         raw = self.input_tokens or 0
@@ -1383,6 +1385,8 @@ class DashboardData:
     telemetry: "TelemetryReport | None" = None
     recent_commits: list["RecentCommit"] = field(default_factory=list, repr=False)
     canvas: dict[str, Any] | None = None
+    comparisons: dict[str, Any] | None = None
+    github_url: str | None = None
 
     def __post_init__(self) -> None:
         if not self.scopes and self.windows:

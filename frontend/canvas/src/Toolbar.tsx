@@ -1,7 +1,12 @@
 import { memo, useState } from "react";
+import { activity } from "./activity";
 import type { CanvasSnapshot, Filters } from "./types";
 
 interface ToolbarProps {
+  page: number;
+  pageSize: number;
+  matches: number;
+  onPage: (page: number) => void;
   filters: Filters;
   onFilters: (filters: Filters) => void;
   snapshot: CanvasSnapshot;
@@ -29,6 +34,7 @@ interface ToolbarProps {
 }
 
 function ToolbarComponent({
+  page, pageSize, matches, onPage,
   filters,
   onFilters,
   snapshot,
@@ -54,6 +60,17 @@ function ToolbarComponent({
   sessionOptions,
   onSelectSession,
 }: ToolbarProps) {
+  const [alerts, setAlerts] = useState(activity.enabled);
+  const [blocked, setBlocked] = useState(false);
+  async function toggleAlerts() {
+    try {
+      activity.enabled = !alerts && await Notification.requestPermission() === "granted";
+      setBlocked(!alerts && !activity.enabled);
+      setAlerts(activity.enabled);
+    } catch {
+      setBlocked(true);
+    }
+  }
   const [expanded, setExpanded] = useState(false);
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
   const modeLabel = snapshot.mode[0].toUpperCase() + snapshot.mode.slice(1);
@@ -68,6 +85,14 @@ function ToolbarComponent({
             <input type="search" aria-label="Find a session" value={filters.search}
               placeholder="Find a session" onChange={(event) => set({ search: event.target.value })} />
           </label>
+          {matches > pageSize && (
+            <select aria-label="Session range" value={page} onChange={event => onPage(Number(event.target.value))}>
+              {Array.from({length: Math.ceil(matches / pageSize)}, (_, index) =>
+                <option key={index} value={index}>
+                  {index * pageSize + 1}–{Math.min(matches, (index + 1) * pageSize)} of {matches}
+                </option>)}
+            </select>
+          )}
           <button className="canvas-filter-toggle" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
             {expanded ? "Hide filters" : "Filters"}
           </button>
@@ -94,7 +119,7 @@ function ToolbarComponent({
               Status
               <select value={filters.status} onChange={(event) => set({ status: event.target.value })}>
                 <option value="all">Any status</option>
-                {["working", "waiting", "done", "failed", "unknown"].filter(status =>
+                {["working", "repeating", "waiting", "done", "failed", "unknown"].filter(status =>
                   status === filters.status || snapshot.sessions.some(item => item.status.state === status)
                 ).map((status) => (
                   <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>
@@ -156,6 +181,20 @@ function ToolbarComponent({
           {canUndo && <button type="button" onClick={onUndoLayout}>Undo layout</button>}
           <button className="canvas-map-toggle" type="button" aria-pressed={minimap} onClick={onMinimap}>Minimap</button>
           <button className="canvas-icon-toggle" type="button" aria-pressed={plainAvatar} onClick={onPlainAvatar}>Plain icons</button>
+          {snapshot.mode === "live" && "Notification" in window &&
+            <button type="button" aria-pressed={alerts && activity.enabled} onClick={toggleAlerts}>
+              {blocked ? "Alerts blocked" : alerts && activity.enabled ? "Alerts on" : "Enable alerts"}
+            </button>}
+          {activity.updates.length > 0 && <select aria-label="Recent activity" value=""
+            onChange={event => onSelectSession(event.target.value)}>
+            <option value="">Recent activity</option>
+            {activity.updates.map(({id, at, state, tokens}, index) => {
+              const row = snapshot.sessions.find(s => s.id === id);
+              return row && <option value={id} key={index}>
+                {new Date(at).toLocaleTimeString()} · {row.project_name} · {state} · {tokens.toLocaleString()} tokens
+              </option>;
+            })}
+          </select>}
           {document.fullscreenEnabled && <button type="button" onClick={onFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title="Toggle full screen">⛶</button>}
       </div>
     </>

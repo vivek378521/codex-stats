@@ -674,3 +674,13 @@ html[data-theme="dark"] .status-pill.status-done { background: #1e4c3f; color: #
     to { box-shadow: 0 0 0 8px var(--accent); opacity: 0; }
   }
 }
+.canvas-toolbar-secondary select { max-width:160px; font:inherit; min-height:30px; }
+.replay input { display:block; width:100%; margin-block:12px; accent-color:#5967ff; }
+.replay button { background:#4755dd; color:white; padding:6px 14px; border-radius:7px; cursor:pointer; }
+
+.status-pill.status-repeating { background:#f1e7ff; color:#7132ac; }
+.canvas-toolbar-row > select { max-width:145px; min-width:0; font-size:12px; }
+.canvas-shell .is-repeating { color:#7132ac; }
+.session-card.status-repeating { border-color:#a36de2; }
+html[data-theme="dark"] .status-pill.status-repeating { background:#40245d; color:#e2c0ff; }
+html[data-theme="dark"] .canvas-shell .is-repeating { color:#e2c0ff; }

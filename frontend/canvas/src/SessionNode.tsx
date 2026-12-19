@@ -6,6 +6,7 @@ import type { StatusState } from "./types";
 
 const STATUS_LABEL: Record<StatusState, string> = {
   working: "Working",
+  repeating: "Repeating",
   waiting: "Needs you",
   done: "Done",
   failed: "Failed",
@@ -14,6 +15,7 @@ const STATUS_LABEL: Record<StatusState, string> = {
 
 const STATUS_SYMBOL: Record<StatusState, string> = {
   working: "●",
+  repeating: "↻",
   waiting: "Ⅱ",
   done: "✓",
   failed: "!",
@@ -70,12 +72,12 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
       {zoom >= 0.5 && (
         <p className="session-action">
           {session.latest_action !== "Not recorded" && <span className="session-action-label">Last tool · </span>}
-          {action} · {formatElapsed(session.duration_seconds, session.updated_at)}
+          {action}{state === "repeating" && " ×" + session.status.evidence.count} · {formatElapsed(session.duration_seconds, session.updated_at)}
         </p>
       )}
       <div className="session-meta">
         <span title={session.model ?? undefined}>{session.model || "Model not recorded"}</span>
-        <span>{formatCount(session.total_tokens)} tokens</span>
+        <span>{formatCount(session.total_tokens)} tokens{session.cost_usd != null && " · $" + session.cost_usd.toFixed(2)}</span>
       </div>
       <button
         type="button"

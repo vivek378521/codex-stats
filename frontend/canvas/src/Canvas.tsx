@@ -26,6 +26,7 @@ const nodeTypes = {
   session: SessionNode,
 } as NodeTypes;
 
+const PAGE_SIZE = 500;
 const DAY_MS = 86_400_000;
 
 function inRange(session: CanvasSession, range: string, reference: number): boolean {
@@ -110,6 +111,12 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
     [snapshot.sessions, filters, referenceTime],
   );
 
+  // Search and attention span the whole history. Bound graph, minimap and
+  // native option counts even when All Time contains tens of thousands of rows.
+  const [page, setPage] = useState(0);
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1));
+  const visible = useMemo(() => filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE),
+    [filtered, currentPage]);
   const inspect = useCallback((id: string) => {
     if (!lastInvokerRef.current) lastInvokerRef.current = document.activeElement as HTMLElement | null;
     setSelectedId(id);
@@ -130,9 +137,9 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
     positions: preferences.positions, collapsed: preferences.collapsed,
   }), [preferences.positions, preferences.collapsed]);
   const hues = useMemo(() => projectHues(snapshot.sessions), [snapshot.sessions]);
-  const graphSelection = filtered.some(item => item.id === selectedId) ? selectedId : null;
+  const graphSelection = visible.some(item => item.id === selectedId) ? selectedId : null;
   useLayoutEffect(() => {
-    const graph = buildGraph(filtered, graphPreferences, {
+    const graph = buildGraph(visible, graphPreferences, {
       zoom: detailZoom,
       hues,
       columns,
@@ -146,7 +153,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
       return graph.nodes.map(n => dragging.get(n.id) ?? n);
     });
     setEdges(graph.edges);
-  }, [filtered, hues, graphPreferences, detailZoom, columns, graphSelection, plainAvatar, inspect, toggleProject, setNodes, setEdges]);
+  }, [visible, hues, graphPreferences, detailZoom, columns, graphSelection, plainAvatar, inspect, toggleProject, setNodes, setEdges]);
 
   // Start at a readable scale even if the history spans hundreds of screens.
   // Restore the user's viewport once. Reframe after explicit filters or a resize.
@@ -168,7 +175,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
       void flow.setViewport({ x: (width - span * scale) / 2, y: 30, zoom: scale });
     });
     return () => cancelAnimationFrame(frame);
-  }, [width, columns, filters, layoutVersion, flow]);
+  }, [width, columns, filters, currentPage, layoutVersion, flow]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -228,6 +235,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
     (next: Filters) => {
       setSelectedId(null);
       setQueueOpen(false);
+      setPage(0);
       setFilters(next);
       setPreferences((previous) => ({
         ...previous,
@@ -256,11 +264,18 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
     setUndoStack((previous) => previous.slice(0, -1));
   };
 
-  const sessionOptions = useMemo(() => filtered.map(s => ({ id: s.id, label: s.title })), [filtered]);
+  const sessionOptions = useMemo(() => visible.map(s => ({ id: s.id, label: s.title })), [visible]);
 
   return (
     <div className="canvas-shell" ref={containerRef}>
       <Toolbar
+        page={currentPage}
+        pageSize={PAGE_SIZE}
+        matches={filtered.length}
+        onPage={value => {
+          setSelectedId(null);
+          setPage(value);
+        }}
         filters={filters}
         onFilters={onFilters}
         snapshot={snapshot}

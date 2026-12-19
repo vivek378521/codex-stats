@@ -1,4 +1,4 @@
-export type StatusState = "working" | "waiting" | "done" | "failed" | "unknown";
+export type StatusState = "working" | "repeating" | "waiting" | "done" | "failed" | "unknown";
 
 export interface CanvasStatus {
   state: StatusState;

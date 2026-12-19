@@ -64,6 +64,12 @@ with sqlite3.connect(codex / "state_5.sqlite") as db:
             ),
         )
 
+# Exercise lazy decompression for the offline suite without a huge fixture.
+if "--snapshot" in sys.argv:
+    from codex_stats import display
+
+    display.CANVAS_COMPRESSION_THRESHOLD = 1
+
 with patch.dict(os.environ, {"HOME": str(home), "CODEX_STATS_DISABLE_LEADERBOARD": "1"}, clear=True):
     with patch("webbrowser.open", return_value=True) as browser:
         assert main(sys.argv[1:]) == 0

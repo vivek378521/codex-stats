@@ -25,7 +25,7 @@ from ..sources import (
     _parse_claude_session,
 )
 from .rollout import Rollout
-from .snapshot import build_canvas_snapshot
+from .snapshot import _session_snapshot, session_entries
 
 INTERVAL = 0.4
 SOURCES = ("codex", "claude", "dsh", "opencode", "hermes")
@@ -67,6 +67,7 @@ class SourceWatcher:
         self.paths = paths
         self.pricing = pricing
         self.records: dict[str, SessionDetails] = {}
+        self.rendered: dict[str, tuple[SessionDetails, dict[str, Any]]] = {}
         self.stamps: dict[str, tuple[Stamp, SessionRecord | None]] = {}
         self.tails: dict[str, Rollout] = {}
         self.database_stamp: tuple[Stamp, ...] | None = None
@@ -173,7 +174,25 @@ class SourceWatcher:
         if not changed and now.timestamp() < self.expiry:
             return None
         items = list(self.records.values())
-        snapshot = build_canvas_snapshot(items, generated_at=now, pricing=self.pricing, mode="live")
+        # File watchers retain immutable details for unchanged logs. Reuse their
+        # serialized rows unless status can expire or a sibling changed the label.
+        rendered = {}
+        for detail, session_id, project, parent in session_entries(items):
+            cached = self.rendered.get(session_id)
+            if (
+                cached and cached[0] is detail
+                and detail.last_turn_event not in ("running", "input_requested")
+                and cached[1]["project_name"] == project
+                and cached[1]["parent_id"] == parent
+            ):
+                rendered[session_id] = cached
+                continue
+            row = _session_snapshot(
+                detail, project_name=project, pricing=self.pricing, session_id=session_id,
+                parent_id=parent, live_at=now,
+            )
+            rendered[session_id] = (detail, row.to_dict())
+        self.rendered = rendered
         self.expiry = min(
             (
                 d.last_turn_at.timestamp() + seconds
@@ -184,7 +203,8 @@ class SourceWatcher:
             ),
             default=float("inf"),
         )
-        return {row.id: row.to_dict() for row in snapshot.sessions}
+        ordered = sorted(rendered.values(), key=lambda pair: (pair[1]["updated_at"] or "", pair[1]["id"]), reverse=True)
+        return {row["id"]: row for _, row in ordered}
 
 
 class LiveIndex:

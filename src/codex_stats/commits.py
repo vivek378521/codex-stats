@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -20,6 +21,18 @@ class GitCommit:
     short_hash: str
     committed_at: datetime
     subject: str
+
+
+def github_repository(path: Path) -> str | None:
+    """Only link ordinary GitHub origins. Never embed credentials or arbitrary remotes."""
+    try:
+        remote = subprocess.run(
+            ["git", "config", "--get", "remote.origin.url"], cwd=path, text=True, capture_output=True, timeout=2
+        ).stdout.strip().removesuffix("/").removesuffix(".git")
+    except (OSError, UnicodeError, subprocess.TimeoutExpired):
+        return None
+    match = re.fullmatch(r"(?:https://github[.]com/|git@github[.]com:)([A-Za-z0-9_-]+/[A-Za-z0-9_.-]+)", remote)
+    return f"https://github.com/{match[1]}" if match and match[1].split("/")[1] not in (".", "..") else None
 
 
 def collect_recent_commits(

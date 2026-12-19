@@ -59,6 +59,35 @@ function formatTime(value: string | null): string {
   return new Date(parsed).toLocaleString();
 }
 
+function Replay({session}: {session: CanvasSession}) {
+  const tools = session.recent_tools;
+  const [position,setPosition] = useState(0);
+  const [playing,setPlaying] = useState(false);
+  const index = Math.min(position,tools.length-1);
+  useEffect(() => {
+    if (!playing) return;
+    if (index === tools.length-1) {
+      setPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setPosition(index+1), 850);
+    return () => clearTimeout(timer);
+  }, [playing,index,tools.length]);
+  if (tools.length < 2) return null;
+  return <section className="inspector-section replay">
+    <h3>Tool replay</h3>
+    <small>Last {tools.length} calls in recorded order · equal intervals</small>
+    <p className={session.status.state === "repeating" && tools.length-index <= Number(session.status.evidence.count)
+        ? "is-repeating" : undefined}>{session.tool_count-tools.length+index+1} / {session.tool_count} · {tools[index].join(" · ")}</p>
+    <input aria-label="Replay tool call" type="range" min={0} max={tools.length-1} value={index}
+      onChange={e => {setPlaying(false); setPosition(Number(e.target.value));}} />
+    <button onClick={() => {
+      if (index === tools.length-1) setPosition(0);
+      setPlaying(!playing);
+    }}>{playing ? "Pause" : "Play"}</button>
+  </section>;
+}
+
 function InspectorComponent({ session, snapshot, onClose, onInspect }: InspectorProps) {
   const [tab, setTab] = useState<Tab>("usage");
   const tabs: Tab[] = ["usage", "tools"];
@@ -67,6 +96,7 @@ function InspectorComponent({ session, snapshot, onClose, onInspect }: Inspector
   const parent = snapshot.sessions.find(item => item.id === session.parent_id);
   const children = snapshot.sessions.filter(item => item.parent_id === session.id);
   const reasons: Record<string, string> = {
+    repeated_call: `The same tool ran ${session.status.evidence.count} times in a row with matching arguments. Check whether the results are changing.`,
     running: "The harness reported an active turn or tool.",
     input_requested: "Waiting for an answer in the original harness.",
     turn_aborted: "The last turn was interrupted.",
@@ -125,11 +155,12 @@ function InspectorComponent({ session, snapshot, onClose, onInspect }: Inspector
         )}
         {active === "tools" && (
           <section className="inspector-section">
+            <Replay key={session.id} session={session} />
             <h3>Tool calls</h3>
             <p>{session.tool_count} recorded · {session.tool_errors} errors</p>
             {session.recent_tools.length > 0 && <small>Latest first</small>}
-            {session.recent_tools.slice().reverse().map(([name, status], index) => (
-              <p key={index} className="inspector-tool">{name} <span>{status}</span></p>
+            {session.recent_tools.slice(-5).reverse().map(([name, status], index) => (
+              <p key={index} className={session.status.state === "repeating" ? "inspector-tool is-repeating" : "inspector-tool"}>{name} <span>{status}</span></p>
             ))}
           </section>
         )}

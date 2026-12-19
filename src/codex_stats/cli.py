@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 from .canvas import build_canvas_snapshot
-from .commits import collect_recent_commits
+from .commits import collect_recent_commits, github_repository
 from .config import (
     BudgetConfig,
     ConfigError,
@@ -20,6 +20,7 @@ from .config import (
 )
 from .display import format_dashboard_html
 from .ingest import ENV_MAX_SESSIONS
+from .insights import comparison_data
 from .leaderboard import (
     DEFAULT_IDLE_TIMEOUT_SECONDS,
     ENV_IDLE_TIMEOUT,
@@ -92,6 +93,8 @@ def build_parser() -> argparse.ArgumentParser:
         description="Open a local coding-agent usage dashboard in the browser.",
     )
     actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--private", action="store_true", help="Open a separate pseudonymous offline dashboard.")
+    actions.add_argument("--menu-status", action="store_true", help="Print aggregate menu bar status and exit.")
     actions.add_argument("--snapshot", action="store_true", help="Open the saved HTML only, without live monitoring.")
     actions.add_argument("--live", action="store_true", help="Start on Canvas instead of Summary.")
     actions.add_argument(
@@ -146,6 +149,15 @@ def main(argv: list[str] | None = None) -> int:
     if args.calculate_total:
         return _run_total_flow()
     paths = Paths.discover()
+    if args.private:
+        report = _private_dashboard(paths)
+        output = _write_dashboard_output(format_dashboard_html(report), paths.dashboard_file.with_name("private.html"))
+        print(f"Wrote presentation dashboard to {output}")
+        _open_report_in_browser(output)
+        return 0
+    if args.menu_status:
+        print(_menu_status(paths))
+        return 0
     if args.telemetry_report:
         return _run_telemetry_report(paths)
     if args.policy:
@@ -406,6 +418,41 @@ def _ingest_sources(paths: Paths) -> tuple[list[Source], dict[str, list[SessionD
     return selected_sources, source_details, source_health
 
 
+def _private_dashboard(paths: Paths) -> DashboardData:
+    from .privacy import presentation_rows
+
+    now = datetime.now().astimezone()
+    pricing, error = load_pricing_or_default(paths)
+    _, sources, health = _ingest_sources(paths)
+    rows, rates = presentation_rows([row for items in sources.values() for row in items], pricing)
+    scope = _build_scope(key="overview", label="Overview", description="Presentation copy", source="all",
+                         details=rows, pricing=rates, now=now, build_tool_breakdown=True)
+    note = "Presentation copy · Names and paths replaced. Dates, counts and estimated costs remain visible."
+    if error or any(item.error for item in health):
+        note += " Some sources or configured rates could not be read."
+    return DashboardData(generated_at=now, scopes=[scope], coverage_note=note,
+                         comparisons=comparison_data(rows, now, rates, BudgetConfig()),
+                         canvas=build_canvas_snapshot(rows, generated_at=now, pricing=rates).to_dict())
+
+
+def _menu_status(paths: Paths) -> str:
+    from collections import Counter
+
+    from .canvas.status import infer_canvas_status
+
+    now = datetime.now().astimezone()
+    _, sources, health = _ingest_sources(paths)
+    details = [item for source in sources.values() for item in source]
+    pricing, error = load_pricing_or_default(paths)
+    states = Counter(infer_canvas_status(item, activity_at=None, live_at=now).state for item in details)
+    today = _details_for_last_days(details, 1, now)
+    rows = comparison_data(today, now, pricing, BudgetConfig())["rows"]
+    cost = sum(row["cost"] for row in rows) / 1e6
+    partial = error or any(h.error for h in health) or any(row.get("missing") for row in rows)
+    price = "Partial data" if partial else f"${cost:.2f}"
+    return f"{price} · {states['working'] + states['repeating']} active · {states['waiting']} waiting"
+
+
 def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData:
     current_time = now or datetime.now().astimezone()
     pricing, config_error = load_pricing_or_default(paths)
@@ -501,6 +548,7 @@ def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData
     dashboard = DashboardData(
         generated_at=current_time,
         scopes=[overview, *tool_scopes],
+        comparisons=comparison_data(all_details, current_time, pricing, budget),
         coverage_note=coverage_note,
         config_error=config_error,
         budget_note=_budget_note(budget, pricing, all_details, current_time),
@@ -510,6 +558,7 @@ def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData
         source_health=source_health,
         telemetry=build_telemetry_report(paths, now=current_time),
         recent_commits=recent_commits,
+        github_url=github_repository(repo_path) if recent_commits else None,
         canvas=build_canvas_snapshot(
             all_details,
             generated_at=current_time,

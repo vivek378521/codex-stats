@@ -89,6 +89,9 @@ def _wrapped_payload(dashboard: DashboardData) -> dict[str, Any]:
     }
 
 
+CANVAS_COMPRESSION_THRESHOLD = 512_000
+
+
 def _json_for_script(value: Any) -> str:
     """Serialize JSON so it cannot terminate the surrounding <script> block.
 
@@ -332,7 +335,7 @@ def format_dashboard_html(
             "</details>"
         )
     telemetry_html = _format_telemetry_panel(dashboard.telemetry)
-    recent_commits_html = _format_recent_commits(dashboard.recent_commits)
+    recent_commits_html = _format_recent_commits(dashboard.recent_commits, dashboard.github_url)
     scope_sections = "".join(
         "".join(
             _format_dashboard_window_section(
@@ -395,7 +398,12 @@ def format_dashboard_html(
     canvas_payload = dashboard.canvas or empty_canvas_snapshot(
         generated_at=dashboard.generated_at
     ).to_dict()
+    insights_json = _json_for_script(dashboard.comparisons or {})
+    insights_js = Path(__file__).with_name("insights.js").read_text(encoding="utf-8")
     canvas_json = _json_for_script(canvas_payload)
+    if len(canvas_json) >= CANVAS_COMPRESSION_THRESHOLD:
+        packed = gzip.compress(canvas_json.encode(), compresslevel=2, mtime=0)
+        canvas_json = json.dumps(base64.b64encode(packed).decode("ascii"))
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -1821,6 +1829,7 @@ def format_dashboard_html(
             <button class="action-button" type="button" aria-label="Dark mode" title="Toggle dark mode" data-theme-switch>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
             </button>
+            <button class="action-button" type="button" data-insights>{icon("Bars")}Insights</button>
             {wrapped_button}
             <button class="action-button" type="button" data-action="copy-summary" title="Copy Summary" aria-label="Copy Summary">{icon("Copy")}</button>
             {leaderboard_button}
@@ -1866,7 +1875,7 @@ def format_dashboard_html(
     <section class="hero">
       {coverage_note_html}
       <div class="toolbar">
-        <div><h1>Coding agent usage</h1><p class="stamp">Generated {escape(generated_at)}</p></div>
+        <div><h1>Coding agent usage</h1><p class="stamp">Generated {escape(generated_at)} <button type="button" id="refresh-report" hidden>Refresh</button></p></div>
         <select data-source aria-label="Source">{scope_options}</select>
         <div class="range-tabs" role="group" aria-label="Time window">{range_buttons}</div>
       </div>
@@ -2564,12 +2573,33 @@ def format_dashboard_html(
   <script>
     const canvasSnapshot = {canvas_json};
     window.__codexStatsCanvasApi = null;
-    window.__codexStatsEnsureCanvas = (active) => {{
+    let canvasLoading;
+    async function unpackCanvas(encoded) {{
+      const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      return new Response(stream).json();
+    }}
+    window.__codexStatsEnsureCanvas = async (active) => {{
         if (!active && !window.__codexStatsCanvasApi && !document.querySelector("[data-canvas-mount][data-live]")) return;
         if (!window.__codexStatsCanvasApi && typeof window.mountAgentCanvas === "function") {{
+          const mount = document.querySelector("[data-canvas-mount]");
+          let snapshot = canvasSnapshot;
+          if (typeof snapshot === "string") {{
+            mount.textContent = "Loading session history…";
+            try {{
+              canvasLoading ??= unpackCanvas(snapshot);
+              snapshot = await canvasLoading;
+            }} catch {{
+              mount.textContent = "This history requires a browser with gzip decompression support.";
+              return;
+            }}
+            if (window.__codexStatsCanvasApi) return;
+            active = document.body.dataset.view === "canvas";
+            mount.textContent = "";
+          }}
           window.__codexStatsCanvasApi = window.mountAgentCanvas({{
-            mount: document.querySelector("[data-canvas-mount]"),
-            snapshot: canvasSnapshot,
+            mount,
+            snapshot,
             active,
           }});
         }}
@@ -2578,6 +2608,12 @@ def format_dashboard_html(
     }};
     setActiveView(document.body.dataset.view || "summary");
     reflectActive();
+  </script>
+  <script>
+    (() => {{
+      const facts = {insights_json};
+      {insights_js}
+    }})();
   </script>
 </body>
 </html>
@@ -3732,7 +3768,7 @@ def _render_efficiency_trend_panel(window) -> str:
     )
     return f'<section class="panel" data-view="stats"><header class="panel-header"><h2>Efficiency Trend</h2></header><div class="panel-body"><table class="data-table"><thead><tr><th>Window</th><th>Cost/1k</th><th>Read:Write</th><th>Read-only spend</th><th>Cache</th></tr></thead><tbody>{rows}</tbody></table></div></section>'
 
-def _format_recent_commits(commits: list[RecentCommit]) -> str:
+def _format_recent_commits(commits: list[RecentCommit], github_url: str | None = None) -> str:
     if not commits:
         return ""
     rows: list[str] = []
@@ -3761,7 +3797,11 @@ def _format_recent_commits(commits: list[RecentCommit]) -> str:
             )
         else:
             row = f'<div class="commit-row">{row_content}</div>'
-        rows.append(f'<div class="commit-item" data-commit-item>{row}{sessions_html}</div>')
+        link = (
+            f'<a href="{escape(github_url)}/commit/{escape(commit.hash)}" target="_blank" '
+            f'rel="noreferrer">View {escape(commit.short_hash)} on GitHub ↗</a>' if github_url else ""
+        )
+        rows.append(f'<div class="commit-item" data-commit-item>{row}{link}{sessions_html}</div>')
     return f"""
     <section class="panel recent-commits-panel" aria-label="Recent commits">
       <div class="recent-commits-head">

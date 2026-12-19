@@ -18,12 +18,20 @@ that people run occasionally.
 
 ## Next
 
-1. Cache efficiency as a trend
-   Cache reuse is reported as a single ratio per window. The interesting question is how it
-   moves over time and whether long sessions are paying for cache they never hit.
+1. Large report performance
+   Measure source ingestion and browser memory on tool-heavy histories. The synthetic
+   benchmark currently covers report construction and serialization.
 2. Hermes per-model usage
    Hermes keeps a `session_model_usage` table the dashboard does not read; when it
    populates, the model column could carry totals instead of the logged model alone.
+
+## Shipped locally
+
+- Repeating status for live sessions, cached project paths, compressed Canvas snapshots
+  and paging for large graphs.
+- Usage Insights with project comparisons, cache trends, spending forecasts and share cards.
+- Canvas alerts, recent activity and replay of the latest 100 recorded tool calls.
+- In-browser report refresh, GitHub commit links and a macOS menu bar script.
 
 ## Done
 

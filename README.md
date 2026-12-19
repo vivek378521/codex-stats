@@ -34,6 +34,7 @@ Run `codex-stats` again to refresh the report. The HTML file lives at `~/.cache/
 ## Explore and share
 
 - **[Canvas](docs/usage.md#canvas)** updates as local agents work. Open it directly with `codex-stats --live`. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `codex-stats --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
+- **Insights** compares agents and models within a project, charts cache reuse, and projects monthly spend when you set a budget. Choose a day, week, month, year to date or all history. Save a PNG or a static GitHub README badge. [Sharing and presentation options](docs/usage.md#usage-insights)
 - **Graphs** shows how usage and spend change over time. **Stats** lets you look up a project, model, or session.
 - **Token Wrapped** uses local rules to name your coding style based on streaks, tool mix, project focus and cache use. Save your style and all-time totals as a shareable card. **Export** saves report cards or opens a printable report.
 - **Leaderboard** lets you publish aggregate totals under a chosen name. Run `codex-stats --calculate-total` and confirm in the local dialog to join. Choose **Share** on a public row to make a rank card for X. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)

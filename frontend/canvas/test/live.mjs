@@ -59,12 +59,39 @@ try {
   await measure("conversation", () => appendFileSync(path, line({type:"agent_message", message:"Visible reply"})),
     () => page.getByText("Visible reply").waitFor());
   await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    window.alerts = [];
+    window.Notification = class {
+      static requestPermission() { return Promise.resolve("granted"); }
+      constructor(title, options) { window.alerts.push([title,options.body]); }
+    };
+  });
+  await page.getByRole("button",{name:"Enable alerts"}).click();
+  await page.getByRole("button",{name:"Alerts on"}).waitFor();
+  const repeated = Array.from({length:10}, (_, i) => line({
+    type:"function_call", name:"exec_command", arguments:'{"cmd":"PRIVATE-REPEATED"}', call_id:"repeat"+i,
+  }, "response_item")).join("");
+  await measure("repeating", () => appendFileSync(path, repeated),
+    () => parent.locator(".status-repeating").waitFor());
+  await parent.click();
+  await page.getByText(/same tool ran 10 times/).waitFor();
+  assert(!await page.getByText("PRIVATE-REPEATED").count());
+  await page.keyboard.press("Escape");
   await measure("question", () => appendFileSync(path, line({type:"function_call", name:"request_user_input", call_id:"q"}, "response_item")),
     () => page.getByRole("button", {name:"1 needs you"}).waitFor());
+  assert.deepEqual(await page.evaluate(()=>window.alerts),[["An agent needs input","Open Canvas to review the request."]]);
+  await page.getByLabel("Recent activity").waitFor();
   await measure("answer", () => appendFileSync(path, line({type:"function_call_output", call_id:"q", output:"ok"}, "response_item")),
     () => parent.locator(".status-working").waitFor());
   await measure("completion", () => appendFileSync(path, line({ type:"task_complete", turn_id:"parent" })),
     () => parent.locator(".status-done").waitFor());
+  await parent.click();
+  await page.getByRole("tab",{name:"Tools"}).click();
+  const slider = page.getByLabel("Replay tool call");
+  await slider.focus();
+  await page.keyboard.press("End");
+  assert.equal(await slider.inputValue(),await slider.getAttribute("max"));
+  await page.keyboard.press("Escape");
   const newLog = join(home, ".codex/new.jsonl");
   writeFileSync(newLog, line({source:{subagent:{thread_spawn:{parent_thread_id:"parent"}}}}, "session_meta")
     + line({type:"task_started", turn_id:"new"}));
@@ -82,6 +109,10 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   }, "assistant").replace('"payload":', '"message":')), () => page.locator('.canvas-session-list option').filter({hasText:"Claude Code session sample"}).waitFor({state:"attached"}));
   assert.equal(await page.evaluate(() => performance.getEntriesByType("navigation").length), 1);
   assert.equal(readFileSync(snapshot, "utf8"), saved);
+  await page.locator('[data-view-button="summary"]').click();
+  await Promise.all([page.waitForEvent("domcontentloaded"),page.locator("#refresh-report").click()]);
+  await page.locator("[data-insights]").click();
+  await page.locator("#findings table").waitFor();
   const directHome = join(home, "direct");
   mkdirSync(directHome);
   const direct = execFileSync(python, [fixture, "--live"], { cwd: directHome, encoding: "utf8" }).trim().split("\n").at(-1);

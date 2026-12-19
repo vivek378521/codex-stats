@@ -10,6 +10,7 @@ from typing import Any
 
 from ..ingest import _TOOL_CALL_TYPES, _TOOL_OUTPUT_TYPES, _codex_call_status, _rollout_time
 from ..models import SessionDetails, SessionRecord, ToolCall, make_session_title
+from ..repetition import CallStreak
 from ..tools import make_tool_call
 
 
@@ -30,6 +31,7 @@ class Rollout:
     title: str | None = None
     requests: int = 0
     usage: dict[str, Any] = field(default_factory=dict)
+    streak: CallStreak = field(default_factory=CallStreak)
     calls: list[ToolCall] = field(default_factory=list)
     pending: dict[str, int] = field(default_factory=dict)
 
@@ -67,6 +69,7 @@ class Rollout:
             self.title = make_session_title(data.get("content"))
         turn = data.get("turn_id")
         if event in ("task_started", "turn_started"):
+            self.streak = CallStreak()
             self.turn = turn if isinstance(turn, str) else None
             self.question = None
         elif turn and self.turn and self.turn != turn:
@@ -78,12 +81,14 @@ class Rollout:
             self.signal, self.signal_at, self.question = event, at, None
             return
         if event == "user_message":
+            self.streak = CallStreak()
             self.requests += 1
             if self.title is None:
                 self.title = make_session_title(data.get("message"))
             self.question = None
         if event in _TOOL_CALL_TYPES and isinstance(data.get("name"), str):
             name = data["name"]
+            self.streak.observe(name, data.get("arguments", data.get("input")))
             if isinstance(call_id, str):
                 self.pending[call_id] = len(self.calls)
                 if name == "request_user_input":
@@ -125,6 +130,7 @@ class Rollout:
             reasoning_output_tokens=_count(self.usage.get("reasoning_output_tokens")),
             total_tokens_from_rollout=_count(self.usage.get("total_tokens")),
             tool_calls=tuple(self.calls),
+            consecutive_calls=self.streak.count,
             parent_session_id=self.parent,
             last_turn_event=self.signal,
             last_turn_at=self.signal_at,

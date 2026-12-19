@@ -163,15 +163,20 @@ Use UTC timestamps on the wire and local dates for display. Duration runs from t
 
 ### Status inference
 
-Status refers to the latest evidenced turn. **Working** needs a signal less than two minutes old and **Needs you** expires after 24 hours. The live index reevaluates expiry during idle polls. The saved snapshot never asserts either live state.
+Status refers to the latest evidenced turn. **Working** needs a signal less than two minutes old and **Needs you** expires after 24 hours. The live index reevaluates expiry during idle polls. The saved snapshot never asserts Working, Repeating or Needs you.
 
 | State | Sufficient evidence | Guard against |
 | --- | --- | --- |
+| Repeating | At least ten consecutive matching calls in a turn that still qualifies as Working | The same tool with different or missing arguments, a pending request, or evidence of failure based only on the count |
 | Working | Active turn start or ongoing execution with current evidence | File modification time alone, a stale start event or an old unmatched tool call |
 | Waiting for input | Explicit unresolved approval, clarification or input request | Generic assistant text ending with a question mark |
 | Completed | Explicit successful completion of the latest run or turn | Silence, a closed file or one successful tool result |
 | Failed | Explicit terminal failure for the current run or turn | Retried tool errors, user cancellation or an ambiguous end marker |
 | Unknown | Missing, ambiguous, contradictory or stale evidence | Inventing a result from inactivity |
+
+Codex, Claude Code and DeepSeek Harness compare the tool name and complete arguments using a transient digest. JSON object key order is ignored. Results do not interrupt a streak. An explicit input request or terminal outcome takes priority. The browser receives the streak length without arguments or digests.
+
+Large reports embed the Canvas JSON as gzip above 512,000 serialized characters. Offline reports defer decompression until Canvas opens. A browser with DecompressionStream support is required for these reports. Live reports start decoding on load so monitoring can start in the background. Search and status filters run before the graph is paged into groups of 500 sessions.
 
 New turns supersede earlier outcomes. Codex tracks turn IDs, pending calls and matching answers. Late accounting can update usage after completion. Interrupted and expired turns return to **Unknown**.
 

@@ -56,7 +56,8 @@ class CanvasSessionSnapshot:
     relationship_evidence: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        payload = asdict(self)
+        # Remaining fields are immutable scalars or tuples of strings.
+        payload = vars(self).copy()
         payload["status"] = self.status.to_dict()
         return payload
 

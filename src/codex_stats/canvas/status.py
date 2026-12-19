@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from ..models import SessionDetails
+from ..repetition import REPEAT_THRESHOLD
 from .models import CanvasStatus, _iso
 
 
@@ -15,6 +16,13 @@ def infer_canvas_status(
         age = (live_at - detail.last_turn_at).total_seconds()
         waiting = event == "input_requested"
         if 0 <= age < (86400 if waiting else 120):
+            if not waiting and detail.consecutive_calls >= REPEAT_THRESHOLD:
+                return CanvasStatus(
+                    state="repeating",
+                    reason="repeated_call",
+                    at=_iso(detail.last_turn_at),
+                    evidence={"type": "consecutive_calls", "count": detail.consecutive_calls},
+                )
             return CanvasStatus(
                 state="waiting" if waiting else "working",
                 reason=event,

@@ -10,7 +10,8 @@ from pathlib import Path
 
 from codex_stats.canvas import build_canvas_snapshot
 from codex_stats.cli import _build_scope
-from codex_stats.config import PricingConfig
+from codex_stats.config import BudgetConfig, PricingConfig
+from codex_stats.insights import comparison_data
 from codex_stats.display import format_dashboard_html
 from codex_stats.models import CACHED_SEPARATE, DashboardData, FileEdit, SessionDetails, SessionRecord
 from codex_stats.sources import SOURCE_CLAUDE, SOURCE_CODEX, source_label
@@ -102,7 +103,8 @@ def build_demo() -> str:
     for node in canvas["sessions"]:
         node["title"] = titles.get(node["id"], node["title"])
     return format_dashboard_html(
-        DashboardData(generated_at=AS_OF, scopes=scopes, canvas=canvas),
+        DashboardData(generated_at=AS_OF, scopes=scopes, canvas=canvas,
+                      comparisons=comparison_data(sessions, AS_OF, pricing, BudgetConfig())),
         demo=True,
     )
 

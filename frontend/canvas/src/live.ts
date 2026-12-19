@@ -1,3 +1,4 @@
+import { recordChange } from "./activity";
 import type { CanvasBridge } from "./bridge";
 import type { CanvasSession } from "./types";
 
@@ -35,6 +36,7 @@ export function connect(bridge: CanvasBridge) {
           && ((!unconfirmed.has(session.id) && sessions.has(session.id)) || updated >= Date.now() - 5000);
         unconfirmed.delete(session.id);
         if (changed) {
+          recordChange(session, sessions.get(session.id));
           session.revision = ++revision;
           if (updated > newest) {
             next.latest = session.id;
@@ -58,6 +60,17 @@ export function connect(bridge: CanvasBridge) {
       next.coverage_note = issues.length
         ? "Some data may be stale · " + issues.map(([key]) => key).join(", ")
         : Object.values(patch.health).includes("indexing") ? "Indexing local history…" : null;
+    }
+    if (mode === "live") {
+      let working = 0, waiting = 0;
+      for (const row of sessions.values()) {
+        if (row.status.state === "working" || row.status.state === "repeating") working++;
+        if (row.status.state === "waiting") waiting++;
+      }
+      window.dispatchEvent(new CustomEvent("canvas-health", {detail: {working, waiting}}));
+    } else {
+      const summary = document.getElementById("private-live");
+      if (summary) summary.hidden = true;
     }
     bridge.snapshot = next;
     bridge.setSnapshot?.(next);

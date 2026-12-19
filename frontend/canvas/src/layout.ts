@@ -7,6 +7,7 @@ export interface ProjectNodeData extends Record<string, unknown> {
   hue: number;
   key: string;
   working: number;
+  repeating: number;
   waiting: number;
   done: number;
   total: number;
@@ -156,6 +157,7 @@ export function buildGraph(
         label: group[0]?.project_name ?? key,
         hue,
         key,
+        repeating: group.filter(session => session.status.state === "repeating").length,
         working: group.filter((session) => session.status.state === "working").length,
         waiting: group.filter((session) => session.status.state === "waiting").length,
         done: group.filter((session) => session.status.state === "done").length,

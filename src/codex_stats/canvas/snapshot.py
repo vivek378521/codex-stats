@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from collections import Counter
+from collections.abc import Iterator
 from datetime import datetime
 from hashlib import sha256
 from pathlib import Path
@@ -68,7 +69,7 @@ def _title(detail: SessionDetails, parent_id: str | None) -> str:
 def _session_snapshot(
     detail: SessionDetails,
     *,
-    labels: dict[str, str],
+    project_name: str,
     pricing: PricingConfig | None,
     session_id: str,
     parent_id: str | None,
@@ -89,7 +90,7 @@ def _session_snapshot(
         source=source,
         source_label=source_label(source),
         project_key=sha256(project.encode("utf-8", "surrogatepass")).hexdigest()[:24],
-        project_name=_project_name(detail, labels),
+        project_name=project_name,
         title=_title(detail, parent_id),
         agent_name=source_label(source),
         status=status,
@@ -109,7 +110,7 @@ def _session_snapshot(
         requests=detail.request_count,
         tool_count=len(detail.tool_calls),
         tool_errors=sum(call.is_error for call in detail.tool_calls),
-        recent_tools=tuple((call.name[:48], call.status) for call in detail.tool_calls[-5:]),
+        recent_tools=tuple((call.name[:48], call.status) for call in detail.tool_calls[-100:]),
         is_subagent=bool(parent_id),
         parent_id=parent_id,
         relationship_evidence={"codex": "thread_spawn", "claude": "subagents_directory", "opencode": "parent_id"}.get(
@@ -143,6 +144,19 @@ def _parent_links(details: list[SessionDetails]) -> dict[str, str]:
     return links
 
 
+def session_entries(details: list[SessionDetails]) -> Iterator[tuple[SessionDetails, str, str, str | None]]:
+    """Resolve identities against the full set, including ambiguous parents and project names."""
+    labels = _project_labels(details)
+    parents = _parent_links(details)
+    seen: dict[str, int] = {}
+    for detail in details:
+        base_id = f"{detail.session.source}:{detail.session.session_id}"
+        count = seen.get(base_id, 0) + 1
+        seen[base_id] = count
+        session_id = base_id if count == 1 else f"{base_id}:{count}"
+        yield detail, session_id, _project_name(detail, labels), parents.get(base_id)
+
+
 def build_canvas_snapshot(
     details: list[SessionDetails],
     *,
@@ -152,25 +166,13 @@ def build_canvas_snapshot(
     coverage_note: str | None = None,
     mode: str = "snapshot",
 ) -> CanvasSnapshot:
-    labels = _project_labels(details)
-    parents = _parent_links(details)
-    seen: dict[str, int] = {}
-    sessions: list[CanvasSessionSnapshot] = []
-    for detail in details:
-        base_id = f"{detail.session.source}:{detail.session.session_id}"
-        count = seen.get(base_id, 0) + 1
-        seen[base_id] = count
-        session_id = base_id if count == 1 else f"{base_id}:{count}"
-        sessions.append(
-            _session_snapshot(
-                detail,
-                labels=labels,
-                pricing=pricing,
-                session_id=session_id,
-                parent_id=parents.get(base_id),
-                live_at=generated_at if mode == "live" else None,
-            )
+    sessions = [
+        _session_snapshot(
+            detail, project_name=project, pricing=pricing, session_id=session_id,
+            parent_id=parent, live_at=generated_at if mode == "live" else None,
         )
+        for detail, session_id, project, parent in session_entries(details)
+    ]
     sessions.sort(key=lambda session: (session.updated_at or "", session.id), reverse=True)
     sources = tuple(
         CanvasSourceSnapshot(

@@ -40,6 +40,7 @@ from .models import (
     ToolCall,
     make_session_title,
 )
+from .repetition import CallStreak
 from .tools import make_tool_call
 
 SOURCE_CODEX = "codex"
@@ -733,6 +734,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
     result_times: dict[str, datetime] = {}
     compaction_events: list[CompactionEvent] = []
     peak_context_tokens: int | None = None
+    streak = CallStreak()
     signal: str | None = None
     signal_at: datetime | None = None
     question: str | None = None
@@ -779,6 +781,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
                 if title is None:
                     message = event.get("message")
                     title = make_session_title(message.get("content") if isinstance(message, dict) else None)
+                streak = CallStreak()
                 signal, question = "user_message", None
                 signal_at = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
             message = event.get("message")
@@ -812,6 +815,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
                 if block_type == "tool_use":
                     tool_name = block.get("name")
                     tool_input = block.get("input")
+                    streak.observe(tool_name, tool_input)
                     use_id = block.get("id")
                     if not question:
                         signal_at = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
@@ -872,6 +876,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
         file_edits=tuple(edits),
         token_accounting=CACHED_SEPARATE,
         tool_calls=tuple(_claude_tool_calls(pending_calls, call_results, call_times, result_times)),
+        consecutive_calls=streak.count,
         last_turn_event=signal,
         last_turn_at=signal_at,
         compaction_events=tuple(compaction_events),

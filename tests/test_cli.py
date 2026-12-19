@@ -29,6 +29,8 @@ class CliTestCase(unittest.TestCase):
             vars(parser.parse_args([])),
             {
                 "live": False,
+                "menu_status": False,
+                "private": False,
                 "snapshot": False,
                 "install_helper": False,
                 "protocol_url": None,
@@ -39,6 +41,8 @@ class CliTestCase(unittest.TestCase):
                 "overwrite": False,
             },
         )
+        self.assertTrue(parser.parse_args(["--private"]).private)
+        self.assertTrue(parser.parse_args(["--menu-status"]).menu_status)
         self.assertTrue(parser.parse_args(["--install-helper"]).install_helper)
         self.assertEqual(parser.parse_args(["--protocol-url", "codexstats://calculate"]).protocol_url, "codexstats://calculate")
         self.assertTrue(parser.parse_args(["--calculate-total"]).calculate_total)

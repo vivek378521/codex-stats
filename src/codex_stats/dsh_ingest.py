@@ -40,6 +40,7 @@ from .models import (
     ToolCall,
     make_session_title,
 )
+from .repetition import CallStreak
 from .tools import make_tool_call
 
 SOURCE_DSH = "dsh"
@@ -293,6 +294,7 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
     edits: list[FileEdit] = []
     compaction_events: list[CompactionEvent] = []
     peak_context_tokens: int | None = None
+    streak = CallStreak()
     signal: str | None = None
     signal_at: datetime | None = None
     title: str | None = None
@@ -339,6 +341,7 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
         if event_type in ("user/message", "tool/call", "turn/end"):
             signal_at = _dt_from_unix_millis(time_ms)
         if event_type == "user/message":
+            streak = CallStreak()
             signal = "user_message"
             if title is None:
                 title = make_session_title(data.get("message"))
@@ -372,6 +375,7 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
                 model_counter[config["model"]] += 1
         elif event_type == "tool/call":
             signal = "running"
+            streak.observe(data.get("name"), data.get("arguments"))
             call_id = data.get("callId")
             if isinstance(call_id, str) and call_id:
                 pending_calls.append(
@@ -449,6 +453,7 @@ def _parse_session_file(path: Path) -> SessionDetails | None:
         file_edits=tuple(edits),
         token_accounting=CACHED_SEPARATE,
         tool_calls=tuple(_dsh_tool_calls(pending_calls, call_results)),
+        consecutive_calls=streak.count,
         last_turn_event=signal,
         last_turn_at=signal_at,
         abandoned_turns=abandoned_turns,

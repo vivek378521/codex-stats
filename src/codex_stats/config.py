@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import math
 import os
 import re
 import tomllib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 
@@ -371,10 +372,11 @@ def load_pricing_config(paths: Paths) -> PricingConfig:
         default_rate_raw = pricing.get("default_usd_per_1k_tokens")
         default_rate = _rate_number(default_rate_raw) if default_rate_raw is not None else None
         model_rates = _flatten_model_rates(pricing.get("model_usd_per_1k_tokens", {}))
-        source_rates = {
-            str(k): _rate_number(v) for k, v in pricing.get("source_usd_per_1k_tokens", {}).items()
-        }
-    except (TypeError, ValueError) as error:
+        source_table = pricing.get("source_usd_per_1k_tokens", {})
+        if not isinstance(source_table, dict):
+            raise ValueError("source_usd_per_1k_tokens must be a table")
+        source_rates = {str(k): _rate_number(v) for k, v in source_table.items()}
+    except (TypeError, ValueError, OverflowError) as error:
         # A quoted rate, a boolean, or a word where a number belongs. Same class of
         # mistake as the syntax error above and the same fix: name the file and the
         # value instead of raising out of the middle of a float conversion.
@@ -406,6 +408,8 @@ def _rate_number(value: object) -> float:
         raise ValueError(f"got the quoted string {value!r}; rates are written unquoted, as in 0.003.")
     if not isinstance(value, (int, float)):
         raise TypeError(f"expected a number, got {type(value).__name__}.")
+    if not math.isfinite(value) or value < 0:
+        raise ValueError("rates must be finite and nonnegative")
     return float(value)
 
 
@@ -462,6 +466,14 @@ def load_pricing_or_default(paths: Paths) -> tuple[PricingConfig, str | None]:
     mistake cost the entire report.
     """
     try:
+        override = os.environ.get("CODEX_STATS_PRICING_FILE")
+        if override:
+            target = Path(override).expanduser()
+            if not target.is_file():
+                raise ConfigError(target, "Pricing file not found")
+            paths = replace(paths, config_file=target)
         return load_pricing_config(paths), None
+    except (OSError, UnicodeError) as error:
+        return PricingConfig(), f"{paths.config_file}: {error}"
     except ConfigError as error:
         return PricingConfig(), f"{error.path}: {error.detail}"

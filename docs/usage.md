@@ -31,6 +31,8 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 
 - Filter by harness, project, status or time. **Today** is the initial range. Pick **All Time** to browse older sessions while the live index fills in.
 - Pan, zoom, drag cards, collapse projects and use the minimap. **Fit** reframes the view. **Auto layout** resets placement and can be undone. Layout and filters are saved locally.
+- A purple **↻ Repeating** badge appears after ten consecutive calls to the same tool with matching arguments in an active Codex, Claude Code or DeepSeek Harness turn. The count appears beside the tool. Repetition can be intentional polling. Check the results before intervening. New input, a new turn or a different call resets the count.
+- Above 500 matches, use **Session range** to move between pages. Search, filters and the waiting queue span the full history. Project counts and graph edges reflect the current page. Use the inspector to follow a parent or child on another page.
 - Choose **Latest activity** to inspect an update or **Needs you** for an outstanding request. Answer in the original harness. Silence or a successful tool call alone cannot establish completion.
 - Follow recorded parent links in Codex, nested Claude Code logs and supported OpenCode databases. Missing evidence produces **Unknown**. See [source capabilities](agent-canvas.md#source-adapters).
 - Select a card for usage, recent tool outcomes and errors. **Conversation** loads private text on demand for Codex, Claude Code and DeepSeek Harness. Keep it closed when recording a demo with real sessions.
@@ -139,3 +141,37 @@ renames that row. Set `CODEX_STATS_DEVICE_ID` (32 hex characters) to override th
 - Waste and per-line costs are labeled estimates, not invoices.
 - When history is truncated, the dashboard says so rather than reporting a partial
   history as complete.
+
+## Usage insights
+
+Open **Insights** in the top bar. Its period and project controls are independent of the report underneath. Compare agents or models on the same workspace. A numbered suffix distinguishes workspaces with matching names. The Summary layout control below the card saves a browser preference where storage is available.
+
+- The day and week views cover sessions started today or in the last seven calendar days. The current day can be incomplete. Comparison periods immediately precede the selected range.
+- Cost per editing session divides spend on sessions with recorded file edits by their count. Task mix and differences in event recording can change the result. A missing rate or a missing breakdown for a token total suppresses the cost estimate unless a recorded cost is available.
+- The cache chart covers up to 30 active days with known input and cache counts. Hover for daily values. The headline weights the entire selected period by input tokens.
+- Set a monthly budget to see a calendar-month forecast under **All projects**. It extrapolates average spend through today, including the partial current day. History limits can understate spend. Edit pricing in config.toml to override the bundled rates.
+- **Refresh** rebuilds the live report from local sources. It reloads the page and clears in-memory alert and activity state. The saved HTML stays unchanged. Rerun the command to regenerate the offline file or restart live monitoring with new pricing.
+
+To try an updated local rate table, run `CODEX_STATS_PRICING_FILE=/absolute/path/rates.toml codex-stats`. This replaces the pricing section for that process using the same TOML format. Budgets still come from the normal configuration. No prices are fetched over the network.
+
+### Share a report
+
+Run `codex-stats --private` before a screen recording to open a separate offline dashboard with aliases for sessions, models, files and projects. Its exports use the same aliases. It omits conversations, Git metadata, private tool arguments, policy files, telemetry and leaderboard submission. Tool calls are represented by category, so detailed behavior metrics can differ. Dates, sources, usage and spend remain visible. This is pseudonymous data.
+
+Select the period, project and card theme. **Year to date** animates monthly totals unless reduced motion is enabled. **Save PNG** captures the complete card. **Save badge** creates a static SVG for GitHub. Add the file next to your README and reference it with `![Agent usage](codex-stats.svg)`. Regenerate it to update totals.
+
+**Present privately** hides the rest of the dashboard and shows an aggregate card. Live counts cover all projects. End the presentation before switching views. The PNG and SVG omit names, prompts, paths and file data. The underlying HTML still contains private information. Keep that file and ordinary full-report exports private.
+
+### Monitor local work
+
+On live Canvas choose **Enable alerts** and grant browser permission. Alerts cover new transitions to waiting while this page is connected. They omit project and task names. **Recent activity** retains up to 50 updates in memory. Choose a session and open **Tools** to play or scrub through up to 100 calls at equal intervals. Tool replay does not reconstruct original timings, conversation text or file contents.
+
+On macOS with Swift installed, run the following from this checkout after installing the CLI from the same version.
+
+```sh
+swift scripts/menu.swift "$(command -v codex-stats)"
+```
+
+The menu displays estimated spend for sessions started today and counts working and waiting sessions across projects. It refreshes once a minute. Choose **Quit** to stop it. For other status bars, `codex-stats --menu-status` prints a single line and exits.
+
+In a checkout with a standard GitHub HTTPS or SSH origin, the recent commits panel links to individual commits. The links open only when clicked.

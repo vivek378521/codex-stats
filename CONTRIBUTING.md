@@ -64,3 +64,7 @@ Artifacts land in `dist/desktop/artifacts`. The desktop release workflow builds 
 - bump the version in `pyproject.toml`
 - run tests
 - build the package locally
+
+### Synthetic dashboard benchmark
+
+From the repository root, run `PYTHONPATH=src python scripts/benchmark.py`. It times one combined Overview scope, comparison data, the Canvas snapshot and HTML rendering for 1,000, 10,000 and 50,000 fictional sessions. It excludes source ingestion, separate per-agent scopes, browser rendering and tool-heavy histories.

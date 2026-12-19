@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.31.0] - 2026-12-19
+
+- Canvas marks ten consecutive matching calls as Repeating. Inspect the count, replay recent calls, review activity and enable browser alerts for input requests.
+- Compare agents and models by project in Insights. Review cache trends, monthly budget forecasts and spend per editing session.
+- Refresh the live report, customize Summary and export aggregate cards or badges. Use `--private` for a separate offline report with aliases.
+- Speed up large histories with cached project paths, compressed Canvas data, reusable live rows and paging. Search and the waiting queue still span every page.
+- Add GitHub commit links, local pricing file overrides and `--menu-status` for the macOS companion script.
+
 ## [1.30.4] - 2026-12-17
 
 - Limit the dashboard and header to 1800px so wide windows retain comfortable card proportions.
