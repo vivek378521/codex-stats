@@ -464,6 +464,7 @@ class SummaryCostChangeTest(unittest.TestCase):
         self.assertEqual(change.previous.sessions, 0)
         self.assertEqual(change.current.estimated_cost_usd, 8)
         html = format_dashboard_html(DashboardData(generated_at=NOW, windows=[week]))
+        self.assertIn("What changed?", html)
         self.assertIn("Up $3.00 vs. previous 7 days", html)
         self.assertIn("new&amp;small</strong> rose by $8.00", html)
 

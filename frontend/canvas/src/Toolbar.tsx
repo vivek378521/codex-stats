@@ -161,7 +161,7 @@ function ToolbarComponent({
         </div>
           {hiddenWaiting > 0 && (
             <button type="button" className="canvas-hidden-attention" onClick={onRevealWaiting}>
-              {hiddenWaiting} input request hidden by filters · Reveal
+              {hiddenWaiting} hidden alerts · Reveal
             </button>
           )}
         {stale && <p className="canvas-coverage">Showing the last update. {snapshot.mode === "offline" ? "Rerun codex-stats to reconnect." : "Trying to reconnect…"}</p>}

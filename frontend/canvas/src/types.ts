@@ -23,6 +23,7 @@ export interface CanvasSession {
   ended_at: string | null;
   duration_seconds: number | null;
   requests: number;
+  request_times?: (number | null)[];
   tool_count: number;
   tool_errors: number;
   recent_tools: [string, string][];
@@ -31,6 +32,7 @@ export interface CanvasSession {
   output_tokens: number | null;
   total_tokens: number;
   cost_usd: number | null;
+  treeCost?: string;
   cost_basis: string;
   revision: number;
   is_subagent: boolean;

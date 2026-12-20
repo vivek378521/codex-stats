@@ -1,8 +1,10 @@
-import { memo, useEffect, useState } from "react";
+import { timeline } from "./tree";
+import { memo, useMemo, useEffect, useState } from "react";
 import { formatCount, formatElapsed } from "./SessionNode";
 import type { CanvasSession, CanvasSnapshot } from "./types";
 
 interface InspectorProps {
+  treeCost?: string;
   session: CanvasSession;
   snapshot: CanvasSnapshot;
   onClose: () => void;
@@ -59,6 +61,39 @@ function formatTime(value: string | null): string {
   return new Date(parsed).toLocaleString();
 }
 
+function TreeReplay({session, sessions}: {session: CanvasSession; sessions: CanvasSession[]}) {
+  const events = useMemo(() => timeline(session, sessions), [session, sessions]);
+  const [position, setPosition] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const index = Math.min(position, events.length - 1);
+  useEffect(() => {
+    if (!playing) return;
+    if (index >= events.length - 1) {
+      setPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setPosition(index + 1), 950);
+    return () => clearTimeout(timer);
+  }, [playing, index, events.length]);
+  if (events.length < 2) return null;
+  const current = events[index];
+  const states = new Map(events.slice(0,index+1).map(e => [e.session.id,e]));
+  return <section className="inspector-section replay">
+    <h3>Session replay</h3>
+    <small>Recorded starts and latest states · one step per event</small>
+    <p>{new Date(current.time).toLocaleString()} · {index+1}/{events.length}</p>
+    <input type="range" aria-label="Session event" min={0} max={events.length-1} value={index}
+      onChange={e => {setPlaying(false); setPosition(Number(e.target.value));}} />
+    <button onClick={() => {
+      if (index === events.length-1) setPosition(0);
+      setPlaying(!playing);
+    }}>{playing ? "Pause session" : "Play session"}</button>
+    {Array.from(states.values(), e => <p key={e.session.id} style={{opacity:e === current ? 1 : .7}}>
+      {e.session.id !== session.id && "↳ "}{e.session.title} · <strong>{e.state}</strong>
+    </p>)}
+  </section>;
+}
+
 function Replay({session}: {session: CanvasSession}) {
   const tools = session.recent_tools;
   const [position,setPosition] = useState(0);
@@ -88,7 +123,7 @@ function Replay({session}: {session: CanvasSession}) {
   </section>;
 }
 
-function InspectorComponent({ session, snapshot, onClose, onInspect }: InspectorProps) {
+function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }: InspectorProps) {
   const [tab, setTab] = useState<Tab>("usage");
   const tabs: Tab[] = ["usage", "tools"];
   if (snapshot.mode === "live" && ["codex", "claude", "dsh"].includes(session.source)) tabs.push("conversation");
@@ -146,6 +181,7 @@ function InspectorComponent({ session, snapshot, onClose, onInspect }: Inspector
               <div><dt>Output</dt><dd>{formatCount(session.output_tokens)}</dd></div>
               <div><dt>Total</dt><dd>{formatCount(session.total_tokens)}</dd></div>
               <div><dt>Cost</dt><dd>{session.cost_usd === null ? "Not recorded" : `$${session.cost_usd.toFixed(4)}`}</dd></div>
+              {treeCost && <div><dt>Tree estimate · snapshot</dt><dd>{treeCost}</dd></div>}
               <div><dt>Cost basis</dt><dd>{session.cost_basis}</dd></div>
               <div><dt>Elapsed</dt><dd>{formatElapsed(session.duration_seconds, session.updated_at)}</dd></div>
               <div><dt>Created</dt><dd>{formatTime(session.created_at)}</dd></div>
@@ -155,6 +191,7 @@ function InspectorComponent({ session, snapshot, onClose, onInspect }: Inspector
         )}
         {active === "tools" && (
           <section className="inspector-section">
+            <TreeReplay key={"tree"+session.id} session={session} sessions={snapshot.sessions} />
             <Replay key={session.id} session={session} />
             <h3>Tool calls</h3>
             <p>{session.tool_count} recorded · {session.tool_errors} errors</p>

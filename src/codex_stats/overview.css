@@ -160,3 +160,49 @@ body[data-layout="chart"] .analysis { grid-template-columns:1fr; }
   #insights td::before { content:attr(data-label); color:var(--muted); flex-shrink:0; }
   #insights td:first-child { font-weight:700; color:var(--ink); }
 }
+
+body:not([data-view="visual"]) [data-insights] { display:none; }
+[data-insights] { margin-top:12px; background:var(--panel); color:var(--accent); }
+.mast .export-menu, #settings { background:var(--panel); color:var(--ink); }
+.mast .export-menu .action-button { color:var(--ink); border:0; width:100%; }
+.mast .export-menu .action-button:hover { background:var(--bg); }
+#settings { width:min(480px,92vw); border:1px solid var(--line); border-radius:18px; }
+#settings form { float:right; }
+#settings::backdrop { background:#11193480; }
+.changes,.advanced { margin-top:16px; padding:16px 20px; background:var(--panel); border:1px solid var(--line); border-radius:16px; }
+.changes h3 { font-size:15px; margin:0 0 6px; }
+.changes details { margin:0; font-size:14px; color:var(--muted); }
+.changes summary,.advanced summary { cursor:pointer; color:var(--ink); padding:4px 0; }
+.changes summary::marker,.advanced summary::marker { color:var(--accent); }
+@media (max-width:600px) {
+  .mast .view-tabs { overflow-x:auto; max-width:100%; }
+  .mast .view-button { flex-shrink:0; padding:0 7px; }
+  .mast .view-button svg { display:none; }
+}
+.changes .cost-change { padding:0; background:none; border:none; box-shadow:none; }
+.advanced .compare h3 { display:none; }
+.grid.no-prior .period-comparison { display:none; }
+.session-lookup { order:-2; }
+.project-lookup { order:-1; }
+.hero-panel summary { cursor:pointer; font-weight:600; }
+@media screen {
+  body:not([data-view="canvas"]) .grid.is-empty > .usage-summary { display:block; }
+  .grid.is-empty > :not(.usage-summary) { display:none; }
+}
+@media (min-width:901px) and (max-height:900px) {
+  .page { padding-top:18px; }
+  .readout,.analysis section { padding:14px; }
+  .readout strong { margin:6px 0; font-size:26px; }
+  .changes { padding:10px 15px; }
+  .analysis section { gap:10px; }
+  .plot { min-height:175px; }
+}
+.forecast-link { background:var(--panel); color:var(--warn); font-weight:600; margin-top:12px; padding:8px 12px; }
+#request-index { min-width:0; overflow-wrap:anywhere; }
+#request-index table { font-size:13px; }
+#request-index .table-wrap { max-height:45vh; overflow:auto; }
+@media (min-width:1001px) and (max-height:900px) {
+  .ring svg { width:120px; }
+  .mix ul { margin:0; }
+  .mix li + li { margin-top:5px; }
+}

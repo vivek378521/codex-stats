@@ -84,10 +84,27 @@ const showInsights = (() => {
     const output = panel.querySelector("output");
     const estimate = Number(panel.dataset.estimate);
     const spent = Number(panel.dataset.spent);
+    const scope = panel.closest("[data-personal]").dataset.personal;
+    const links = [];
+    for (const section of document.querySelectorAll(".window")) {
+      if (section.dataset.scope !== scope) continue;
+      const link = element("button","");
+      link.className = "forecast-link";
+      link.onclick = () => {
+        panel.scrollIntoView({block:"center"});
+        input.focus({preventScroll:true});
+      };
+      section.querySelector(".readouts")?.after(link);
+      links.push(link);
+    }
     function update() {
       const limit = input.valueAsNumber;
       track.hidden = !(limit > 0 && input.validity.valid);
       panel.classList.toggle("warning",!track.hidden && estimate > limit);
+      for (const link of links) {
+        link.hidden = track.hidden || estimate <= limit;
+        if (!link.hidden) link.textContent = "Monthly forecast · " + usd.format(estimate-limit) + " over budget ↘";
+      }
       if (track.hidden) {
         output.textContent = input.validity.valid ? "" : "Enter a positive dollar amount in cents or dollars.";
         return;

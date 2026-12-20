@@ -720,6 +720,7 @@ def _is_user_request(event: dict) -> bool:
 def _parse_claude_session(path: Path) -> SessionDetails | None:
     timestamps: list[str] = []
     user_count = 0
+    request_times: list[int | None] = []
     input_tokens = 0
     output_tokens = 0
     cache_read_tokens = 0
@@ -784,6 +785,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
                 streak = CallStreak()
                 signal, question = "user_message", None
                 signal_at = _dt_from_iso(timestamp) if isinstance(timestamp, str) else None
+                request_times.append(int(signal_at.timestamp()) if signal_at else None)
             message = event.get("message")
             if not isinstance(message, dict):
                 continue
@@ -865,6 +867,7 @@ def _parse_claude_session(path: Path) -> SessionDetails | None:
     )
     return SessionDetails(
         session=session,
+        request_times=tuple(request_times),
         request_count=user_count,
         input_tokens=input_tokens,
         output_tokens=output_tokens,

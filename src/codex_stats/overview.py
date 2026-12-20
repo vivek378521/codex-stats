@@ -91,7 +91,7 @@ def _project_mix(window: DashboardWindow) -> str:
         </section>"""
 
 
-def overview(window: DashboardWindow) -> str:
+def overview(window: DashboardWindow, changes: str = "") -> str:
     if not window.summary.sessions:
         return '<p class="no-data">No sessions in this view. Try another time range or check Data sources for recorded sessions.</p>'
     cards = _metrics(window)
@@ -103,7 +103,7 @@ def overview(window: DashboardWindow) -> str:
         chart = f"""
           <section class="trend" data-series="{points}">
             <div class="chart-head">
-              <h3>Daily usage</h3>
+              <h3>Daily usage{" · Last 90 days" if window.key == "all" and len(window.daily_points) == 90 else ""}</h3>
               <select aria-label="Daily metric">
                 <option value="total_tokens">Tokens</option>
                 <option value="estimated_cost_usd">Est. cost</option>
@@ -120,4 +120,4 @@ def overview(window: DashboardWindow) -> str:
             <div class="chart-foot"><span></span><button type="button" data-csv>{icon("Export")} CSV</button></div>
           </section>"""
     mix = _project_mix(window) if window.summary.total_tokens else ""
-    return f'{cards}<div class="analysis">{chart}{mix}</div>'
+    return f'{cards}{changes}<div class="analysis">{chart}{mix}</div>'

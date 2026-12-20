@@ -18,11 +18,19 @@ explicitly update the managed `codex-stats` block inside an existing `AGENTS.md`
 
 ## Recent commits
 
-When you run codex-stats in a Git repository, Graphs and Stats include a list of recent
+When you run codex-stats in a Git repository, Analytics and Explorer include a list of recent
 commits. Expand a commit to see its sessions. Spend is approximate because sessions are
 matched to the nearest commit by end time.
 
+## Explorer
+
+Search by project, model or session. Expand **Individual requests** for Codex and Claude Code request numbers and local timestamps, grouped by session. The selected range applies to session starts. The index stores no prompt text. Use **Show more** for another 50 matches. Sessions with only aggregate counts remain in the tables.
+
 ## Canvas
+
+The attention queue includes input requests, repeated calls, failed sessions and working sessions spanning at least an hour. The hour measures the session's recorded span and can include idle time. Browser notifications remain limited to input requests.
+
+The tree estimate includes the selected session and linked descendants across all pages in the snapshot. A partial estimate omits unpriced sessions. Open **Tools → Session replay** to scrub through recorded starts, requests and latest states. Events advance at equal intervals. Missing links or timestamps limit what can be replayed.
 
 Run `codex-stats` and select **Canvas**, or run `codex-stats --live` to land there directly.
 Look for **Live** in the toolbar. The command starts a private server on this machine,
@@ -32,7 +40,7 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 - Filter by harness, project, status or time. **Today** is the initial range. Pick **All Time** to browse older sessions while the live index fills in.
 - Pan, zoom, drag cards, collapse projects and use the minimap. **Fit** reframes the view. **Auto layout** resets placement and can be undone. Layout and filters are saved locally.
 - A purple **↻ Repeating** badge appears after ten consecutive calls to the same tool with matching arguments in an active Codex, Claude Code or DeepSeek Harness turn. The count appears beside the tool. Repetition can be intentional polling. Check the results before intervening. New input, a new turn or a different call resets the count.
-- Above 500 matches, use **Session range** to move between pages. Search, filters and the waiting queue span the full history. Project counts and graph edges reflect the current page. Use the inspector to follow a parent or child on another page.
+- Above 500 matches, use **Session range** to move between pages. Search, filters and the attention queue span the full history. Project counts and graph edges reflect the current page. Use the inspector to follow a parent or child on another page.
 - Choose **Latest activity** to inspect an update or **Needs you** for an outstanding request. Answer in the original harness. Silence or a successful tool call alone cannot establish completion.
 - Follow recorded parent links in Codex, nested Claude Code logs and supported OpenCode databases. Missing evidence produces **Unknown**. See [source capabilities](agent-canvas.md#source-adapters).
 - Select a card for usage, recent tool outcomes and errors. **Conversation** loads private text on demand for Codex, Claude Code and DeepSeek Harness. Keep it closed when recording a demo with real sessions.
@@ -84,7 +92,9 @@ failed-send telemetry files; IDs, hashes, device IDs, and session IDs are exclud
 
 ## Cost
 
-Summary compares the selected day, week, or month with the preceding period for the same
+**What changed?** highlights shifts in cache reuse of at least one percentage point. When the three largest sessions account for at least 40% of tokens and there are more than three sessions, expand the finding to inspect their totals. **Usage highlights** covers concentration without a prior period. A projected monthly overrun links to the calendar-month forecast.
+
+Overview compares the selected day, week, or month with the preceding period for the same
 tool selection. Expand the project name to see its sessions, tokens, and estimated cost
 in both periods. Individual projects can move in opposite directions, so a single
 project’s change can exceed the overall change. The comparison appears when both
@@ -144,7 +154,7 @@ renames that row. Set `CODEX_STATS_DEVICE_ID` (32 hex characters) to override th
 
 ## Usage insights
 
-Open **Insights** in the top bar. Its period and project controls are independent of the report underneath. Compare agents or models on the same workspace. A numbered suffix distinguishes workspaces with matching names. The Summary layout control below the card saves a browser preference where storage is available.
+Open **Analytics → Compare agents and models**. The comparison starts with the dashboard period and covers all agents. You can then change its period and project independently. A numbered suffix distinguishes workspaces with matching names. **Share** opens card, badge, and export options. **Settings** contains the saved Overview layout and data source diagnostics.
 
 - The day and week views cover sessions started today or in the last seven calendar days. The current day can be incomplete. Comparison periods immediately precede the selected range.
 - Cost per editing session divides spend on sessions with recorded file edits by their count. Task mix and differences in event recording can change the result. A missing rate or a missing breakdown for a token total suppresses the cost estimate unless a recorded cost is available.

@@ -77,7 +77,9 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
       )}
       <div className="session-meta">
         <span title={session.model ?? undefined}>{session.model || "Model not recorded"}</span>
-        <span>{formatCount(session.total_tokens)} tokens{session.cost_usd != null && " · $" + session.cost_usd.toFixed(2)}</span>
+        <span>{formatCount(session.total_tokens)} tokens
+          {session.cost_usd != null && " · $" + session.cost_usd.toFixed(2)}
+          {session.treeCost && " · Tree " + session.treeCost}</span>
       </div>
       <button
         type="button"

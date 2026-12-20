@@ -54,6 +54,7 @@ class CanvasSessionSnapshot:
     is_subagent: bool = False
     parent_id: str | None = None
     relationship_evidence: str | None = None
+    request_times: tuple[int | None, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         # Remaining fields are immutable scalars or tuples of strings.

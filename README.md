@@ -21,22 +21,24 @@ Already using pipx? Run `pipx upgrade codex-stats` to get Agent Canvas, then run
 
 Prefer a desktop app? Download the bundle for your platform, extract or mount it, and open CodexStats. The unsigned builds may prompt for confirmation on first launch. [Download for macOS, Windows, or Linux](https://github.com/vivek378521/codex-stats/releases/latest)
 
-The report opens on **Summary**. Pick a tool or time range to see sessions, tokens, estimated cost, and the project that used the most tokens. Switch **Daily usage** between tokens, requests, and estimated cost. Pick a line or bar chart, then hover or use the arrow keys to inspect a day. **CSV** exports all three measures for the dates shown. The All Time chart covers up to 90 days while the totals include all recorded history. Estimates use recorded costs where available and model rates otherwise.
+The report opens on **Overview**. Pick a tool or time range to see sessions, tokens, estimated cost, and the project that used the most tokens. Switch **Daily usage** between tokens, requests, and estimated cost. Pick a line or bar chart, then hover or use the arrow keys to inspect a day. **CSV** exports all three measures for the dates shown. The All Time chart covers up to 90 days while the totals include all recorded history. Estimates use recorded costs where available and model rates otherwise.
 
-Scroll down to **Compare projects** when two or more projects have activity in the selected range. Pick a different project on either side to compare costs, requests, and edits. A dash means the agent has no edit tracking or there are no lines for a cost calculation.
+Expand **What changed?** findings to inspect project costs, cache reuse and sessions with heavy token use. **Settings** lets you choose the Overview layout.
+
+Expand **Compare projects** when two or more projects have activity in the selected range. Pick a different project on either side to compare costs, requests, and edits. A dash means the agent has no edit tracking or there are no lines for a cost calculation.
 
 **Activity** always covers the last 365 days in the selected agent scope. Each square represents a local date, shaded by session count. Select a day for token totals, use arrow keys to move, or press Home or End. Streaks count consecutive session days, with the current streak ending today.
 
 The **monthly forecast** adds the past seven days’ average daily spend for each remaining day to calendar-month spend so far. It uses the configured monthly budget on Overview. Trying a different amount in the report leaves your configuration unchanged. The moon button toggles dark mode and saves the preference in your browser when storage is available.
 
-Run `codex-stats` again to refresh the report. The HTML file lives at `~/.cache/codex-stats/dashboard.html` by default. If a tool’s sessions are missing, open **Data sources** to see which paths were read.
+Run `codex-stats` again to refresh the report. The HTML file lives at `~/.cache/codex-stats/dashboard.html` by default. If a tool’s sessions are missing, open **Settings → Data sources** to see which paths were read.
 
 ## Explore and share
 
 - **[Canvas](docs/usage.md#canvas)** updates as local agents work. Open it directly with `codex-stats --live`. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `codex-stats --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
-- **Insights** compares agents and models within a project, charts cache reuse, and projects monthly spend when you set a budget. Choose a day, week, month, year to date or all history. Save a PNG or a static GitHub README badge. [Sharing and presentation options](docs/usage.md#usage-insights)
-- **Graphs** shows how usage and spend change over time. **Stats** lets you look up a project, model, or session.
-- **Token Wrapped** uses local rules to name your coding style based on streaks, tool mix, project focus and cache use. Save your style and all-time totals as a shareable card. **Export** saves report cards or opens a printable report.
+- **Analytics** charts usage and spending. **Compare agents and models** compares agents and models within a project, charts cache reuse, and projects monthly spend when you set a budget. Choose a day, week, month, year to date or all history. Save a PNG or a static GitHub README badge. [Sharing and presentation options](docs/usage.md#usage-insights)
+- **Explorer** searches projects, models, sessions and recorded request times.
+- Open **Share** for cards, badges, downloads and the leaderboard. **Token Wrapped** uses local rules to name your coding style based on streaks, tool mix, project focus and cache use. Save your style and all-time totals as a shareable card. **Share** saves report cards or opens a printable report.
 - **Leaderboard** lets you publish aggregate totals under a chosen name. Run `codex-stats --calculate-total` and confirm in the local dialog to join. Choose **Share** on a public row to make a rank card for X. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)
 
 For source paths, history limits, pricing, budgets, telemetry reports, and agent policy files, see the [dashboard reference](docs/usage.md).

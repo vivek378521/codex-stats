@@ -78,7 +78,8 @@ try {
   assert(!await page.getByText("PRIVATE-REPEATED").count());
   await page.keyboard.press("Escape");
   await measure("question", () => appendFileSync(path, line({type:"function_call", name:"request_user_input", call_id:"q"}, "response_item")),
-    () => page.getByRole("button", {name:"1 needs you"}).waitFor());
+    () => parent.locator(".status-waiting").waitFor());
+  await page.getByRole("button", {name:"1 needs you"}).waitFor();
   assert.deepEqual(await page.evaluate(()=>window.alerts),[["An agent needs input","Open Canvas to review the request."]]);
   await page.getByLabel("Recent activity").waitFor();
   await measure("answer", () => appendFileSync(path, line({type:"function_call_output", call_id:"q", output:"ok"}, "response_item")),
@@ -111,6 +112,7 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   assert.equal(readFileSync(snapshot, "utf8"), saved);
   await page.locator('[data-view-button="summary"]').click();
   await Promise.all([page.waitForEvent("domcontentloaded"),page.locator("#refresh-report").click()]);
+  await page.getByRole("button", {name:"Analytics",exact:true}).click();
   await page.locator("[data-insights]").click();
   await page.locator("#findings table").waitFor();
   const directHome = join(home, "direct");

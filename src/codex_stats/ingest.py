@@ -174,6 +174,7 @@ def _rollout_time(value: object) -> datetime | None:
 def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[ToolCall]]:
     details: dict[str, Any] = {
         "request_count": 0,
+        "request_times": [],
         "input_tokens": None,
         "output_tokens": None,
         "cached_input_tokens": None,
@@ -264,6 +265,8 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
 
             if payload_type == "user_message":
                 details["request_count"] = int(details["request_count"] or 0) + 1
+                stamp = details["last_turn_at"]
+                details["request_times"].append(int(stamp.timestamp()) if stamp else None)
                 if details["title"] is None:
                     details["title"] = make_session_title(payload.get("message"))
             elif payload_type == "token_count":
@@ -596,6 +599,7 @@ def get_session_details(paths: Paths, session: SessionRecord) -> SessionDetails:
 
     return SessionDetails(
         session=session,
+        request_times=tuple(rollout_details["request_times"]),
         request_count=int(rollout_details["request_count"] or 0),
         input_tokens=_as_optional_int(rollout_details["input_tokens"]),
         output_tokens=_as_optional_int(rollout_details["output_tokens"]),

@@ -1,3 +1,4 @@
+import { attention, treeCosts } from "./tree";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
@@ -115,8 +116,9 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
   // native option counts even when All Time contains tens of thousands of rows.
   const [page, setPage] = useState(0);
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1));
-  const visible = useMemo(() => filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE),
-    [filtered, currentPage]);
+  const costs = useMemo(() => treeCosts(snapshot.sessions), [snapshot.sessions]);
+  const visible = useMemo(() => filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(s => ({...s, treeCost: costs.get(s.id)})),
+    [filtered, currentPage, costs]);
   const inspect = useCallback((id: string) => {
     if (!lastInvokerRef.current) lastInvokerRef.current = document.activeElement as HTMLElement | null;
     setSelectedId(id);
@@ -212,12 +214,12 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
   const waiting = useMemo(
     () =>
       filtered
-        .filter((session) => session.status.state === "waiting")
-        .sort((a, b) => (a.status.at || "").localeCompare(b.status.at || "")),
+        .filter((session) => attention(session))
+        .sort((a, b) => Number(b.status.state === "waiting") - Number(a.status.state === "waiting") || (a.status.at || "").localeCompare(b.status.at || "")),
     [filtered],
   );
   const hiddenWaiting = useMemo(
-    () => snapshot.sessions.filter(session => session.status.state === "waiting").length - waiting.length,
+    () => snapshot.sessions.filter(session => attention(session)).length - waiting.length,
     [snapshot.sessions, waiting.length],
   );
 
@@ -287,7 +289,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
           if (waiting.length === 1) inspect(waiting[0].id);
           else if (waiting.length > 1) setQueueOpen((value) => !value);
         }}
-        onRevealWaiting={() => onFilters({ ...EMPTY_FILTERS, range: "all", status: "waiting" })}
+        onRevealWaiting={() => onFilters({ ...EMPTY_FILTERS, range: "all", status: "all" })}
         zoom={zoom}
         onZoomIn={() => void flow.zoomIn()}
         onZoomOut={() => void flow.zoomOut()}
@@ -308,10 +310,10 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
         onSelectSession={inspect}
       />
       {queueOpen && waiting.length > 1 && (
-        <div className="canvas-attention-queue" role="list" aria-label="Input requests">
+        <div className="canvas-attention-queue" role="list" aria-label="Needs attention">
           {waiting.map((session) => (
             <button key={session.id} type="button" role="listitem" onClick={() => inspect(session.id)}>
-              {session.title} · {session.project_name}
+              <strong>{attention(session)}</strong> · {session.title} · {session.project_name}
             </button>
           ))}
         </div>
@@ -362,7 +364,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
         </div>}
       </div>
       {selected ? (
-        <Inspector session={selected} snapshot={snapshot} onClose={closeInspector} onInspect={inspect} />
+        <Inspector treeCost={costs.get(selected.id)} session={selected} snapshot={snapshot} onClose={closeInspector} onInspect={inspect} />
       ) : (
         <p className="canvas-status" role="status">
           {snapshot.sessions.length === 0

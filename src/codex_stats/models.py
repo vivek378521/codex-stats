@@ -294,6 +294,7 @@ class SessionDetails:
     last_turn_at: datetime | None = None
     title: str | None = None
     consecutive_calls: int = 0
+    request_times: tuple[int | None, ...] = ()
 
     def fresh_input_tokens(self) -> int:
         raw = self.input_tokens or 0

@@ -684,3 +684,4 @@ html[data-theme="dark"] .status-pill.status-done { background: #1e4c3f; color: #
 .session-card.status-repeating { border-color:#a36de2; }
 html[data-theme="dark"] .status-pill.status-repeating { background:#40245d; color:#e2c0ff; }
 html[data-theme="dark"] .canvas-shell .is-repeating { color:#e2c0ff; }
+.canvas-attention-queue { max-height:60%; overflow:auto; overflow-wrap:anywhere; }

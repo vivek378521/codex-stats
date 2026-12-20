@@ -108,6 +108,7 @@ def _session_snapshot(
         cost_basis=cost_basis,
         revision=1,
         requests=detail.request_count,
+        request_times=detail.request_times,
         tool_count=len(detail.tool_calls),
         tool_errors=sum(call.is_error for call in detail.tool_calls),
         recent_tools=tuple((call.name[:48], call.status) for call in detail.tool_calls[-100:]),

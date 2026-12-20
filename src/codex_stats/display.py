@@ -1807,7 +1807,6 @@ def format_dashboard_html(
     body[data-view="canvas"] .window,
     body[data-view="canvas"] .personal-section,
     body[data-view="canvas"] .hero,
-    body[data-view="canvas"] .source-health,
     body[data-view="canvas"] .footer {{ display: none !important; }}
     body[data-view="canvas"] [data-export-menu],
     body[data-view="canvas"] [data-action="copy-summary"],
@@ -1819,23 +1818,24 @@ def format_dashboard_html(
     <div class="mast-inner">
       <div class="wordmark"><span aria-hidden="true"></span>codex-stats</div>
             <div class="view-tabs" role="group" aria-label="View mode">
-              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Summary</button>
-              <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">{icon("Graphs")}Graphs</button>
-              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}Stats</button>
+              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Overview</button>
               <button class="view-button" type="button" data-view-button="canvas" aria-pressed="false" aria-keyshortcuts="C">{icon("Canvas")}Canvas</button>
+              <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">{icon("Graphs")}Analytics</button>
+              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}Explorer</button>
             </div>
         <div class="actions">
           <div class="action-group">
             <button class="action-button" type="button" aria-label="Dark mode" title="Toggle dark mode" data-theme-switch>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
             </button>
-            <button class="action-button" type="button" data-insights>{icon("Bars")}Insights</button>
-            {wrapped_button}
-            <button class="action-button" type="button" data-action="copy-summary" title="Copy Summary" aria-label="Copy Summary">{icon("Copy")}</button>
-            {leaderboard_button}
+            <button class="action-button" type="button" data-settings>Settings</button>
             <div class="export-wrap">
-              <button class="action-button" type="button" data-action="toggle-export">{icon("Export")}Export</button>
+              <button class="action-button" type="button" data-action="toggle-export">{icon("Export")}Share</button>
               <div class="export-menu" data-export-menu>
+                {wrapped_button}
+                {leaderboard_button}
+                <button class="export-item" type="button" data-action="copy-summary"><strong>Copy Summary</strong></button>
+                <button class="export-item" type="button" data-share-card><strong>PNG card or README badge</strong></button>
                 <button class="export-item" type="button" data-action="pdf">
                   <strong>Download PDF</strong>
                   <span>Best for printing or sending the active view as a full report.</span>
@@ -1879,6 +1879,7 @@ def format_dashboard_html(
         <select data-source aria-label="Source">{scope_options}</select>
         <div class="range-tabs" role="group" aria-label="Time window">{range_buttons}</div>
       </div>
+      <button class="tab-button" type="button" data-insights>{icon("Bars")} Compare agents and models · All agents</button>
       {demo_note}
       {config_error_html}
       {budget_html}
@@ -1889,8 +1890,15 @@ def format_dashboard_html(
             <span class="search-icon" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
             </span>
-            <input class="search-input" type="search" data-dashboard-search placeholder="Filter sessions, projects, models" aria-label="Filter dashboard rows">
+            <input class="search-input" type="search" data-dashboard-search placeholder="Filter sessions, projects, models, requests" aria-label="Filter dashboard rows">
           </label>
+      <details class="advanced" id="request-index" hidden>
+        <summary>Individual requests</summary>
+        <p>Recorded request times for sessions started in this range · local time · no prompt text</p>
+        <div class="table-wrap"><table><thead><tr><th>Request</th><th>Time</th><th>Project</th>
+          <th>Agent</th><th>Model</th><th>Session</th></tr></thead><tbody></tbody></table></div>
+        <button class="tab-button" type="button">Show more</button>
+      </details>
       {recent_commits_html}
       <p class="print-note" data-print-note>PDF export prints the active tab as a report.</p>
     </section>
@@ -1899,9 +1907,15 @@ def format_dashboard_html(
       <div class="canvas-mount" data-canvas-mount></div>
     </section>
     {personal_sections}
-    {source_health_html}
+
     <div class="footer">Generated by codex-stats</div>
   </main>
+  <dialog id="settings" aria-label="Settings">
+    <form method="dialog"><button class="tab-button">Close</button></form>
+    <h2>Settings</h2>
+    <label>Overview layout <select id="arrange"><option value="standard">Standard</option><option value="chart">Metrics and chart</option><option value="numbers">Metrics only</option></select></label>
+    {source_health_html}
+  </dialog>
   {policy_dialog}
   {leaderboard_dialog}
   {wrapped_dialog}
@@ -1916,6 +1930,16 @@ def format_dashboard_html(
     const windows = Array.from(document.querySelectorAll(".window"));
     const exportWrap = document.querySelector(".export-wrap");
     const exportMenu = document.querySelector("[data-export-menu]");
+    document.querySelector("[data-settings]").onclick = () => document.querySelector("#settings").showModal();
+    exportMenu.addEventListener("click", event => {{
+      if (event.target.closest("button")) exportMenu.classList.remove("is-open");
+    }});
+    document.addEventListener("keydown", event => {{
+      if (event.key === "Escape" && exportMenu.classList.contains("is-open")) {{
+        exportMenu.classList.remove("is-open");
+        document.querySelector('[data-action="toggle-export"]').focus();
+      }}
+    }});
     const printNote = document.querySelector("[data-print-note]");
     const copyFeedback = document.querySelector("[data-copy-feedback]");
     const searchInput = document.querySelector("[data-dashboard-search]");
@@ -2075,11 +2099,16 @@ def format_dashboard_html(
     }}
 
     function applySearch() {{
-      const query = (searchInput?.value || "").trim().toLowerCase();
+      const query = activeView === "stats" ? (searchInput?.value || "").trim().toLowerCase() : "";
       const active = activeSection();
       if (!active) return;
-      active.querySelectorAll("tbody tr, .project-card, .history-row, .session-row").forEach((row) => {{
-        row.hidden = Boolean(query) && !row.textContent.toLowerCase().includes(query);
+      updateRequests(query);
+      active.querySelectorAll("tbody tr:not(.session-expansion), .project-card, .history-row, .session-row").forEach((row) => {{
+        const text = row.textContent + " " + (row.dataset.sessionId || "");
+        row.hidden = Boolean(query) && !text.toLowerCase().includes(query);
+        if (row.matches(".session-row") && row.nextElementSibling?.matches(".session-expansion")) {{
+          row.nextElementSibling.hidden = row.hidden || row.getAttribute("aria-expanded") !== "true";
+        }}
       }});
     }}
 
@@ -2096,6 +2125,7 @@ def format_dashboard_html(
     function setActiveView(view) {{
       activeView = view;
       document.body.dataset.view = view;
+      applySearch();
       window.__codexStatsEnsureCanvas?.(view === "canvas");
       showInsights();
       viewButtons.forEach((button) => {{
@@ -3845,6 +3875,47 @@ def _format_commit_session(session: CommitSession) -> str:
     """
 
 
+def _changes(window: DashboardWindow) -> str:
+    current, prior = window.summary, window.comparison.previous
+    if not current.sessions:
+        return ""
+    items = []
+    if window.key != "all" and prior.sessions:
+        cost = _format_project_cost_change(window)
+        if cost:
+            items.append(cost)
+        elif abs(window.comparison.cost_delta_usd) >= 0.005:
+            items.append(
+                f"<details><summary>Spend changed by ${window.comparison.cost_delta_usd:+,.2f}</summary>"
+                f"{escape(prior.label)} · ${prior.estimated_cost_usd:,.2f} → "
+                f"{escape(current.label)} · ${current.estimated_cost_usd:,.2f}</details>"
+            )
+        if current.cache_ratio is not None and prior.cache_ratio is not None and abs(
+            current.cache_ratio - prior.cache_ratio
+        ) >= 0.01:
+            items.append(
+                f"<details><summary>Cache reuse {prior.cache_ratio:.1%} → {current.cache_ratio:.1%}</summary>"
+                f"{escape(prior.label)} · {prior.cached_input_tokens:,} cached tokens → "
+                f"{escape(current.label)} · {current.cached_input_tokens:,} cached tokens</details>"
+            )
+    top = sorted(window.top_sessions, key=lambda row: row.total_tokens, reverse=True)[:3]
+    if top and len(top) < current.sessions and current.total_tokens:
+        share = sum(row.total_tokens for row in top) / current.total_tokens
+        if 0.4 <= share <= 1:
+            rows = "".join(
+                f"<li>{escape(row.project_name)} · {escape(row.session_id)} · {row.total_tokens:,} tokens</li>"
+                for row in top
+            )
+            items.append(
+                f"<details><summary>{len(top)} of {current.sessions} sessions used {share:.0%} of tokens"
+                f"</summary><ul>{rows}</ul></details>"
+            )
+    if not items:
+        return ""
+    heading = "What changed?" if prior.sessions and window.key != "all" else "Usage highlights"
+    return f'<section class="changes"><h3>{heading}</h3>{"".join(items)}</section>'
+
+
 def _format_project_cost_change(window: DashboardWindow) -> str:
     change = window.project_cost_change
     if change is None:
@@ -4008,15 +4079,21 @@ def _format_dashboard_window_section(
             </div>
           </div>
         """
-    summary_body = overview(window) + _format_project_cost_change(window) + comparison(window)
+    compare = comparison(window)
+    if compare:
+        compare = f'<details class="advanced"><summary>Compare projects</summary>{compare}</details>'
+    summary_body = overview(window, _changes(window)) + compare
+    empty = " is-empty" if not window.summary.sessions else ""
+    no_prior = " no-prior" if window.key == "all" or not window.comparison.previous.sessions else ""
     return f"""
     <section class="window{' is-active' if is_active else ''}" data-window="{escape(window.key)}" data-scope="{escape(scope_key)}">
-      <div class="grid">
+      <div class="grid{empty}{no_prior}">
         <section class="panel usage-summary">
           <h2 class="sr-only">{escape(scope_label)} · {escape(window.label)}</h2>
           {summary_body}
         </section>
-        <section class="panel hero-panel" data-view="stats">
+        <details class="panel hero-panel" data-view="stats">
+          <summary>Session and usage statistics</summary>
           <p class="section-kicker">Start Here</p>
           <div class="window-title">
             <div>
@@ -4053,11 +4130,11 @@ def _format_dashboard_window_section(
               <strong class="value">{escape(_fmt_percent(window.summary.cache_ratio))}</strong>
             </div>
           </div>
-        </section>
+        </details>
 
         {_format_visual_summary(window)}
 
-        <section class="panel" data-view="stats">
+        <section class="panel period-comparison" data-view="stats">
           <div class="section-header">
             <div>
               <p class="section-kicker">Biggest Change</p>
@@ -4210,7 +4287,7 @@ def _format_dashboard_window_section(
           </div>
         </section>
 
-        <section class="panel" data-view="stats">
+        <section class="panel project-lookup" data-view="stats">
           <div class="section-header">
             <div>
               <p class="section-kicker">Go Deeper</p>
@@ -4220,15 +4297,15 @@ def _format_dashboard_window_section(
           {project_drilldown_html}
         </section>
 
-        <section class="panel" data-view="stats">
+        <section class="panel session-lookup" data-view="stats">
           <div class="section-header">
             <div>
               <p class="section-kicker">Details</p>
               <h2>Projects, Sessions, and History</h2>
             </div>
-            <button class="detail-toggle" type="button" data-toggle-details="details-{escape(scope_key)}-{escape(window.key)}" aria-expanded="false">Show details</button>
+            <button class="detail-toggle" type="button" data-toggle-details="details-{escape(scope_key)}-{escape(window.key)}" aria-expanded="true">Hide details</button>
           </div>
-          <div class="detail-section" id="details-{escape(scope_key)}-{escape(window.key)}" hidden>
+          <div class="detail-section" id="details-{escape(scope_key)}-{escape(window.key)}">
             <div class="split">
               <div>
                 <div class="section-header">

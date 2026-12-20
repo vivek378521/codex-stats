@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.32.0] - 2026-12-20
+
+- Navigate between Overview, Canvas, Analytics and Explorer. Find exports in Share and layout preferences and data sources in Settings.
+- Expand Overview findings to inspect project spending, cache reuse and token-heavy sessions. Jump to the monthly forecast when projected spend exceeds the budget.
+- Review waiting, repeating, failed and long-running sessions in the Canvas attention queue. Inspect estimated costs across linked agents and replay recorded session events.
+- Search individual Codex and Claude Code request times in Explorer without indexing prompt text.
+
 ## [1.31.0] - 2026-12-19
 
 - Canvas marks ten consecutive matching calls as Repeating. Inspect the count, replay recent calls, review activity and enable browser alerts for input requests.

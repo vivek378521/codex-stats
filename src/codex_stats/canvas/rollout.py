@@ -30,6 +30,7 @@ class Rollout:
     question: str | None = None
     title: str | None = None
     requests: int = 0
+    request_times: list[int | None] = field(default_factory=list)
     usage: dict[str, Any] = field(default_factory=dict)
     streak: CallStreak = field(default_factory=CallStreak)
     calls: list[ToolCall] = field(default_factory=list)
@@ -83,6 +84,7 @@ class Rollout:
         if event == "user_message":
             self.streak = CallStreak()
             self.requests += 1
+            self.request_times.append(int(at.timestamp()) if at else None)
             if self.title is None:
                 self.title = make_session_title(data.get("message"))
             self.question = None
@@ -124,6 +126,7 @@ class Rollout:
             session=replace(record, updated_at=max(record.updated_at, self.latest or record.updated_at)),
             started_at=self.started or record.created_at,
             request_count=self.requests,
+            request_times=tuple(self.request_times),
             input_tokens=_count(self.usage.get("input_tokens")),
             output_tokens=_count(self.usage.get("output_tokens")),
             cached_input_tokens=_count(self.usage.get("cached_input_tokens")),

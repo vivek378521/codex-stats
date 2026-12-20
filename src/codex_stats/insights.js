@@ -1,3 +1,11 @@
+const arrange = document.querySelector("#arrange");
+try { arrange.value = localStorage.getItem("summary-layout") || "standard"; } catch {}
+document.body.dataset.layout = arrange.value;
+arrange.onchange=()=>{
+  document.body.dataset.layout = arrange.value;
+  try { localStorage.setItem("summary-layout",arrange.value); } catch {}
+  window.dispatchEvent(new Event("resize"));
+};
 const refresh = document.querySelector("#refresh-report");
 if (document.querySelector("[data-canvas-mount][data-live]")) {
   refresh.hidden = false;
@@ -16,6 +24,7 @@ if (document.querySelector("[data-canvas-mount][data-live]")) {
 }
 const open = document.querySelector("[data-insights]");
 if (!facts.rows) {
+  document.querySelector("[data-share-card]").remove();
   open.remove();
   return;
 }
@@ -41,7 +50,7 @@ dialog.innerHTML = `
   <small>Cards and badges include totals for the selected period and project. Names, paths and prompts are omitted.</small>
   <canvas width="1200" height="630" aria-label="Private report card"></canvas>
   <div id="private-live" hidden></div>
-  <label>Summary layout <select id="arrange"><option value="standard">Standard</option><option value="chart">Metrics and chart</option><option value="numbers">Metrics only</option></select></label>`;
+`;
 document.body.append(dialog);
 const find = id => dialog.querySelector("#"+id);
 const period = find("period"), workspace = find("workspace"), group = find("group");
@@ -193,16 +202,17 @@ find("save-card").onclick=()=>{
   draw.finish();
   card.toBlob(blob=>download(blob,"codex-stats.png"));
 };
-const arrange = find("arrange");
-try { arrange.value = localStorage.getItem("summary-layout") || "standard"; } catch {}
-document.body.dataset.layout = arrange.value;
-arrange.onchange=()=>{
-  document.body.dataset.layout = arrange.value;
-  try { localStorage.setItem("summary-layout",arrange.value); } catch {}
-  window.dispatchEvent(new Event("resize"));
-};
 dialog.onchange=render;
-open.onclick=()=>{render();dialog.showModal();};
+open.onclick=()=>{
+  period.value = ({day:"1",week:"7",month:"30",all:"all"})[document.querySelector("[data-window-button].is-active")?.dataset.windowButton] || "7";
+  render();
+  dialog.showModal();
+  dialog.scrollTop = 0;
+};
+document.querySelector("[data-share-card]").onclick=()=>{
+  open.click();
+  find("save-card").focus();
+};
 find("dismiss").onclick=()=>dialog.close();
 find("present").onclick=()=>{
   dialog.classList.add("private");

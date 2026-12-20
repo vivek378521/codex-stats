@@ -126,3 +126,58 @@ for (const button of document.querySelectorAll("[data-open-projects]")) {
     project?.closest(".panel").scrollIntoView();
   };
 }
+
+// Use the same session snapshot as Canvas, without mounting the graph.
+let requestVersion = 0;
+async function updateRequests(query) {
+  const version = ++requestVersion;
+  const panel = document.getElementById("request-index");
+  panel.hidden = true;
+  if (activeView !== "stats") return;
+  let snapshot = canvasSnapshot;
+  if (typeof snapshot === "string") {
+    try {
+      canvasLoading ??= unpackCanvas(snapshot);
+      snapshot = await canvasLoading;
+    } catch { return; }
+    if (version !== requestVersion) return;
+  }
+  const start = new Date(snapshot.generated_at);
+  start.setHours(0,0,0,0);
+  start.setDate(start.getDate() - ({day:0, week:6, month:29}[activeWindow] ?? 0));
+  const sessions = snapshot.sessions.filter(s =>
+    s.request_times?.length && (activeScope === "overview" || s.source === activeScope) &&
+    (activeWindow === "all" || Date.parse(s.created_at) >= start.getTime()));
+  if (!sessions.length) return;
+  panel.hidden = false;
+  const body = panel.querySelector("tbody");
+  const more = panel.querySelector("button");
+  function* matches() {
+    for (const s of sessions) {
+      for (let i = s.request_times.length - 1; i >= 0; i--) {
+        const stamp = s.request_times[i];
+        const cells = ["#" + (i+1), stamp === null ? "Unknown" : new Date(stamp*1000).toLocaleString(),
+          s.project_name, s.source_label, s.model || "Unknown", s.id];
+        if (!query || cells.join(" ").toLowerCase().includes(query)) yield cells;
+      }
+    }
+  }
+  const rows = matches();
+  function append() {
+    for (let n = 0; n < 50; n++) {
+      const {value,done} = rows.next();
+      if (done) {
+        more.hidden = true;
+        if (!body.rows.length) body.insertRow().insertCell().textContent = "No matching requests";
+        break;
+      }
+      const row = body.insertRow();
+      for (const cell of value) row.insertCell().textContent = cell;
+    }
+  }
+  body.replaceChildren();
+  more.hidden = false;
+  more.onclick = append;
+  panel.ontoggle = () => { if (panel.open && !body.rows.length) append(); };
+  if (panel.open) append();
+}
