@@ -1,0 +1,267 @@
+"""Local Canvas-owned interactive harnesses. Never persist terminal traffic."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+import secrets
+import shutil
+import signal
+import subprocess
+import threading
+from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+from .monitor import LiveIndex
+
+HARNESS = {
+    "codex": "Codex",
+    "claude": "Claude Code",
+    "opencode": "OpenCode",
+    "hermes": "Hermes",
+    "dsh": "DeepSeek Harness",
+}
+LIMIT = 1024 * 1024
+
+
+def executable(name: str) -> str | None:
+    if os.name != "posix" or name not in HARNESS:
+        return None
+    path = os.environ.get("PATH", os.defpath).split(os.pathsep)
+    path.extend(str(Path.home() / p) for p in (".local/bin", ".opencode/bin", ".bun/bin"))
+    path.extend(["/opt/homebrew/bin", "/usr/local/bin"])
+    return shutil.which(name, path=os.pathsep.join(p for p in path if os.path.isabs(p)))
+
+
+def auth(name: str, binary: str) -> str:
+    if name not in ("codex", "claude"):
+        return "Sign-in handled by harness"
+    try:
+        args = ["login", "status"] if name == "codex" else ["auth", "status", "--json"]
+        check = subprocess.run(
+            [binary, *args], capture_output=True, stdin=subprocess.DEVNULL, cwd=Path.home(), timeout=4
+        )
+        if name == "claude":
+            return "Signed in" if json.loads(check.stdout)["loggedIn"] else "Sign in on launch"
+        if check.returncode == 0:
+            return "Signed in"
+        if b"Not logged in" in check.stdout + check.stderr:
+            return "Sign in on launch"
+    except (OSError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError):
+        pass
+    return "Status unknown"
+
+
+class Terminal:
+    def __init__(self, name: str, directory: str, model: str):
+        import termios
+
+        binary = executable(name)
+        cwd = Path(directory).expanduser()
+        if not binary or not cwd.is_absolute() or not cwd.is_dir():
+            raise ValueError("Choose an installed harness and an existing absolute project directory.")
+        if model and (name == "dsh" or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:@+-]{0,199}", model)):
+            raise ValueError("Check the model ID or leave it blank for the harness default.")
+        args = [binary]
+        if model:
+            args.extend(["--model", model])
+        self.info = dict(
+            id=secrets.token_hex(12),
+            name=name,
+            directory=str(cwd),
+            model=model,
+            project=sha256(str(cwd.resolve()).encode("utf-8", "surrogatepass")).hexdigest()[:24],
+            started=datetime.now(UTC).isoformat(),
+            label=HARNESS[name],
+        )
+        self.existing: set[str] = set()
+        self.session: str | None = None
+        if name == "claude":
+            session_id = str(uuid4())
+            args.extend(["--session-id", session_id])
+            self.session = f"claude:{session_id}"
+        self.lock = threading.Lock()
+        self.output = bytearray()
+        self.offset = 0
+        self.rows, self.cols = 28, 90
+        master, slave = os.openpty()
+        self.master = master
+        try:
+            termios.tcsetwinsize(slave, (self.rows, self.cols))
+            # Reopen the slave after setsid to acquire a controlling terminal.
+            # Only the fixed script is parsed. User values are positional arguments.
+            self.process = subprocess.Popen(
+                ["/bin/sh", "-c", 'tty=$1; shift; exec "$@" <"$tty" >"$tty" 2>&1', "canvas", os.ttyname(slave), *args],
+                cwd=cwd,
+                start_new_session=True,
+                stdin=slave,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env={**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"},
+            )
+        except BaseException:
+            os.close(master)
+            raise
+        finally:
+            os.close(slave)
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self) -> None:
+        try:
+            while chunk := os.read(self.master, 32768):
+                with self.lock:
+                    self.output.extend(chunk)
+                    self.offset += len(chunk)
+                    del self.output[:-LIMIT]
+        except OSError:
+            pass  # Linux returns EIO when the slave closes.
+        finally:
+            with self.lock:
+                os.close(self.master)
+                self.master = -1
+            self.process.wait()
+
+    def snapshot(self, cursor: int) -> dict[str, Any]:
+        with self.lock:
+            start = max(0, self.offset - len(self.output))
+            data = self.output[max(0, cursor - start) :]
+            return dict(
+                **self.info,
+                session=self.session,
+                exit=self.process.poll(),
+                rows=self.rows,
+                cols=self.cols,
+                cursor=self.offset,
+                data=base64.b64encode(data).decode("ascii"),
+            )
+
+    def send(self, data: str, rows: int, cols: int) -> None:
+        import termios
+
+        with self.lock:
+            if self.master < 0 or self.process.poll() is not None:
+                raise ValueError("Terminal has exited.")
+            if rows and cols:
+                self.rows, self.cols = min(500, max(2, rows)), min(600, max(10, cols))
+                termios.tcsetwinsize(self.master, (self.rows, self.cols))
+            fd = os.dup(self.master)
+        try:
+            pending = data.encode()
+            while pending:
+                pending = pending[os.write(fd, pending) :]
+        finally:
+            os.close(fd)
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            try:
+                os.killpg(self.process.pid, signal.SIGHUP)
+                self.process.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                os.killpg(self.process.pid, signal.SIGKILL)
+                self.process.wait()
+            except ProcessLookupError:
+                pass
+
+
+class Terminals:
+    def __init__(self, index: LiveIndex) -> None:
+        self.index = index
+        self.version = -1
+        self.lock = threading.Lock()
+        self.items: dict[str, Terminal] = {}
+
+    def link_sessions(self) -> None:
+        # Match only newly recorded top-level sessions. Keep links stable across
+        # browser refreshes and never assign the same history to two terminals.
+        with self.index.condition:
+            if self.index.version == self.version:
+                return
+            self.version = self.index.version
+            rows = self.index.rows.copy()
+        claimed = {t.session for t in self.items.values() if t.session}
+        for terminal in reversed(self.items.values()):
+            if terminal.session or terminal.process.poll() is not None:
+                continue
+            info = terminal.info
+            started = datetime.fromisoformat(info["started"]).replace(microsecond=0)
+            candidates = [
+                row["id"]
+                for row in rows.get(info["name"], {}).values()
+                if row["project_key"] == info["project"]
+                and not row["is_subagent"]
+                and row["id"] not in terminal.existing
+                and row["id"] not in claimed
+                and row["created_at"]
+                and datetime.fromisoformat(row["created_at"]) >= started
+            ]
+            if len(candidates) == 1:
+                terminal.session = candidates[0]
+                terminal.existing.clear()
+                claimed.add(terminal.session)
+
+    def running(self) -> bool:
+        with self.lock:
+            return any(t.process.poll() is None for t in self.items.values())
+
+    def close(self) -> None:
+        with self.lock:
+            for t in self.items.values():
+                t.stop()
+            self.items.clear()
+
+    def request(self, body: dict[str, Any]) -> Any:
+        action = body["action"]
+        if action == "folders":
+            folder = Path(body["directory"]).expanduser()
+            if not folder.is_absolute() or not folder.is_dir():
+                raise ValueError("Enter an existing absolute directory to browse.")
+            return dict(
+                directory=str(folder),
+                parent=str(folder.parent),
+                folders=sorted(p.name for p in folder.iterdir() if not p.name.startswith(".") and p.is_dir()),
+            )
+        if action == "options":
+            return dict(
+                directory=str(Path.home()),
+                tools=[
+                    dict(name=k, label=v, installed=bool(binary), status=auth(k, binary) if binary else "Unavailable")
+                    for k, v in HARNESS.items()
+                    for binary in [executable(k)]
+                ],
+            )
+        with self.lock:
+            if action == "start":
+                if len(self.items) >= 12:
+                    raise ValueError("Close a terminal before opening another.")
+                with self.index.condition:
+                    baseline = self.index.rows.get(body["name"], {})
+                terminal = Terminal(body["name"], body["directory"], body["model"])
+                if not terminal.session:
+                    terminal.existing = {
+                        key for key, row in baseline.items() if row["project_key"] == terminal.info["project"]
+                    }
+                self.version = -1
+                self.items[terminal.info["id"]] = terminal
+                return terminal.info
+            if action == "poll":
+                cursors = body["cursors"]
+                if not isinstance(cursors, dict):
+                    raise ValueError
+                if self.items:
+                    self.link_sessions()
+                return [t.snapshot(int(cursors.get(k, 0))) for k, t in self.items.items()]
+            terminal = self.items[body["id"]]
+            if action == "end":
+                terminal.stop()
+                del self.items[body["id"]]
+                return {}
+        if action != "input" or not isinstance(body.get("data"), str):
+            raise ValueError
+        terminal.send(body["data"], int(body.get("rows", 0)), int(body.get("cols", 0)))
+        return {}

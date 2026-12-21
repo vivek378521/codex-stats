@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-stats"
-version = "1.32.0"
+version = "1.33.0"
 description = "Local-first usage dashboard and leaderboard for AI coding agent sessions: tokens, cost and activity across Codex, OpenCode, Claude Code, Hermes and DeepSeek Harness, read straight from the databases those tools already keep on your machine."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,6 +12,7 @@ requires-python = ">=3.11"
 # zstd in the standard library; older interpreters need the third-party
 # package or every compressed dsh session is silently skipped.
 dependencies = [
+  "websockets>=15,<17",
   "zstandard>=0.22; python_version < '3.14'",
 ]
 # SPDX form (PEP 639). The License classifier is deliberately absent: setuptools

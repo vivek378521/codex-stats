@@ -8,7 +8,7 @@ const STATUS_LABEL: Record<StatusState, string> = {
   working: "Working",
   repeating: "Repeating",
   waiting: "Needs you",
-  done: "Done",
+  done: "Turn ended",
   failed: "Failed",
   unknown: "Unknown",
 };
@@ -60,26 +60,33 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
         <Avatar id={session.id} plain={data.plainAvatar} label={session.agent_name} />
         <div className="session-card-heading">
           <div className="session-identity">
-            <strong className="session-project" title={session.project_name}>{session.project_name}</strong>
+            <div className="session-project-line">
+              <strong className="session-project" title={session.project_name}>{session.project_name}</strong>
+            </div>
             <span className="session-agent">{session.agent_name}{session.is_subagent && " · Subagent"}</span>
           </div>
           <span className={`status-pill status-${state}`}>
-            <span aria-hidden="true">{STATUS_SYMBOL[state]}</span> {STATUS_LABEL[state]}
+            <span aria-hidden="true">{STATUS_SYMBOL[state]}</span> {session.openTerminal && (state==="unknown" || state==="done") ? "Idle" : STATUS_LABEL[state]}
           </span>
         </div>
       </div>
       <h3 className="session-title" title={session.title}>{session.title}</h3>
       {zoom >= 0.5 && (
         <p className="session-action">
+          {session.openTerminal ? (
+            <button className="nodrag terminal-open" type="button"
+              aria-label={`Open running terminal for ${session.project_name}`}
+              onClick={e=>{e.stopPropagation(); session.openTerminal?.();}}>▶ Open terminal</button>
+          ) : <>
           {session.latest_action !== "Not recorded" && <span className="session-action-label">Last tool · </span>}
-          {action}{state === "repeating" && " ×" + session.status.evidence.count} · {formatElapsed(session.duration_seconds, session.updated_at)}
+          {action}{state === "repeating" && " ×" + session.status.evidence.count} · {formatElapsed(session.duration_seconds, session.updated_at)}</>}
         </p>
       )}
       <div className="session-meta">
-        <span title={session.model ?? undefined}>{session.model || "Model not recorded"}</span>
-        <span>{formatCount(session.total_tokens)} tokens
+        <span title={session.model ?? undefined}>{session.model || (session.openTerminal ? "Harness default" : "Model not recorded")}</span>
+        {session.pendingUsage ? <span>Waiting for usage</span> : <span>{formatCount(session.total_tokens)} tokens
           {session.cost_usd != null && " · $" + session.cost_usd.toFixed(2)}
-          {session.treeCost && " · Tree " + session.treeCost}</span>
+          {session.treeCost && " · Tree " + session.treeCost}</span>}
       </div>
       <button
         type="button"

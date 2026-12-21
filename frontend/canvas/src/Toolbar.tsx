@@ -122,7 +122,7 @@ function ToolbarComponent({
                 {["working", "repeating", "waiting", "done", "failed", "unknown"].filter(status =>
                   status === filters.status || snapshot.sessions.some(item => item.status.state === status)
                 ).map((status) => (
-                  <option key={status} value={status}>{status[0].toUpperCase() + status.slice(1)}</option>
+                  <option key={status} value={status}>{status === "done" ? "Turn ended" : status[0].toUpperCase() + status.slice(1)}</option>
                 ))}
               </select>
             </label>
@@ -167,7 +167,7 @@ function ToolbarComponent({
         {stale && <p className="canvas-coverage">Showing the last update. {snapshot.mode === "offline" ? "Rerun codex-stats to reconnect." : "Trying to reconnect…"}</p>}
         {snapshot.mode === "live" && (latest ? (
           <button className="canvas-latest" onClick={() => onSelectSession(latest.id)}>
-            Latest activity · {latest.project_name} / {latest.title} · {latest.status.state} ↗
+            Latest activity · {latest.project_name} / {latest.title} · {latest.status.state === "done" ? "turn ended" : latest.status.state} ↗
           </button>
         ) : <span className="canvas-latest canvas-listening">Watching for local activity</span>)}
         {snapshot.coverage_note && <p className="canvas-coverage">{snapshot.coverage_note}</p>}

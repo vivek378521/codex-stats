@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.33.0] - 2026-12-21
+
+- Launch interactive coding agents from live Canvas on macOS and Linux. Choose a project and model, tile windows, or minimize a terminal to its session card.
+- Open a running terminal from its usage card. Review likely input requests with optional sound and desktop alerts. Closing the dashboard leaves managed agents running until they exit or you choose End session.
+- Steer an active Codex turn from the inspector when the local Codex daemon owns the thread. Canvas checks the turn ID before sending.
+- Recover conversations and request counts from newer Codex logs, filter setup messages, and distinguish a completed turn from a closed session.
+
 ## [1.32.0] - 2026-12-20
 
 - Navigate between Overview, Canvas, Analytics and Explorer. Find exports in Share and layout preferences and data sources in Settings.

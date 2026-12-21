@@ -8,6 +8,7 @@ from io import StringIO
 from pathlib import Path
 from typing import Any
 
+from ..codex_dialogue import CodexDialogue
 from ..dsh_ingest import _read_log_text
 
 
@@ -25,10 +26,6 @@ def _text(value: object) -> str:
 
 def _message(source: str, event: dict[str, Any]) -> tuple[str, str]:
     kind = event.get("type")
-    if source == "codex" and kind == "event_msg":
-        data = event.get("payload")
-        if isinstance(data, dict) and data.get("type") in ("user_message", "agent_message"):
-            return ("user" if data["type"] == "user_message" else "assistant", _text(data.get("message")))
     if source == "claude" and kind in ("user", "assistant") and not event.get("isMeta"):
         message = event.get("message")
         if isinstance(message, dict):
@@ -45,6 +42,7 @@ def messages(source: str, path: Path, root: Path, before: int | None = None) -> 
     if source not in ("codex", "claude", "dsh") or not path.resolve().is_relative_to(root.resolve()):
         raise ValueError("Unavailable transcript")
     page: deque[dict[str, Any]] = deque(maxlen=30)
+    dialogue = CodexDialogue()
     count = 0
     with (
         StringIO(_read_log_text(path) or "") if source == "dsh" else path.open(encoding="utf-8", errors="replace")
@@ -58,7 +56,13 @@ def messages(source: str, path: Path, root: Path, before: int | None = None) -> 
                 continue
             if not isinstance(event, dict):
                 continue
-            role, text = _message(source, event)
+            if source == "codex":
+                data = event.get("payload")
+                if not isinstance(data, dict):
+                    continue
+                role, text = dialogue.read(event.get("type"), data) or ("", "")
+            else:
+                role, text = _message(source, event)
             if role and text.strip():
                 page.append({"role": role, "text": text.strip()[:4000]})
                 count += 1

@@ -34,7 +34,7 @@ The tree estimate includes the selected session and linked descendants across al
 
 Run `codex-stats` and select **Canvas**, or run `codex-stats --live` to land there directly.
 Look for **Live** in the toolbar. The command starts a private server on this machine,
-opens the dashboard and returns control to the terminal. Close the dashboard to stop
+opens the dashboard and returns control to the terminal. Once all terminal processes have exited, closing the dashboard stops
 monitoring after about a minute. Rerun the command if the worker has stopped.
 
 - Filter by harness, project, status or time. **Today** is the initial range. Pick **All Time** to browse older sessions while the live index fills in.
@@ -44,6 +44,24 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 - Choose **Latest activity** to inspect an update or **Needs you** for an outstanding request. Answer in the original harness. Silence or a successful tool call alone cannot establish completion.
 - Follow recorded parent links in Codex, nested Claude Code logs and supported OpenCode databases. Missing evidence produces **Unknown**. See [source capabilities](agent-canvas.md#source-adapters).
 - Select a card for usage, recent tool outcomes and errors. **Conversation** loads private text on demand for Codex, Claude Code and DeepSeek Harness. Keep it closed when recording a demo with real sessions.
+
+### Interactive agent windows
+
+On macOS or Linux, choose **＋ New agent** in live Canvas. Pick an installed harness, browse to a trusted project directory, and launch. Codex, Claude Code, OpenCode and Hermes accept a model ID or the harness default. Suggestions come from recorded sessions and may include unavailable models. For OpenCode use `provider/model`. DeepSeek Harness uses its own model settings. Codex and Claude Code report sign-in status when available. Other providers handle authentication inside the harness.
+
+Type in the embedded terminal just as you would in the CLI. The harness controls permissions, approvals, steering and interrupt keys. Drag the title bar, resize from the corner, maximize with **⛶**, or choose **Tile** with multiple windows open. **×** minimizes a window to its terminal card. Click the running agent’s card or **Open terminal** to restore the live terminal and give it instructions. Use ↗ for usage and tool details. The card shows token counts once Canvas links a recorded session. After the terminal exits, clicking the recorded card opens its inspector. Use the **Terminals** menu to find running windows hidden by filters or dismiss exited processes.
+
+Claude Code gets a session ID at launch. For other harnesses Canvas looks for a single new top-level session from the same harness and project created since launch. Concurrent launches in the same folder can make matching ambiguous or inaccurate. Check the terminal before sending input. Canvas can also steer an external Codex thread when the local Codex daemon reports that it owns the active turn. Other external sessions remain read-only.
+
+### Steering an existing Codex thread
+
+Open its card and choose **Conversation**. The inspector checks the local Codex connection while open. During an active turn, type a correction and select **Send instruction**. Canvas sends it once to the displayed thread and turn. If the turn changes, check the conversation before submitting a new instruction. **Turn ended** describes the last recorded turn. **Connected · Idle** means Codex still has the thread loaded. Start a new turn in the original app when idle.
+
+Conversation reads visible user and assistant text from the local log. The latest 30 messages appear first. Use **Older messages** to review history and **Latest messages** to resume following new replies. The text of each message is limited to 4,000 characters.
+
+Red cards flag likely prompts. Click **need input** to cycle through them. **Sound** and **Enable alerts** are optional. Terminal states use text on the current screen, so prompts can be missed and ordinary text can trigger an alert. Verify the request in the terminal before responding.
+
+**End session** terminates the process after confirmation. Closing the page leaves running terminals alive. Return to the same live dashboard URL in the same browser session to reconnect. A new dashboard command creates a separate worker. End agents before clearing cookies or quitting the browser. Each worker supports 12 terminals and retains up to 1 MiB of recent output per terminal in memory for reconnects. Older scrollback and screen layout may be incomplete after a refresh.
 
 The saved HTML and `codex-stats --snapshot` work offline. Their Canvas data excludes
 message bodies, prompt-derived task titles and raw tool arguments. Other dashboard tabs

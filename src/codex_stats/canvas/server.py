@@ -23,6 +23,7 @@ from ..leaderboard import LeaderboardSubmitServer
 from ..sources import _claude_projects_dir
 from .inspector import messages
 from .monitor import LiveIndex, Rows
+from .terminals import Terminals
 
 IDLE_SECONDS = 60
 MAX_LAYOUT = 512 * 1024
@@ -82,6 +83,8 @@ class CanvasServer(ThreadingHTTPServer):
         self.submit: LeaderboardSubmitServer | None = None
         self.refresh_lock = threading.Lock()
         self.index = LiveIndex(paths)
+        self.terminals = Terminals(self.index)
+        self.control_slots = threading.BoundedSemaphore(4)
         self.layout = paths.dashboard_file.with_name("canvas-layout.json")
         self.prefix = f"/dashboard-{secrets.token_hex(8)}/"
         self.launch_key = secrets.token_urlsafe(32).encode()
@@ -102,9 +105,10 @@ class CanvasServer(ThreadingHTTPServer):
         self.timeout = min(1, idle)
         self.index.start()
         try:
-            while time.monotonic() - self.last_seen < idle:
+            while time.monotonic() - self.last_seen < idle or self.terminals.running():
                 self.handle_request()
         finally:
+            self.terminals.close()
             self.index.stop.set()
             with self.index.condition:
                 self.index.condition.notify_all()
@@ -144,7 +148,51 @@ class Handler(BaseHTTPRequestHandler):
             and self.server.cookie in self.headers.get("Cookie", "").split("; ")
         )
 
+    def _control(self, body: dict[str, Any]) -> dict[str, Any]:
+        from .codex_control import control
+
+        key = body["id"]
+        with self.server.index.condition:
+            if key not in self.server.index.rows.get("codex", {}):
+                raise ValueError("Session unavailable.")
+        if not self.server.control_slots.acquire(blocking=False):
+            raise ValueError("Codex is busy. Try again.")
+        try:
+            thread = key.removeprefix("codex:")
+            home = self.server.index.paths.codex_home
+            if body["action"] == "status":
+                return control(home, thread)
+            if (
+                body["action"] != "steer"
+                or not isinstance(body.get("turn"), str)
+                or not isinstance(body.get("text"), str)
+            ):
+                raise ValueError
+            return control(home, thread, body["turn"], body["text"])
+        finally:
+            self.server.control_slots.release()
+
     def do_POST(self) -> None:
+        route = self.path.removeprefix(self.server.prefix)
+        if route in ("terminal", "codex-control"):
+            if not self._allowed(writing=True) or self.headers.get("X-Canvas") != route:
+                self.send_error(403)
+                return
+            try:
+                self.connection.settimeout(5)
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= MAX_LAYOUT:
+                    raise ValueError
+                body = json.loads(self.rfile.read(size))
+                if not isinstance(body, dict):
+                    raise ValueError
+                self.server.last_seen = time.monotonic()
+                result = self._control(body) if route == "codex-control" else self.server.terminals.request(body)
+            except (KeyError, TypeError, ValueError, OSError, RuntimeError, OverflowError, RecursionError) as exc:
+                message = str(exc) if type(exc) is ValueError and str(exc) else "Terminal request failed."
+                result = {"error": message}
+            self._send(_json(result))
+            return
         if self.path == self.server.prefix + "refresh":
             if not self._allowed(writing=True) or self.headers.get("X-Canvas") != "refresh":
                 self.send_error(403)
@@ -157,7 +205,9 @@ class Handler(BaseHTTPRequestHandler):
                 from ..display import format_dashboard_html
 
                 dashboard = _build_dashboard(self.server.paths)
-                submit = _start_leaderboard(dashboard) if 'data-action="submit-leaderboard"' in self.server.page else None
+                submit = (
+                    _start_leaderboard(dashboard) if 'data-action="submit-leaderboard"' in self.server.page else None
+                )
                 if submit:
                     submit.start()
                 try:

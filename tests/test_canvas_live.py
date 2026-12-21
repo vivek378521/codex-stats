@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sqlite3
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPConnection
@@ -19,6 +21,7 @@ from codex_stats.canvas.monitor import LiveIndex, SourceWatcher
 from codex_stats.canvas.rollout import Rollout
 from codex_stats.canvas.server import CanvasServer, _layout
 from codex_stats.canvas.status import infer_canvas_status
+from codex_stats.canvas.terminals import Terminals
 from codex_stats.config import Paths, PricingConfig
 
 
@@ -186,7 +189,8 @@ class LiveTests(unittest.TestCase):
         for index in range(10):
             rollout.consume(
                 {"type": "function_call", "name": "shell", "arguments": {"cmd": str(index)}},
-                "response_item", self.now,
+                "response_item",
+                self.now,
             )
         self.assertEqual(rollout.streak.count, 1)
         for index in range(10):
@@ -205,13 +209,33 @@ class LiveTests(unittest.TestCase):
         folder.mkdir(parents=True)
         watcher = self.watcher("claude")
         path = folder / "loop.jsonl"
+
         def event(i):
             block = {"type": "tool_use", "name": "Bash", "id": str(i), "input": {"command": "private-check"}}
-            return json.dumps({"type": "assistant", "timestamp": self.now.isoformat(), "cwd": "/repo",
-                               "message": {"content": [block]}}) + "\n"
+            return (
+                json.dumps(
+                    {
+                        "type": "assistant",
+                        "timestamp": self.now.isoformat(),
+                        "cwd": "/repo",
+                        "message": {"content": [block]},
+                    }
+                )
+                + "\n"
+            )
+
         path.write_text("".join(event(i) for i in range(9)))
-        done = json.dumps({"type": "assistant", "timestamp": self.now.isoformat(), "cwd": "/repo",
-                           "message": {"stop_reason": "end_turn", "content": []}}) + "\n"
+        done = (
+            json.dumps(
+                {
+                    "type": "assistant",
+                    "timestamp": self.now.isoformat(),
+                    "cwd": "/repo",
+                    "message": {"stop_reason": "end_turn", "content": []},
+                }
+            )
+            + "\n"
+        )
         (folder / "done.jsonl").write_text(done)
         first = watcher.poll()
         self.assertEqual(first["claude:loop"]["status"]["state"], "working")
@@ -274,6 +298,40 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(data["upsert"], [{"id": "new"}])
         self.assertEqual(index.changes({}, -1)[2]["reset"], ["codex"])
 
+    @unittest.skipUnless(os.name == "posix", "PTY terminals require POSIX")
+    def test_terminal_lifecycle_and_session_binding(self):
+        index = LiveIndex(self.paths)
+        terminals = Terminals(index)
+        self.addCleanup(terminals.close)
+        fake = self.home / "codex"
+        fake.write_text('#!/bin/sh\n[ "$1" = login ] && exit 0\nread reply\necho "answer=$reply"\nread again\n')
+        fake.chmod(0o700)
+        launch = dict(action="start", name="codex", directory=str(self.home), model="test-model")
+        with patch.dict(os.environ, {"PATH": str(self.home)}):
+            with patch("codex_stats.canvas.terminals.HARNESS", {"codex": "Codex"}):
+                self.assertEqual(terminals.request({"action": "options"})["tools"][0]["status"], "Signed in")
+            with self.assertRaises(ValueError):
+                terminals.request({**launch, "model": "--invalid"})
+            info = terminals.request(launch)
+        self.assertTrue(terminals.running())
+        poll = dict(action="poll", cursors={})
+        self.assertIsNone(terminals.request(poll)[0]["session"])
+        row = dict(id="codex:live", project_key=info["project"], created_at=info["started"], is_subagent=False)
+        index.rows["codex"] = {"codex:live": row, "codex:child": dict(row, id="codex:child", is_subagent=True)}
+        index.version += 1
+        terminals.request(dict(action="input", id=info["id"], data="yes\r", rows=24, cols=80))
+        deadline = time.monotonic() + 5
+        while True:
+            current = terminals.request(poll)[0]
+            if b"answer=yes" in base64.b64decode(current["data"]):
+                break
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(0.02)
+        self.assertEqual(current["session"], "codex:live")
+        self.assertEqual(current["cols"], 80)
+        terminals.request(dict(action="end", id=info["id"]))
+        self.assertEqual(terminals.request(poll), [])
+
     def test_private_server_handshake_layout_and_idle_shutdown(self):
         server = CanvasServer(self.paths, "<div data-canvas-mount></div>", canvas_first=True)
         thread = threading.Thread(target=server.run, args=(0.6,), daemon=True)
@@ -300,6 +358,15 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(request("GET", route + "messages?id=unknown", **headers)[0], 404)
         self.assertIn(b"data-live", request("GET", route, **headers)[1])
         self.assertEqual(request("PUT", route + "layout", b"{}", **headers)[0], 400)
+        terminal = route + "terminal"
+        poll = b'{"action":"poll","cursors":{}}'
+        control = {**headers, "X-Canvas": "terminal"}
+        self.assertEqual(request("POST", terminal, poll, **headers)[0], 403)
+        for field in ("Cookie", "Origin", "X-Canvas"):
+            self.assertEqual(request("POST", terminal, poll, **{**control, field: "invalid"})[0], 403)
+        self.assertEqual(request("POST", terminal, poll, **control), (200, b"[]"))
+        bad = json.dumps(dict(action="start", name="/bin/sh", directory=str(self.home), model=""))
+        self.assertIn("error", json.loads(request("POST", terminal, bad, **control)[1]))
         data = b'{"version":1,"positions":{"session:a":{"x":1,"y":2}}}'
         self.assertEqual(request("PUT", route + "layout", data, **headers)[0], 200)
         self.assertIn(b"data-layout", request("GET", route, **headers)[1])

@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from .codex_dialogue import CodexDialogue
 from .config import Paths
 from .models import (
     CACHED_WITHIN_INPUT,
@@ -196,6 +197,7 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
     call_outputs: dict[str, object] = {}
     last_context_tokens: int | None = None
     active_turn: str | None = None
+    dialogue = CodexDialogue()
 
     with path.open("r", encoding="utf-8") as handle:
         for raw_line in handle:
@@ -227,13 +229,13 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
             payload_type = payload.get("type")
             edits.extend(_edits_from_event(payload_type, payload))
 
-            if (
-                event_type == "response_item"
-                and payload_type == "message"
-                and payload.get("role") == "user"
-                and details["title"] is None
-            ):
-                details["title"] = make_session_title(payload.get("content"))
+            message = dialogue.read(event_type, payload)
+            if message and message[0] == "user":
+                event_type, payload_type = "event_msg", "user_message"
+                if details["title"] is None:
+                    details["title"] = make_session_title(message[1])
+            elif payload_type == "user_message":
+                continue
 
             if payload_type in _TOOL_CALL_TYPES:
                 pending_calls.append(

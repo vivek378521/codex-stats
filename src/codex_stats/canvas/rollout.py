@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from ..codex_dialogue import CodexDialogue
 from ..ingest import _TOOL_CALL_TYPES, _TOOL_OUTPUT_TYPES, _codex_call_status, _rollout_time
 from ..models import SessionDetails, SessionRecord, ToolCall, make_session_title
 from ..repetition import CallStreak
@@ -20,6 +21,7 @@ def _count(value: object) -> int | None:
 
 @dataclass
 class Rollout:
+    dialogue: CodexDialogue = field(default_factory=CodexDialogue)
     offset: int = 0
     started: datetime | None = None
     latest: datetime | None = None
@@ -61,13 +63,11 @@ class Rollout:
             return
 
         event = data.get("type")
-        if (
-            kind == "response_item"
-            and event == "message"
-            and data.get("role") == "user"
-            and self.title is None
-        ):
-            self.title = make_session_title(data.get("content"))
+        message = self.dialogue.read(kind, data)
+        if message:
+            event = "user_message" if message[0] == "user" else "agent_message"
+        elif event in ("user_message", "agent_message"):
+            return
         turn = data.get("turn_id")
         if event in ("task_started", "turn_started"):
             self.streak = CallStreak()
@@ -86,7 +86,7 @@ class Rollout:
             self.requests += 1
             self.request_times.append(int(at.timestamp()) if at else None)
             if self.title is None:
-                self.title = make_session_title(data.get("message"))
+                self.title = make_session_title(message[1] if message else data.get("message"))
             self.question = None
         if event in _TOOL_CALL_TYPES and isinstance(data.get("name"), str):
             name = data["name"]

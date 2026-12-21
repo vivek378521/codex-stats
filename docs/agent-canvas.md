@@ -21,7 +21,7 @@ For a demo from a source checkout with the project virtual environment, run
 
 ### The first minute
 
-Canvas starts with **Today** unless the user saved another range. Zoom out for project groups, use the session picker to inspect a specific card, or select **All Time** for older sessions. The amber **Needs you** control surfaces recorded requests. The user responds in their original harness.
+Canvas starts with **Today** unless the user saved another range. Zoom out for project groups, use the session picker to inspect a specific card, or select **All Time** for older sessions. The **Needs you** control surfaces recorded requests. Respond in the original harness, including [embedded terminal windows](usage.md#interactive-agent-windows) launched with **＋ New agent**.
 
 The sketch below is the original design target with fictional tasks. Current cards use a harness-recorded title, or a short title derived from the first user prompt when the harness records no subject, plus the last tool, recorded duration, model and token count. They exclude full conversations and question bodies. The [source table](#source-adapters) identifies where the inspector can retrieve visible messages.
 
@@ -163,7 +163,7 @@ Use UTC timestamps on the wire and local dates for display. Duration runs from t
 
 ### Status inference
 
-Status refers to the latest evidenced turn. **Working** needs a signal less than two minutes old and **Needs you** expires after 24 hours. The live index reevaluates expiry during idle polls. The saved snapshot never asserts Working, Repeating or Needs you.
+Status refers to the latest evidenced turn. The internal `done` state appears as **Turn ended**. Connection status is shown independently in the inspector. **Working** needs a signal less than two minutes old and **Needs you** expires after 24 hours. The live index reevaluates expiry during idle polls. The saved snapshot never asserts Working, Repeating or Needs you.
 
 | State | Sufficient evidence | Guard against |
 | --- | --- | --- |
@@ -188,7 +188,7 @@ New turns supersede earlier outcomes. Codex tracks turn IDs, pending calls and m
 2. Bind only to `127.0.0.1` on an OS-selected port. Open a one-use URL in the default browser. The worker holds the generated HTML in memory and injects the live mount and preferences only for authenticated requests.
 3. The browser connects with EventSource. It keeps the subscription while switching tabs within the dashboard. Green **Live** means the browser is connected. Indexing or degraded messages describe source readiness separately.
 4. When the stream drops, keep the last graph and show **Reconnecting**, then **Offline** after seven seconds. EventSource retries. A new connection receives a fresh per-source view. If the worker exited, rerun the CLI.
-5. The worker shuts down after about 60 seconds without an active stream or authenticated reads. It has no agent execution or messaging endpoints.
+5. The worker shuts down after about 60 seconds without an active stream, authenticated reads or running Canvas terminals.
 
 ### Change detection
 
@@ -205,6 +205,8 @@ The first two routes are at the server root. All remaining paths are relative to
 | `GET /` | Return the bootstrap script with no private report content. Remove the URL fragment from browser history. |
 | `POST /session` | Redeem the one-use launch secret and receive an HttpOnly, SameSite=Strict cookie and the private path. |
 | `GET ./` | Dashboard with embedded summaries, live flag and validated preferences. |
+| `POST codex-control` | Requires a local dashboard cookie, same origin, `X-Canvas: codex-control` and an indexed thread. Checks the local daemon over its Unix socket. Only an explicit send issues `turn/steer`, guarded by the active turn ID. |
+| `POST terminal` | Requires the dashboard cookie, same origin and `X-Canvas: terminal`. List installed harnesses, browse folders, launch, poll recent bytes by offset, send input, resize or end a managed terminal. |
 | `GET events` | SSE with an integer revision ID, JSON data and keepalive comments every three seconds during idle periods. Up to eight streams per worker. |
 | `GET messages?id=…&before=…` | Resolve a known indexed session and return up to 30 visible messages of up to 4,000 characters each. Omit `before` for the latest page. |
 | `PUT layout` | Same-origin request with `X-Canvas: layout`. Validate version, fields, coordinates and the 512 KiB size limit. Replace the preferences file atomically. |
@@ -239,7 +241,7 @@ These measurements cover a small fixture on one machine. Disk latency, database 
 
 The feature runs entirely on the user's machine. It requires no account, cloud service, LLM call, external telemetry, harness hook or configuration file.
 
-- **Read-only sources.** SQLite is opened in read-only mode. Canvas never changes harness logs, starts agents or sends answers. The user's layout is stored separately.
+- **Read-only sources.** SQLite is opened in read-only mode. The monitor only reads harness logs. Separately, [the terminal manager](../src/codex_stats/canvas/terminals.py) runs user-selected CLIs with local account permissions. Only launch in trusted directories. Input and output stay out of saved reports. Harnesses may record their own history. The user's layout is stored separately.
 - **Local access.** Validate Host, Origin and fetch-site headers. Private responses use no-store. The server suppresses request logs and restricts writes to validated layout updates. The browser never supplies a filesystem path.
 - **Conversation boundaries.** Only indexed logs under their source root are eligible. Render text as text. Exclude reasoning, system events and raw tool payloads. User and assistant messages can themselves contain secrets.
 - **Saved report.** The embedded Canvas uses an explicit summary allowlist. The one-use secret, conversations and raw arguments stay out of it. Project labels and other report data can still be sensitive. The optional leaderboard flow is independent. Use the synthetic demo for sharing.

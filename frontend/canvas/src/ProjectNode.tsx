@@ -29,7 +29,7 @@ function ProjectNodeComponent({ data }: NodeProps<ProjectFlowNode>) {
           {working > 0 && <span>{working} working</span>}
           {data.repeating > 0 && <span className="is-repeating">{data.repeating} repeating</span>}
           {waiting > 0 && <span className="is-attention">{waiting} waiting</span>}
-          {done > 0 && <span>{done} done</span>}
+          {done > 0 && <span>{done} turn{done===1?"":"s"} ended</span>}
         </span>
       </div>
     </div>

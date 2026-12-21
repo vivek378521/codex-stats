@@ -1,3 +1,4 @@
+import { Terminals } from "./Terminals";
 import { attention, treeCosts } from "./tree";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -56,6 +57,22 @@ function matchesSearch(session: CanvasSession, search: string): boolean {
 
 function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
   const [snapshot, setSnapshot] = useState(bridge.snapshot);
+  const [cards,setCards] = useState<CanvasSnapshot["sessions"]>([]);
+  const sessions = useMemo(() => {
+    if (!cards.length) return snapshot.sessions;
+    const history = new Map(snapshot.sessions.map(s => [s.id, s]));
+    const live = cards.map(card => {
+      const recorded = history.get(card.id);
+      if (!recorded) return card;
+      history.delete(card.id);
+      return {
+        ...recorded,
+        openTerminal: card.openTerminal,
+        status: card.status.state === "waiting" ? card.status : recorded.status,
+      };
+    });
+    return [...live, ...history.values()];
+  }, [cards, snapshot.sessions]);
   const [filters, setFilters] = useState<Filters>(() => ({
     ...EMPTY_FILTERS,
     ...bridge.preferences?.filters,
@@ -101,7 +118,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
   }, [snapshot.generated_at]);
   const filtered = useMemo(
     () =>
-      snapshot.sessions.filter(
+      sessions.filter(
         (session) =>
           (filters.source === "all" || session.source === filters.source) &&
           (filters.project === "all" || session.project_key === filters.project) &&
@@ -109,21 +126,31 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
           inRange(session, filters.range, referenceTime) &&
           matchesSearch(session, filters.search),
       ),
-    [snapshot.sessions, filters, referenceTime],
+    [sessions, filters, referenceTime],
   );
 
   // Search and attention span the whole history. Bound graph, minimap and
   // native option counts even when All Time contains tens of thousands of rows.
   const [page, setPage] = useState(0);
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1));
-  const costs = useMemo(() => treeCosts(snapshot.sessions), [snapshot.sessions]);
+  const costs = useMemo(() => treeCosts(sessions), [sessions]);
   const visible = useMemo(() => filtered.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE).map(s => ({...s, treeCost: costs.get(s.id)})),
     [filtered, currentPage, costs]);
-  const inspect = useCallback((id: string) => {
+  const inspectDetails = useCallback((id: string) => {
     if (!lastInvokerRef.current) lastInvokerRef.current = document.activeElement as HTMLElement | null;
     setSelectedId(id);
     setQueueOpen(false);
   }, []);
+  const inspect = useCallback((id: string) => {
+    const terminal=cards.find(card=>card.id===id);
+    if(terminal?.openTerminal){
+      setQueueOpen(false);
+      setSelectedId(null);
+      terminal.openTerminal();
+      return;
+    }
+    inspectDetails(id);
+  }, [cards, inspectDetails]);
 
   const toggleProject = useCallback((key: string) => {
     setPreferences((previous) => ({
@@ -138,7 +165,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
   const graphPreferences = useMemo(() => ({
     positions: preferences.positions, collapsed: preferences.collapsed,
   }), [preferences.positions, preferences.collapsed]);
-  const hues = useMemo(() => projectHues(snapshot.sessions), [snapshot.sessions]);
+  const hues = useMemo(() => projectHues(sessions), [sessions]);
   const graphSelection = visible.some(item => item.id === selectedId) ? selectedId : null;
   useLayoutEffect(() => {
     const graph = buildGraph(visible, graphPreferences, {
@@ -147,7 +174,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
       columns,
       selectedId: graphSelection,
       plainAvatar,
-      onInspect: inspect,
+      onInspect: inspectDetails,
       onToggleProject: toggleProject,
     });
     setNodes(current => {
@@ -155,7 +182,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
       return graph.nodes.map(n => dragging.get(n.id) ?? n);
     });
     setEdges(graph.edges);
-  }, [visible, hues, graphPreferences, detailZoom, columns, graphSelection, plainAvatar, inspect, toggleProject, setNodes, setEdges]);
+  }, [visible, hues, graphPreferences, detailZoom, columns, graphSelection, plainAvatar, inspectDetails, toggleProject, setNodes, setEdges]);
 
   // Start at a readable scale even if the history spans hundreds of screens.
   // Restore the user's viewport once. Reframe after explicit filters or a resize.
@@ -219,19 +246,19 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
     [filtered],
   );
   const hiddenWaiting = useMemo(
-    () => snapshot.sessions.filter(session => attention(session)).length - waiting.length,
-    [snapshot.sessions, waiting.length],
+    () => sessions.filter(session => attention(session)).length - waiting.length,
+    [sessions, waiting.length],
   );
 
   const projects = useMemo(
-    () => Array.from(new Map(snapshot.sessions.map(s => [s.project_key, s.project_name]))).sort((a,b) => a[1].localeCompare(b[1])),
-    [snapshot.sessions],
+    () => Array.from(new Map(sessions.map(s => [s.project_key, s.project_name]))).sort((a,b) => a[1].localeCompare(b[1])),
+    [sessions],
   );
   const sources = useMemo(
-    () => Array.from(new Map(snapshot.sessions.map(s => [s.source, s.source_label]))).sort(),
-    [snapshot.sessions],
+    () => Array.from(new Map(sessions.map(s => [s.source, s.source_label]))).sort(),
+    [sessions],
   );
-  const selected = snapshot.sessions.find((session) => session.id === selectedId) ?? null;
+  const selected = sessions.find((session) => session.id === selectedId) ?? null;
 
   const onFilters = useCallback(
     (next: Filters) => {
@@ -270,6 +297,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
 
   return (
     <div className="canvas-shell" ref={containerRef}>
+      {snapshot.mode !== "snapshot" && <Terminals sessions={snapshot.sessions} onCards={setCards} />}
       <Toolbar
         page={currentPage}
         pageSize={PAGE_SIZE}
@@ -357,7 +385,7 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
             maskColor="var(--canvas-map-mask)" /> }
         </ReactFlow>
         {!filtered.length && <div className="canvas-empty">
-          {snapshot.sessions.length ? <>
+          {sessions.length ? <>
             <strong>No sessions match these filters</strong>
             <button onClick={() => onFilters({ ...EMPTY_FILTERS, range: "all" })}>Show all sessions</button>
           </> : <strong>No sessions found. Check Data sources on Summary.</strong>}
@@ -367,9 +395,9 @@ function CanvasSurface({ bridge }: { bridge: CanvasBridge }) {
         <Inspector treeCost={costs.get(selected.id)} session={selected} snapshot={snapshot} onClose={closeInspector} onInspect={inspect} />
       ) : (
         <p className="canvas-status" role="status">
-          {snapshot.sessions.length === 0
+          {sessions.length === 0
             ? "No sessions were indexed for this snapshot."
-            : `${filtered.length} of ${snapshot.sessions.length} sessions · ${new Date(snapshot.generated_at).toLocaleString()}`}
+            : `${filtered.length} of ${sessions.length} sessions · ${new Date(snapshot.generated_at).toLocaleString()}`}
         </p>
       )}
 

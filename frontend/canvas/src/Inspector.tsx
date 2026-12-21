@@ -1,5 +1,6 @@
+import { CodexControl } from "./CodexControl";
 import { timeline } from "./tree";
-import { memo, useMemo, useEffect, useState } from "react";
+import { memo, useMemo, useEffect, useRef, useLayoutEffect, useState } from "react";
 import { formatCount, formatElapsed } from "./SessionNode";
 import type { CanvasSession, CanvasSnapshot } from "./types";
 
@@ -22,6 +23,17 @@ function Conversation({ session }: { session: CanvasSession }) {
   const [page, setPage] = useState<MessagePage | null>(null);
   const [before, setBefore] = useState<number | null>(null);
   const [error, setError] = useState(false);
+  const end = useRef<HTMLDivElement>(null);
+  const follow = useRef(true);
+  useLayoutEffect(() => {
+    const body = end.current?.closest(".inspector-body");
+    if (!body || !page) return;
+    if (before !== null) body.scrollTop = 0;
+    else if (follow.current) body.scrollTop = body.scrollHeight;
+    const onScroll = () => { follow.current = body.scrollHeight - body.clientHeight - body.scrollTop < 60; };
+    body.addEventListener("scroll", onScroll);
+    return () => body.removeEventListener("scroll", onScroll);
+  }, [page]);
   const revision = before === null ? session.revision : 0;
   useEffect(() => {
     const controller = new AbortController();
@@ -42,14 +54,15 @@ function Conversation({ session }: { session: CanvasSession }) {
   return (
     <section className="inspector-section">
       {page.before !== null && <button className="inspector-parent" onClick={() => setBefore(page.before)}>Older messages</button>}
-      {before !== null && <button className="inspector-parent" onClick={() => setBefore(null)}>Latest messages</button>}
-      {!page.messages.length && <p>No visible messages recorded.</p>}
+      {before !== null && <button className="inspector-parent" onClick={() => { follow.current=true; setBefore(null); }}>Latest messages</button>}
+      {!page.messages.length && <p>No readable messages yet. Canvas will check again as the session updates.</p>}
       {page.messages.map((message, i) => (
         <div key={i} className="inspector-message">
           <strong>{message.role === "user" ? "You" : session.agent_name}</strong>
           <p>{message.text}</p>
         </div>
       ))}
+      <div ref={end} />
     </section>
   );
 }
@@ -133,11 +146,11 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
   const reasons: Record<string, string> = {
     repeated_call: `The same tool ran ${session.status.evidence.count} times in a row with matching arguments. Check whether the results are changing.`,
     running: "The harness reported an active turn or tool.",
-    input_requested: "Waiting for an answer in the original harness.",
+    input_requested: "Waiting for input in the harness.",
     turn_aborted: "The last turn was interrupted.",
     turn_failed: "The last turn failed.",
-    task_complete: "The last task completed.",
-    turn_completed: "The last turn completed.",
+    task_complete: "The last turn ended. The session may continue.",
+    turn_completed: "The last turn ended. The session may continue.",
   };
   return (
     <aside className="canvas-inspector" role="dialog" aria-label={`Inspector: ${session.title}`}>
@@ -150,6 +163,12 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
           ×
         </button>
       </div>
+      {session.openTerminal && session.pendingUsage ? (
+        <section className="inspector-section">
+          <p>Waiting for the harness to record session usage.</p>
+          <button className="inspector-parent" onClick={session.openTerminal}>Open live terminal</button>
+        </section>
+      ) : <>
       <div className="inspector-tabs" role="tablist" aria-label="Inspector views">
         {tabs.map((item) => (
           <button
@@ -211,10 +230,13 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
             ))}
           </section>
         )}
-        <section className="inspector-section">
+        {active !== "conversation" && <section className="inspector-section">
           <p className="inspector-muted">Saved HTML excludes conversations and tool arguments.</p>
-        </section>
+        </section>}
       </div>
+      {snapshot.mode === "live" && session.source === "codex" && !session.openTerminal &&
+        <CodexControl key={session.id} id={session.id} />}
+      </>}
     </aside>
   );
 }

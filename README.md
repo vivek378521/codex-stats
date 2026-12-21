@@ -35,7 +35,7 @@ Run `codex-stats` again to refresh the report. The HTML file lives at `~/.cache/
 
 ## Explore and share
 
-- **[Canvas](docs/usage.md#canvas)** updates as local agents work. Open it directly with `codex-stats --live`. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `codex-stats --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
+- **[Canvas](docs/usage.md#canvas)** updates as local agents work. Open it directly with `codex-stats --live`. On macOS and Linux, use **＋ New agent** to launch interactive harness windows and minimize them to live cards. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `codex-stats --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
 - **Analytics** charts usage and spending. **Compare agents and models** compares agents and models within a project, charts cache reuse, and projects monthly spend when you set a budget. Choose a day, week, month, year to date or all history. Save a PNG or a static GitHub README badge. [Sharing and presentation options](docs/usage.md#usage-insights)
 - **Explorer** searches projects, models, sessions and recorded request times.
 - Open **Share** for cards, badges, downloads and the leaderboard. **Token Wrapped** uses local rules to name your coding style based on streaks, tool mix, project focus and cache use. Save your style and all-time totals as a shareable card. **Share** saves report cards or opens a printable report.

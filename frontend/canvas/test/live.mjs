@@ -34,7 +34,18 @@ try {
   await page.getByText("Watching for local activity").waitFor();
   const parent = page.locator(".session-card").filter({ hasText: "Codex session parent" });
   await parent.locator(".status-working").waitFor();
+  let delivered;
+  await page.route("**/codex-control", async route => {
+    const body = route.request().postDataJSON();
+    if (body.action === "steer") delivered = body;
+    await route.fulfill({json:body.action === "steer" ? {state:"accepted"} : {state:"active",turn:"sample"}});
+  });
   await parent.click();
+  await page.getByLabel("Steer Codex").fill("Run tests");
+  await page.getByRole("button",{name:"Send instruction"}).click();
+  await page.getByText("Instruction accepted by Codex.").waitFor();
+  assert.equal(delivered.turn,"sample");
+  assert.equal(delivered.text,"Run tests");
   await page.getByRole("tab", {name:"Conversation"}).click();
   await page.getByText("PRIVATE-SYNTHETIC-PROMPT").waitFor();
   assert(!await page.getByText("PRIVATE-SYNTHETIC-ARGUMENT").count());
@@ -117,12 +128,76 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   await page.locator("#findings table").waitFor();
   const directHome = join(home, "direct");
   mkdirSync(directHome);
+  const bin = join(directHome, ".local/bin");
+  mkdirSync(bin, {recursive:true});
+  writeFileSync(join(bin, "codex"), `#!/bin/sh
+if [ "$1" = login ]; then exit 0; fi
+test -t 0 && test -t 1 && test "$2" = sample-model || exit 1
+/bin/stty size < /dev/tty || exit 2
+echo "Permission requested [y/n]"
+read answer
+printf '\\033[2J\\033[H'
+if [ "$answer" = y ]; then echo "Task completed"; fi
+read finish
+`, {mode:0o755});
   const direct = execFileSync(python, [fixture, "--live"], { cwd: directHome, encoding: "utf8" }).trim().split("\n").at(-1);
   const canvas = await browser.newPage();
   canvas.on("pageerror", error => errors.push(error.message));
   await canvas.goto(direct, {waitUntil: "domcontentloaded"});
   await canvas.locator(".mode-live").waitFor({ timeout: 6000 });
   assert.equal(await canvas.locator("body").getAttribute("data-view"), "canvas");
+  canvas.setDefaultTimeout(8000);
+  await canvas.getByText("＋ New agent").click();
+  await canvas.getByText("Browse folders").click();
+  await canvas.getByText("Use this folder").click();
+  await canvas.getByLabel("Model ID").fill("sample-model");
+  await canvas.getByText("Launch agent ↗").click();
+  await canvas.locator(".agent-screen .xterm").waitFor();
+  await canvas.getByTitle("Minimize to card").click();
+  await canvas.locator(".session-card.status-waiting .terminal-open").waitFor();
+  const play = canvas.getByRole("button", {name:"Open running terminal for direct"});
+  await canvas.locator(".session-card").filter({has:play}).locator(".session-inspect").click();
+  await canvas.getByText("Open live terminal").waitFor();
+  await canvas.getByLabel("Close inspector").click();
+  const recorded = canvas.locator('[data-id="session:codex:managed"] .session-card');
+  writeFileSync(join(directHome, ".codex/managed.jsonl"),
+    line({source:"cli",id:"managed"},"session_meta") + line({type:"task_started",turn_id:"managed"}));
+  execFileSync(python, ["-c", `
+import sqlite3, time, os
+with sqlite3.connect(".codex/state_5.sqlite") as db:
+    db.execute("INSERT INTO threads VALUES ('managed', ?, ?, ?, 'sample-model', 'openai', 4200, ?, 'main', NULL)",
+        (int(time.time()), int(time.time()), os.getcwd(), os.path.abspath('.codex/managed.jsonl')))
+`], {cwd:directHome});
+  await recorded.locator(".terminal-open").waitFor();
+  assert.equal(await canvas.locator(".agent-card").count(), 0);
+  assert.equal(await play.count(), 1);
+  await recorded.getByText(/4.2k tokens/).waitFor();
+  await recorded.locator(".session-inspect").click();
+  await canvas.getByRole("tab",{name:"Usage"}).waitFor();
+  await canvas.getByLabel("Close inspector").click();
+  await play.click();
+  await canvas.getByTitle("Minimize to card").click();
+  await canvas.reload();
+  await canvas.locator(".session-card.status-waiting .terminal-open").waitFor();
+  await canvas.locator(".session-card").filter({has:play}).click();
+  await canvas.keyboard.press("y");
+  await canvas.keyboard.press("Enter");
+  await recorded.locator(".status-working").waitFor();
+  await canvas.getByText("＋ New agent").click();
+  await canvas.getByLabel("Model ID").fill("sample-model");
+  await canvas.getByText("Launch agent ↗").click();
+  await canvas.locator(".session-card.status-waiting .terminal-open").waitFor();
+  await canvas.getByText("Tile",{exact:true}).click();
+  assert.equal(await canvas.locator(".agent-window:visible").count(), 2);
+  canvas.on("dialog", dialog=>dialog.accept());
+  await canvas.getByText("End session",{exact:true}).last().click();
+  await canvas.locator(".terminal-open").nth(1).waitFor({state:"detached"});
+  await canvas.getByText("End session",{exact:true}).click();
+
+  await play.waitFor({state:"detached"});
+  await recorded.click();
+  await canvas.getByRole("tab",{name:"Usage"}).waitFor();
+  assert.equal(await canvas.locator(".agent-window:visible").count(), 0);
   assert.deepEqual(errors, []);
   console.log("Measured live updates (ms)", latencies);
 } finally {

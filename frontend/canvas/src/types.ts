@@ -8,6 +8,8 @@ export interface CanvasStatus {
 }
 
 export interface CanvasSession {
+  pendingUsage?: boolean;
+  openTerminal?: () => void;
   id: string;
   source: string;
   source_label: string;
