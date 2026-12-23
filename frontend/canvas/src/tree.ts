@@ -1,13 +1,7 @@
 import type { CanvasSession } from "./types";
 
 export function attention(s: CanvasSession) {
-  switch (s.status.state) {
-    case "waiting": return "Needs input";
-    case "repeating": return "Repeating";
-    case "failed": return "Failed";
-    case "working": return (s.duration_seconds ?? 0) >= 3600 ? "Session ≥ 1h" : "";
-    default: return "";
-  }
+  return s.status.state === "waiting" ? "Needs input" : "";
 }
 
 // Fold each child into its parent once, including sessions outside the graph page.

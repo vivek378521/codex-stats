@@ -295,6 +295,8 @@ class SessionDetails:
     title: str | None = None
     consecutive_calls: int = 0
     request_times: tuple[int | None, ...] = ()
+    context_used: int | None = None
+    context_limit: int | None = None
 
     def fresh_input_tokens(self) -> int:
         raw = self.input_tokens or 0

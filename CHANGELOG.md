@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.34.0] - 2026-12-23
+
+- Review live usage, daily summaries and weekly recommendations on Home. Only pending input requests appear in the attention queue.
+- Switch between List, Board and Canvas in Agents. Save launch presets and resume eligible Codex or Claude Code sessions after reviewing the working directory.
+- Pin projects, inspect model costs and monthly spending, rename sessions and use Command-K or Ctrl-K to search across the dashboard.
+- Explore request timelines, 30-day trends and context measurements when available. Preview report cards in Share and find telemetry details in Settings.
+- Monitor agents from a detachable browser window or the macOS menu bar companion. Use `codex-stats --new-agent` to open the launcher.
+- Reuse unchanged Codex session records, defer chart rendering and retain local dashboard preferences across live server restarts.
+
 ## [1.33.0] - 2026-12-21
 
 - Launch interactive coding agents from live Canvas on macOS and Linux. Choose a project and model, tile windows, or minimize a terminal to its session card.

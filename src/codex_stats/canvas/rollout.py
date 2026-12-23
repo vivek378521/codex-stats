@@ -9,8 +9,8 @@ from pathlib import Path
 from typing import Any
 
 from ..codex_dialogue import CodexDialogue
-from ..ingest import _TOOL_CALL_TYPES, _TOOL_OUTPUT_TYPES, _codex_call_status, _rollout_time
-from ..models import SessionDetails, SessionRecord, ToolCall, make_session_title
+from ..ingest import _TOOL_CALL_TYPES, _TOOL_OUTPUT_TYPES, _codex_call_status, _rollout_time, context_reading
+from ..models import CompactionEvent, SessionDetails, SessionRecord, ToolCall, make_session_title
 from ..repetition import CallStreak
 from ..tools import make_tool_call
 
@@ -31,6 +31,9 @@ class Rollout:
     signal_at: datetime | None = None
     question: str | None = None
     title: str | None = None
+    context_used: int | None = None
+    context_limit: int | None = None
+    compactions: list[CompactionEvent] = field(default_factory=list)
     requests: int = 0
     request_times: list[int | None] = field(default_factory=list)
     usage: dict[str, Any] = field(default_factory=dict)
@@ -103,8 +106,14 @@ class Rollout:
             self.calls[index] = replace(self.calls[index], status=_codex_call_status(None, data.get("output")))
             if self.question == call_id:
                 self.question = None
+        elif event == "context_compacted":
+            self.compactions.append(CompactionEvent(len(self.calls), pre_tokens=self.context_used))
+            self.context_used = self.context_limit = None
+            return
         elif event == "token_count":
             info = data.get("info")
+            if isinstance(info, dict):
+                self.context_used, self.context_limit = context_reading(info)
             usage = info.get("total_token_usage") if isinstance(info, dict) else None
             if isinstance(usage, dict) and usage:
                 self.usage = usage
@@ -125,6 +134,9 @@ class Rollout:
         return SessionDetails(
             session=replace(record, updated_at=max(record.updated_at, self.latest or record.updated_at)),
             started_at=self.started or record.created_at,
+            context_used=self.context_used,
+            context_limit=self.context_limit,
+            compaction_events=tuple(self.compactions),
             request_count=self.requests,
             request_times=tuple(self.request_times),
             input_tokens=_count(self.usage.get("input_tokens")),

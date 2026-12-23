@@ -7,6 +7,7 @@ import math
 import textwrap
 from collections import defaultdict
 from datetime import date
+from hashlib import sha256
 from html import escape
 from pathlib import Path
 from typing import Any
@@ -26,8 +27,8 @@ from .models import (
 )
 from .overview import icon, overview
 from .personal import comparison, personal, personality
+from .settings import _format_telemetry_panel
 from .sources import source_label
-from .telemetry import TelemetryReport
 
 SOURCE_CHART_COLORS: dict[str, str] = {
     "codex": "#505df0",
@@ -177,73 +178,6 @@ def _default_dashboard_view(
     return (scopes[0].key if scopes else ""), (range_keys[0] if range_keys else "")
 
 
-def _format_telemetry_panel(report: TelemetryReport | None) -> str:
-    if report is None:
-        return ""
-    cards: list[str] = []
-    for item in report.harnesses:
-        profile = item.profile
-        rows = "".join(
-            f"<dt>{escape(label)}</dt><dd>{escape(value)}</dd>"
-            for label, value in (
-                ("Default", profile.default),
-                ("Sends to", "; ".join(profile.destinations)),
-                ("Data", "; ".join(profile.categories)),
-                ("Prompts and code", profile.content),
-                ("Opt out", profile.opt_out),
-                ("Caveat", profile.caveat),
-            )
-        )
-        here = textwrap.shorten(item.local_summary.split(";")[0], width=96, placeholder="…")
-        settings = "".join(
-            f"<li><code>{escape(setting.name)}</code> = {escape(setting.value)} "
-            f"<span class=\"telemetry-muted\">({escape(setting.location)}, {escape(setting.state)})</span></li>"
-            for setting in item.settings
-        )
-        observations = "".join(
-            f"<li><strong>{escape(observation.label)}:</strong> {escape(observation.detail)}</li>"
-            for observation in item.observations
-        )
-        evidence = "".join(
-            f'<li><a href="{escape(source.url)}" target="_blank" rel="noreferrer">{escape(source.title)}</a> '
-            f'<span class="telemetry-muted">— {escape(source.kind)}: {escape(source.detail)}</span></li>'
-            for source in profile.evidence
-        )
-        details = "".join(
-            section
-            for heading, content in (
-                ("Local settings", settings),
-                ("Observed on this machine", observations),
-                ("Sources", evidence),
-            )
-            if content
-            for section in (
-                f'<div class="telemetry-subsection"><h4>{heading}</h4><ul>{content}</ul></div>',
-            )
-        )
-        cards.append(
-            '<article class="telemetry-card">'
-            f"<h3>{escape(profile.label)} <span class=\"telemetry-default\">{escape(profile.default)}</span></h3>"
-            f"<p class=\"telemetry-line\">{escape(profile.summary)}</p>"
-            f"<p class=\"telemetry-here\"><strong>Here:</strong> {escape(here)}</p>"
-            f"<p class=\"telemetry-line\"><strong>Opt out:</strong> <code>{escape(profile.opt_out_short)}</code></p>"
-            f'<details class="telemetry-more"><summary>Details and sources</summary><dl class="telemetry-dl">{rows}</dl>{details}</details>'
-            "</article>"
-        )
-    return (
-        '<details class="coverage-note telemetry-panel">'
-        "<summary>Telemetry and privacy: the short version, per harness</summary>"
-        '<p class="telemetry-intro">Expand a card for exact settings and sources. '
-        "codex-stats does not upload this report.</p>"
-        f'<div class="telemetry-grid">{"".join(cards)}</div>'
-        '<div class="telemetry-actions">'
-        '<button class="action-button" type="button" data-action="download-telemetry-json">Download JSON report</button>'
-        '<button class="action-button" type="button" data-action="download-telemetry-md">Download Markdown report</button>'
-        "</div>"
-        "</details>"
-    )
-
-
 def format_dashboard_html(
     dashboard: DashboardData, *, leaderboard: dict[str, Any] | None = None, demo: bool = False
 ) -> str:
@@ -390,7 +324,9 @@ def format_dashboard_html(
     personal_sections = "".join(personal(scope, dashboard.generated_at.date()) for scope in scopes)
     css = Path(__file__).with_name("overview.css").read_text(encoding="utf-8")
     css += Path(__file__).with_name("personal.css").read_text(encoding="utf-8")
+    preferences_js = Path(__file__).with_name("preferences.js").read_text(encoding="utf-8")
     script = Path(__file__).with_name("overview.js").read_text(encoding="utf-8")
+    script += Path(__file__).with_name("sharing.js").read_text(encoding="utf-8")
     script += Path(__file__).with_name("personal.js").read_text(encoding="utf-8")
     canvas_css = Path(__file__).with_name("canvas.css").read_text(encoding="utf-8")
     canvas_js = Path(__file__).with_name("canvas.js").read_text(encoding="utf-8")
@@ -1804,6 +1740,7 @@ def format_dashboard_html(
     body[data-view="canvas"] .canvas-mount,
     body[data-view="canvas"] .canvas-shell {{ height: 100%; min-height: 0; }}
     body[data-view="canvas"] .canvas-shell {{ border: 0; border-radius: 0; }}
+    body[data-view="projects"] :is(.hero,.window,.personal-section,.actions .export-wrap),
     body[data-view="canvas"] .window,
     body[data-view="canvas"] .personal-section,
     body[data-view="canvas"] .hero,
@@ -1818,20 +1755,28 @@ def format_dashboard_html(
     <div class="mast-inner">
       <div class="wordmark"><span aria-hidden="true"></span>codex-stats</div>
             <div class="view-tabs" role="group" aria-label="View mode">
-              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Overview</button>
-              <button class="view-button" type="button" data-view-button="canvas" aria-pressed="false" aria-keyshortcuts="C">{icon("Canvas")}Canvas</button>
+              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Home</button>
+              <button class="view-button" type="button" data-view-button="canvas" aria-pressed="false" aria-keyshortcuts="C">{icon("Canvas")}Agents</button>
+              <button class="view-button" type="button" data-view-button="projects" aria-pressed="false" aria-keyshortcuts="P">Projects</button>
               <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">{icon("Graphs")}Analytics</button>
-              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}Explorer</button>
+              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}History</button>
             </div>
         <div class="actions">
           <div class="action-group">
+            <span id="stats-monitor"></span>
+            <button class="action-button" type="button" id="find-anything" aria-label="Search and commands" title="Search and commands (⌘/Ctrl K)">Search</button>
             <button class="action-button" type="button" aria-label="Dark mode" title="Toggle dark mode" data-theme-switch>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
             </button>
             <button class="action-button" type="button" data-settings>Settings</button>
             <div class="export-wrap">
               <button class="action-button" type="button" data-action="toggle-export">{icon("Export")}Share</button>
-              <div class="export-menu" data-export-menu>
+              <dialog class="export-menu" data-export-menu aria-label="Share and export">
+                <div class="share-preview"><button class="action-button" type="button" aria-label="Close share dialog">×</button>
+                  <h2>Share and export</h2>
+                  <img alt="Report card preview" hidden>
+                  <small>Cards use the report generated {escape(generated_at)}. Check project names before sharing.</small>
+                </div><div class="share-options">
                 {wrapped_button}
                 {leaderboard_button}
                 <button class="export-item" type="button" data-action="copy-summary"><strong>Copy Summary</strong></button>
@@ -1864,7 +1809,7 @@ def format_dashboard_html(
                   <strong>Heatmap JPG</strong>
                   <span>Best for showing when work happens across the week.</span>
                 </button>
-              </div>
+              </div></dialog>
             </div>
           </div>
           <span class="copy-feedback" role="status" data-copy-feedback></span>
@@ -1875,7 +1820,7 @@ def format_dashboard_html(
     <section class="hero">
       {coverage_note_html}
       <div class="toolbar">
-        <div><h1>Coding agent usage</h1><p class="stamp">Generated {escape(generated_at)} <button type="button" id="refresh-report" hidden>Refresh</button></p></div>
+        <div><h1>Coding agent usage</h1><p class="stamp" title="Report generated {escape(generated_at)}"><button type="button" id="refresh-report" hidden>Refresh</button></p></div>
         <select data-source aria-label="Source">{scope_options}</select>
         <div class="range-tabs" role="group" aria-label="Time window">{range_buttons}</div>
       </div>
@@ -1883,9 +1828,7 @@ def format_dashboard_html(
       {demo_note}
       {config_error_html}
       {budget_html}
-      {regression_html}
-      {leaks_banner_html}
-      {telemetry_html}
+
           <label class="search-field">
             <span class="search-icon" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
@@ -1902,24 +1845,30 @@ def format_dashboard_html(
       {recent_commits_html}
       <p class="print-note" data-print-note>PDF export prints the active tab as a report.</p>
     </section>
+    <div id="stats-workspace"></div>
     {scope_sections}
+    <div id="stats-more"></div>
     <section class="canvas-surface" aria-label="Agent Canvas">
       <div class="canvas-mount" data-canvas-mount></div>
     </section>
     {personal_sections}
 
-    <div class="footer">Generated by codex-stats</div>
+
   </main>
   <dialog id="settings" aria-label="Settings">
     <form method="dialog"><button class="tab-button">Close</button></form>
     <h2>Settings</h2>
-    <label>Overview layout <select id="arrange"><option value="standard">Standard</option><option value="chart">Metrics and chart</option><option value="numbers">Metrics only</option></select></label>
+    <label>Overview layout <select id="arrange"><option value="standard">Advanced · all panels</option><option value="chart">Simple · metrics and chart</option><option value="numbers">Metrics only</option></select></label>
     {source_health_html}
+    {regression_html}
+    {leaks_banner_html}
+    {telemetry_html}
   </dialog>
   {policy_dialog}
   {leaderboard_dialog}
   {wrapped_dialog}
   <script>
+    {preferences_js}
     const dashboardAssets = {assets_json};
     const dashboardSummaries = {summaries_json};
     const telemetryJson = {telemetry_json};
@@ -1931,15 +1880,6 @@ def format_dashboard_html(
     const exportWrap = document.querySelector(".export-wrap");
     const exportMenu = document.querySelector("[data-export-menu]");
     document.querySelector("[data-settings]").onclick = () => document.querySelector("#settings").showModal();
-    exportMenu.addEventListener("click", event => {{
-      if (event.target.closest("button")) exportMenu.classList.remove("is-open");
-    }});
-    document.addEventListener("keydown", event => {{
-      if (event.key === "Escape" && exportMenu.classList.contains("is-open")) {{
-        exportMenu.classList.remove("is-open");
-        document.querySelector('[data-action="toggle-export"]').focus();
-      }}
-    }});
     const printNote = document.querySelector("[data-print-note]");
     const copyFeedback = document.querySelector("[data-copy-feedback]");
     const searchInput = document.querySelector("[data-dashboard-search]");
@@ -2007,8 +1947,8 @@ def format_dashboard_html(
       const page = document.querySelector(".page");
       const hero = document.querySelector(".hero");
       const activeSectionEl = activeSection();
-      const footer = document.querySelector(".footer");
-      if (!page || !hero || !activeSectionEl || !footer) {{
+
+      if (!page || !hero || !activeSectionEl) {{
         throw new Error("Missing page sections");
       }}
 
@@ -2024,7 +1964,7 @@ def format_dashboard_html(
       clonePage.className = "page";
       clonePage.appendChild(hero.cloneNode(true));
       clonePage.appendChild(activeSectionEl.cloneNode(true));
-      clonePage.appendChild(footer.cloneNode(true));
+
       clonePage.querySelectorAll(".detail-section").forEach((section) => {{
         section.hidden = false;
       }});
@@ -2071,7 +2011,13 @@ def format_dashboard_html(
       }}
     }}
 
+    function loadCharts() {{
+      if (activeView !== "visual") return;
+      activeSection()?.querySelectorAll("template[data-charts]").forEach(template => template.replaceWith(template.content));
+    }}
+
     function reflectActive() {{
+      loadCharts();
       source.value = activeScope;
       showInsights();
       rangeButtons.forEach((button) => {{
@@ -2084,6 +2030,7 @@ def format_dashboard_html(
           section.dataset.scope === activeScope && section.dataset.window === activeWindow
         );
       }});
+      window.dispatchEvent(new Event("stats-period"));
       const scopeLabel = source.selectedOptions[0]?.textContent || "Overview";
       const rangeLabel = rangeButtons.find((button) => button.dataset.windowButton === activeWindow)?.textContent || "Stats";
       document.title = `{page_title} - ${{scopeLabel}} / ${{rangeLabel}}`;
@@ -2093,7 +2040,7 @@ def format_dashboard_html(
       if (printNote) {{
         printNote.textContent = `PDF export will print ${{heading}} with expanded details. Generated ${{generatedAt}}.`;
       }}
-      exportMenu?.classList.remove("is-open");
+      exportMenu?.close();
       setFeedback("");
       applySearch();
     }}
@@ -2124,7 +2071,10 @@ def format_dashboard_html(
 
     function setActiveView(view) {{
       activeView = view;
+      loadCharts();
+      try {{ window.savePreference("stats.view", view); }} catch {{}}
       document.body.dataset.view = view;
+      window.dispatchEvent(new Event("stats-view"));
       applySearch();
       window.__codexStatsEnsureCanvas?.(view === "canvas");
       showInsights();
@@ -2391,15 +2341,13 @@ def format_dashboard_html(
       if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) return;
       const key = event.key.toLowerCase();
       if (document.querySelector("dialog[open]")) return;
+      if (key === "p") setActiveView("projects");
       if (key === "h") setActiveView("summary");
       if (key === "g") setActiveView("visual");
       if (key === "s") setActiveView("stats");
       if (key === "c") setActiveView("canvas");
     }});
     searchInput?.addEventListener("input", applySearch);
-    document.querySelector('[data-action="toggle-export"]')?.addEventListener("click", () => {{
-      exportMenu?.classList.toggle("is-open");
-    }});
     document.querySelectorAll("[data-commit-toggle]").forEach((button) => {{
       button.addEventListener("click", () => {{
         const item = button.closest("[data-commit-item]");
@@ -2428,7 +2376,7 @@ def format_dashboard_html(
       }});
     }}
     document.querySelector('[data-action="pdf"]')?.addEventListener("click", () => {{
-      exportMenu?.classList.remove("is-open");
+      exportMenu?.close();
       beforePrint();
       const previousTitle = document.title;
       document.title = `agent-stats-${{activeScope}}-${{activeWindow}}-report-${{exportTimestamp()}}`;
@@ -2445,7 +2393,7 @@ def format_dashboard_html(
     }});
     document.querySelectorAll("[data-jpg]").forEach((button) => {{
       button.addEventListener("click", async () => {{
-        exportMenu?.classList.remove("is-open");
+        exportMenu?.close();
         await downloadJpg(button.dataset.jpg);
       }});
     }});
@@ -2479,6 +2427,12 @@ def format_dashboard_html(
       }}
     }});
     document.querySelectorAll(".session-row").forEach((row) => {{
+      row.addEventListener("keydown", (event) => {{
+        if (event.key === "Enter" || event.key === " ") {{
+          event.preventDefault();
+          row.click();
+        }}
+      }});
       row.addEventListener("click", () => {{
         const session = row.dataset.sessionId;
         const expansion = Array.from(
@@ -2494,7 +2448,7 @@ def format_dashboard_html(
     }});
     document.addEventListener("click", (event) => {{
       if (exportWrap && !exportWrap.contains(event.target)) {{
-        exportMenu?.classList.remove("is-open");
+        exportMenu?.close();
       }}
     }});
     const leaderboardConfig = {leaderboard_json};
@@ -2610,7 +2564,7 @@ def format_dashboard_html(
       return new Response(stream).json();
     }}
     window.__codexStatsEnsureCanvas = async (active) => {{
-        if (!active && !window.__codexStatsCanvasApi && !document.querySelector("[data-canvas-mount][data-live]")) return;
+
         if (!window.__codexStatsCanvasApi && typeof window.mountAgentCanvas === "function") {{
           const mount = document.querySelector("[data-canvas-mount]");
           let snapshot = canvasSnapshot;
@@ -2636,7 +2590,12 @@ def format_dashboard_html(
 
       window.__codexStatsCanvasApi?.setActive(active);
     }};
-    setActiveView(document.body.dataset.view || "summary");
+    let initialView = document.body.dataset.view || "summary";
+    try {{
+      const saved = localStorage.getItem("stats.view");
+      if (initialView === "summary" && viewButtons.some(b => b.dataset.viewButton === saved)) initialView = saved;
+    }} catch {{}}
+    setActiveView(initialView);
     reflectActive();
   </script>
   <script>
@@ -3833,7 +3792,7 @@ def _format_recent_commits(commits: list[RecentCommit], github_url: str | None =
         )
         rows.append(f'<div class="commit-item" data-commit-item>{row}{link}{sessions_html}</div>')
     return f"""
-    <section class="panel recent-commits-panel" aria-label="Recent commits">
+    <section class="panel recent-commits-panel" data-repo="{sha256(str(Path.cwd().resolve()).encode('utf-8', 'surrogatepass')).hexdigest()[:24]}" aria-label="Recent commits">
       <div class="recent-commits-head">
         <div>
           <p class="section-kicker">Recent commits</p>
@@ -4132,7 +4091,7 @@ def _format_dashboard_window_section(
           </div>
         </details>
 
-        {_format_visual_summary(window)}
+        <template data-charts>{_format_visual_summary(window)}</template>
 
         <section class="panel period-comparison" data-view="stats">
           <div class="section-header">
@@ -4209,6 +4168,7 @@ def _format_dashboard_window_section(
 
         {_format_provider_panel(window)}
 
+        <template data-charts>
         <section class="panel" data-view="visual">
           <div class="section-header">
             <div>
@@ -4260,6 +4220,7 @@ def _format_dashboard_window_section(
           </div>
         </section>
 
+        </template>
         <section class="panel" data-view="stats">
           <div class="section-header">
             <div>

@@ -332,6 +332,34 @@ class LiveTests(unittest.TestCase):
         terminals.request(dict(action="end", id=info["id"]))
         self.assertEqual(terminals.request(poll), [])
 
+    def test_resume_requires_indexed_inactive_top_level_session_and_matching_folder(self):
+        index = LiveIndex(self.paths)
+        terminals = Terminals(index)
+        identifier = "12345678-1234-1234-1234-123456789abc"
+        for source in ("claude", "codex"):
+            session = f"{source}:{identifier}"
+            row = {"is_subagent": False, "status": {"state": "done"}}
+            index.rows[source] = {session: row}
+            index.directories[source] = {session: str(self.home)}
+            launch = dict(action="start", name=source, directory=str(self.home), model="", session=session, resume=True)
+            with patch("codex_stats.canvas.terminals.Terminal") as terminal:
+                with self.assertRaises(ValueError):
+                    terminals.request({**launch, "directory": "/"})
+                row["is_subagent"] = True
+                with self.assertRaises(ValueError):
+                    terminals.request(launch)
+                row["is_subagent"] = False
+                row["status"]["state"] = "working"
+                with self.assertRaises(ValueError):
+                    terminals.request(launch)
+                terminal.assert_not_called()
+                row["status"]["state"] = "done"
+                terminal.return_value.session = session
+                terminals.request(launch)
+                terminal.assert_called_once_with(source, str(self.home), "", identifier)
+                with self.assertRaises(ValueError):
+                    terminals.request(launch)
+
     def test_private_server_handshake_layout_and_idle_shutdown(self):
         server = CanvasServer(self.paths, "<div data-canvas-mount></div>", canvas_first=True)
         thread = threading.Thread(target=server.run, args=(0.6,), daemon=True)
@@ -370,6 +398,12 @@ class LiveTests(unittest.TestCase):
         data = b'{"version":1,"positions":{"session:a":{"x":1,"y":2}}}'
         self.assertEqual(request("PUT", route + "layout", data, **headers)[0], 200)
         self.assertIn(b"data-layout", request("GET", route, **headers)[1])
+        prefs = {**headers, "X-Canvas": "preferences"}
+        self.assertEqual(request("PUT", route + "preferences", b'{"other":"x"}', **prefs)[0], 400)
+        self.assertEqual(request("PUT", route + "preferences", b'{"stats.view":"projects"}', **prefs)[0], 200)
+        self.assertIn(b"data-preferences", request("GET", route, **headers)[1])
+        with CanvasServer(self.paths, "<div data-canvas-mount></div>") as reopened:
+            self.assertIn(b"projects", reopened.dashboard())
         self.assertEqual(_layout(server.layout.read_bytes()), json.loads(data))
         thread.join(3)
         self.assertFalse(thread.is_alive())

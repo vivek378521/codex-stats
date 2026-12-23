@@ -58,7 +58,7 @@ def auth(name: str, binary: str) -> str:
 
 
 class Terminal:
-    def __init__(self, name: str, directory: str, model: str):
+    def __init__(self, name: str, directory: str, model: str, resume: str = ""):
         import termios
 
         binary = executable(name)
@@ -81,7 +81,10 @@ class Terminal:
         )
         self.existing: set[str] = set()
         self.session: str | None = None
-        if name == "claude":
+        if resume:
+            args.extend(["resume" if name == "codex" else "--resume", resume])
+            self.session = f"{name}:{resume}"
+        elif name == "claude":
             session_id = str(uuid4())
             args.extend(["--session-id", session_id])
             self.session = f"claude:{session_id}"
@@ -226,9 +229,27 @@ class Terminals:
                 parent=str(folder.parent),
                 folders=sorted(p.name for p in folder.iterdir() if not p.name.startswith(".") and p.is_dir()),
             )
+        session = body.get("session")
+        directory = str(Path.home())
+        resume = ""
+        if session and action in ("options", "start"):
+            source, _, identifier = session.partition(":")
+            with self.index.condition:
+                row = self.index.rows[source][session]
+                directory = self.index.directories[source][session]
+            if body.get("resume"):
+                if (
+                    source not in ("codex", "claude")
+                    or row["is_subagent"]
+                    or row["status"]["state"] in ("working", "waiting", "repeating")
+                    or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", identifier)
+                    or (action == "start" and (body["name"] != source or body["directory"] != directory))
+                ):
+                    raise ValueError("This session cannot be resumed here.")
+                resume = identifier
         if action == "options":
             return dict(
-                directory=str(Path.home()),
+                directory=directory,
                 tools=[
                     dict(name=k, label=v, installed=bool(binary), status=auth(k, binary) if binary else "Unavailable")
                     for k, v in HARNESS.items()
@@ -241,7 +262,9 @@ class Terminals:
                     raise ValueError("Close a terminal before opening another.")
                 with self.index.condition:
                     baseline = self.index.rows.get(body["name"], {})
-                terminal = Terminal(body["name"], body["directory"], body["model"])
+                if resume and any(t.session == session for t in self.items.values()):
+                    raise ValueError("Open or close the existing terminal first.")
+                terminal = Terminal(body["name"], body["directory"], body["model"], resume)
                 if not terminal.session:
                     terminal.existing = {
                         key for key, row in baseline.items() if row["project_key"] == terminal.info["project"]

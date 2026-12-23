@@ -748,3 +748,99 @@ body.presenting :is(.agent-layer,.agent-dock) {display:none;}
 .codex-control button {justify-self:end;border:0;border-radius:7px;color:#fff;background:#4746ce;font:inherit;font-weight:650;padding:7px 12px;cursor:pointer;}
 .codex-control button:disabled {opacity:.55;cursor:default;}
 .inspector-message p {white-space:pre-wrap;}
+
+/* Home, project browser, agent views and shared inspector */
+.ws { color:var(--ink); font:14px/1.45 var(--font-data); overflow-wrap:anywhere; }
+.ws-panel,.agent-rows section,.ws-search,.ws-monitor {
+  background:var(--panel); border:1px solid var(--line); border-radius:16px;
+  padding:20px; min-width:0; color:var(--ink);
+}
+.ws-panel {margin-bottom:20px}
+.ws h2,.ws h3 {margin:0 0 10px;line-height:1.3}
+.ws h3 {margin-top:16px;font-size:14px}
+.ws small {display:block;color:var(--muted);font-size:12px}
+.ws .ws-waiting,.ws .ws-failed {color:#db5360}
+.ws .ws-working {color:#16937a}
+.ws :is(button,input),.agent-modes button {
+  padding:8px 12px; font:inherit; color:inherit; background:var(--bg);
+  border:1px solid var(--line); border-radius:9px; max-width:100%;
+}
+.ws button,.agent-modes button,.ws summary {cursor:pointer}
+.ws button:hover,.agent-modes button:hover {background:var(--bg-deep);color:var(--accent)}
+.ws button.ws-primary,.agent-modes button[aria-pressed=true] {background:var(--accent);color:white}
+.ws-panel input {width:100%;margin-bottom:10px}
+.ws-head,.agent-modes {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ws-head>:first-child {flex:1;min-width:150px;margin:0}
+.ws-columns,.ws-projects {display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.ws-projects {grid-template-columns:minmax(240px,1fr) 2fr;align-items:start}
+.ws-projects>section:first-child {max-height:78vh;overflow:auto}
+.ws button.ws-row {display:flex;justify-content:space-between;gap:10px;text-align:left;width:100%;background:transparent;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 4px;align-items:center}
+.ws-row span:last-child {text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
+.ws button.ws-row:hover {background:var(--bg)}
+.ws details {padding-top:12px;border-top:1px solid var(--line);margin-top:12px}
+.ws summary {font-weight:600}
+.ws-search {width:min(620px,94vw);max-height:80dvh;box-shadow:0 15px 70px #08103244}
+.ws-search::backdrop {background:#10152e80}
+.ws-results {margin-top:12px;display:grid;gap:4px}
+.ws-results button {text-align:left}
+.ws-results:empty:before {content:"No matches. Try a different project or model."}
+.ws-monitor {position:fixed;right:14px;bottom:12px;z-index:31;padding:5px;box-shadow:0 6px 32px #08103233}
+.ws-drawer .canvas-inspector {position:fixed;z-index:45;top:12px;bottom:12px;height:auto;--canvas-card:var(--panel);--canvas-card-tint:var(--bg)}
+.agent-modes {padding:6px 14px;background:var(--panel);font-size:13px}
+.agent-modes button {padding:5px 12px}
+.canvas-shell:has(.agent-rows) .canvas-toolbar-secondary {display:none}
+.agent-rows {flex:1;min-height:0;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.agent-rows section {flex:none}
+.agent-rows h3 {margin-top:0}
+.ws-board {flex-direction:row;align-items:flex-start}
+.ws-board section {width:min(365px,85vw)}
+.ws-board h3 {text-transform:capitalize}
+@media(max-width:760px) {
+  .ws-columns,.ws-projects {grid-template-columns:1fr;gap:0}
+  .ws-panel,.agent-rows section {padding:12px}
+  .ws-projects>section:first-child {max-height:30vh}
+  .ws-head {font-size:13px}
+  .ws-head div:first-child {flex-basis:100%}
+  .ws button.ws-row {font-size:13px}
+}
+@media print {.ws-monitor,.ws-drawer,.agent-modes {display:none}}
+@media(min-width:1050px) {
+  .canvas-shell:has(.agent-dock) .agent-dock {padding-left:224px}
+  .canvas-shell:has(.agent-dock) .agent-modes {position:absolute;left:0;top:12px;z-index:7}
+}
+.ws-project-link {padding:0;background:transparent;border:none;cursor:pointer}
+.ws-project-link:hover {text-decoration:underline}
+body[data-layout="numbers"] .ws-columns, body[data-layout="numbers"] #stats-workspace>.ws>.ws-panel details {display:none}
+body[data-layout="chart"] .ws-columns>div:last-child {display:none}
+body[data-layout="chart"] .ws-columns {grid-template-columns:1fr}
+.ws-monitor {max-width:calc(100vw - 28px)}
+@media(max-width:420px){.ws-monitor button{font-size:12px;padding:6px}}
+
+.ws .ws-home {padding:12px 18px;margin:0 0 16px}
+.ws-home p {margin:6px 0 0;color:var(--muted)}
+.ws .ws-counts {display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.ws-counts button {background:transparent;border:0;font-weight:600;padding:4px}
+.ws-state {font-weight:600;font-size:12px;color:var(--muted);text-transform:capitalize}
+.ws-state::before {display:inline-block;content:"";width:8px;height:8px;border-radius:50%;margin-right:7px;background:currentColor}
+.ws-state.ws-live {color:var(--good)}
+.ws-alert {margin-top:10px;border-left:3px solid var(--warn);padding-left:12px}
+.ws-more .ws-columns:has(>div:only-child){grid-template-columns:1fr}
+.ws-more {margin-top:20px}
+body[data-layout="numbers"] .ws-more {display:none}
+.ws-virtual {max-height:456px;overflow:auto;overscroll-behavior:contain}
+.ws-virtual button.ws-row {height:76px;overflow:hidden}
+.ws-virtual .ws-row>span:first-child {min-width:0}
+.ws-virtual :is(b,small) {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ws-rename {float:right;color:var(--accent);border:0;background:transparent;cursor:pointer}
+.context-meter {display:block;color:var(--muted)}
+.context-meter meter {vertical-align:middle;width:58px}
+.activity-scroll {overflow-x:auto;margin:16px 0 8px}
+.activity-lane {min-width:580px;display:grid;grid-template-columns:120px 1fr;align-items:center;min-height:34px;font-size:13px}
+.activity-lane>div {display:flex;position:relative}
+.activity-lane small {width:16.666%}
+.activity-lane:not(:first-child)>div {height:24px;background:repeating-linear-gradient(90deg,var(--line) 0 1px,transparent 1px 16.6667%),var(--bg);border-radius:5px}
+.ws .activity-lane button {position:absolute;top:1px;bottom:1px;width:1.04%;min-width:4px;padding:0;background:var(--accent);border:0;border-radius:3px}
+.ws .activity-lane button:hover,.ws .activity-lane button:focus-visible {background:var(--good);outline:2px solid var(--ink)}
+.activity-stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:12px}
+.activity-stats>div {padding:12px;background:var(--bg);border-radius:10px}
+@media(max-width:580px){.ws-home .ws-head .ws-counts {flex:1 1 130px}.ws-home .ws-counts button {padding:2px}}

@@ -206,3 +206,31 @@ body:not([data-view="visual"]) [data-insights] { display:none; }
   .mix ul { margin:0; }
   .mix li + li { margin-top:5px; }
 }
+
+/* Keep chart controls discoverable by keyboard and on touch screens. */
+@media (hover:hover) and (pointer:fine) {
+  .trend:not(:hover):not(:focus-within) :is(.chart-types,[data-csv]) {opacity:0}
+  .trend :is(.chart-types,[data-csv]) {transition:opacity 140ms ease}
+}
+.mast-inner {gap:10px 18px}
+#stats-monitor {display:flex}
+#stats-monitor button {padding:0 9px}
+.mast dialog.export-menu[open] {
+  position:fixed;inset:0;margin:auto;width:min(840px,94vw);max-height:86dvh;
+  padding:22px;display:grid;grid-template-columns:1.2fr 1fr;gap:16px;overflow:auto;
+}
+.mast dialog.export-menu::backdrop {background:#10152eb3}
+.share-preview {min-width:0}
+.share-preview h2 {margin:0 0 16px}
+.share-preview img {width:100%;border-radius:12px;max-height:56vh;object-fit:contain}
+.share-preview small {display:block;margin-top:10px;color:var(--muted)}
+.mast .export-menu .share-preview button {float:right;width:auto;font-size:20px}
+.share-options {max-height:74dvh;overflow:auto}
+.share-options button {color:var(--ink)}
+.share-options .export-item:hover {background:var(--bg-deep)}
+@media(max-width:720px){
+  .mast dialog.export-menu[open] {display:block;padding:14px}
+  .share-preview img {max-height:24dvh}
+  .share-options {max-height:none}
+}
+@media print {#stats-workspace,#stats-more {display:none}}

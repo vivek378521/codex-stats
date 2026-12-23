@@ -172,6 +172,16 @@ def _rollout_time(value: object) -> datetime | None:
     return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
 
 
+def context_reading(info: dict[str, Any]) -> tuple[int | None, int | None]:
+    """Only compare measurements from the same usage event."""
+    usage = info.get("last_token_usage")
+    used = usage.get("input_tokens") if isinstance(usage, dict) else None
+    limit = info.get("model_context_window")
+    if type(used) is int and type(limit) is int and 0 < used <= limit:
+        return used, limit
+    return None, None
+
+
 def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[ToolCall]]:
     details: dict[str, Any] = {
         "request_count": 0,
@@ -280,7 +290,10 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
                     details["cached_input_tokens"] = total_usage.get("cached_input_tokens")
                     details["reasoning_output_tokens"] = total_usage.get("reasoning_output_tokens")
                     details["total_tokens_from_rollout"] = total_usage.get("total_tokens")
+                details["context_used"], details["context_limit"] = context_reading(info)
                 last_usage = info.get("last_token_usage") or {}
+                if not isinstance(last_usage, dict):
+                    continue
                 context_tokens = _as_optional_int(last_usage.get("input_tokens"))
                 if context_tokens and context_tokens > 0:
                     last_context_tokens = context_tokens
@@ -296,6 +309,7 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
                             trigger=compaction_events[-1].trigger,
                         )
             elif payload_type == "context_compacted":
+                details["context_used"] = details["context_limit"] = None
                 details["compaction_events"].append(
                     CompactionEvent(
                         after_call=len(pending_calls),
@@ -615,6 +629,8 @@ def get_session_details(paths: Paths, session: SessionRecord) -> SessionDetails:
         tool_calls=tuple(tool_calls),
         abandoned_turns=int(rollout_details["abandoned_turns"] or 0),
         compaction_events=tuple(rollout_details["compaction_events"]),
+        context_used=rollout_details.get("context_used"),
+        context_limit=rollout_details.get("context_limit"),
         peak_context_tokens=_as_optional_int(rollout_details["peak_context_tokens"]),
         parent_session_id=rollout_details.get("parent_session_id"),
         last_turn_event=rollout_details.get("last_turn_event"),

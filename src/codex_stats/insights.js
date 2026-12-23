@@ -3,7 +3,7 @@ try { arrange.value = localStorage.getItem("summary-layout") || "standard"; } ca
 document.body.dataset.layout = arrange.value;
 arrange.onchange=()=>{
   document.body.dataset.layout = arrange.value;
-  try { localStorage.setItem("summary-layout",arrange.value); } catch {}
+  try { window.savePreference("summary-layout",arrange.value); } catch {}
   window.dispatchEvent(new Event("resize"));
 };
 const refresh = document.querySelector("#refresh-report");
@@ -35,7 +35,9 @@ dialog.innerHTML = `
   <header><h2 id="insights-title">Usage insights</h2><button id="dismiss">Close</button></header>
   <div class="choices">
     <select aria-label="Insight period" id="period">
-      <option value="1">Today</option><option value="7" selected>Last 7 days</option>
+      <option value="1">Today</option><option value="yesterday">Yesterday</option>
+      <option value="thisWeek">This week</option><option value="lastWeek">Last week</option>
+      <option value="7" selected>Last 7 days</option>
       <option value="30">Last 30 days</option><option value="year">Year to date</option>
       <option value="all">All time</option>
     </select>
@@ -126,8 +128,11 @@ function draw(stats,daily) {
 }
 function render() {
   const range = period.value;
-  const since = range==="year" ? facts.today.slice(0,4)+"-01-01" : range==="all" ? "" : iso(today-(Number(range)-1)*day);
-  const rows = facts.rows.filter(r=>r.day>=since && r.day<=facts.today && (!workspace.value || r.project===Number(workspace.value)));
+  const monday = today - ((new Date(today).getUTCDay()+6)%7)*day;
+  const until = range==="yesterday" ? iso(today-day) : range==="lastWeek" ? iso(monday-day) : facts.today;
+  const since = range==="yesterday" ? until : range==="thisWeek" ? iso(monday) :
+    range==="lastWeek" ? iso(monday-7*day) : range==="year" ? facts.today.slice(0,4)+"-01-01" : range==="all" ? "" : iso(today-(Number(range)-1)*day);
+  const rows = facts.rows.filter(r=>r.day>=since && r.day<=until && (!workspace.value || r.project===Number(workspace.value)));
   const stats = total(rows), daily = grouped(rows,"day");
   findings.replaceChildren();
   draw(stats,daily);

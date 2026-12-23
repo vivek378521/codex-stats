@@ -55,6 +55,9 @@ class CanvasSessionSnapshot:
     parent_id: str | None = None
     relationship_evidence: str | None = None
     request_times: tuple[int | None, ...] = ()
+    context_used: int | None = None
+    context_limit: int | None = None
+    compactions: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         # Remaining fields are immutable scalars or tuples of strings.

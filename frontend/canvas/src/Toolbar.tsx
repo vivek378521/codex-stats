@@ -130,6 +130,9 @@ function ToolbarComponent({
               Time
               <select value={filters.range} onChange={(event) => set({ range: event.target.value })}>
                 <option value="today">Today</option>
+                <option value="yesterday">Yesterday</option>
+                <option value="thisWeek">This week</option>
+                <option value="lastWeek">Last week</option>
                 <option value="week">Last 7 Days</option>
                 <option value="month">Last 30 Days</option>
                 <option value="all">All Time</option>

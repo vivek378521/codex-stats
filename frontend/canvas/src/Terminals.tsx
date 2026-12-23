@@ -69,18 +69,54 @@ function status(panel: Panel, row: Row): State {
   };
 }
 
+type Launch = { session?: string; resume?: boolean };
+type Preset = { name: string; directory: string; model: string };
+let pending: Launch | undefined;
+export function requestLaunch(session = "", resume = false) {
+  pending = { session, resume };
+  document.querySelector<HTMLButtonElement>('[data-view-button="canvas"]')?.click();
+  window.dispatchEvent(new Event("agent-launch"));
+}
 function Launcher({
+  intent,
   sessions,
   close,
   started,
 }: {
   sessions: CanvasSession[];
+  intent: Launch;
   close: () => void;
   started: (id: string) => void;
 }) {
+  const [presets, save] = useState<Preset[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("agent.presets") || "[]");
+      return Array.isArray(saved)
+        ? saved
+            .filter((p) => p && [p.name, p.directory, p.model].every((v) => typeof v === "string"))
+            .slice(0, 12)
+        : [];
+    } catch {
+      return [];
+    }
+  });
+  function persist(next: Preset[]) {
+    try {
+      window.savePreference("agent.presets", JSON.stringify(next));
+      save(next);
+    } catch {
+      setError("Browser storage unavailable.");
+    }
+  }
   const [options, setOptions] = useState<Options>();
   const [name, setName] = useState("");
-  const [directory, setDirectory] = useState(localStorage.getItem("canvas.cwd") || "");
+  const [directory, setDirectory] = useState(() => {
+    try {
+      return localStorage.getItem("canvas.cwd") || "";
+    } catch {
+      return "";
+    }
+  });
   const [model, setModel] = useState("");
   const [error, setError] = useState("");
   const [folder, setFolder] = useState<{ directory: string; parent: string; folders: string[] }>();
@@ -96,11 +132,11 @@ function Launcher({
   }
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    api<Options>("options")
+    api<Options>("options", intent)
       .then((o) => {
         setOptions(o);
-        setName(o.tools.find((t) => t.installed)?.name || "");
-        setDirectory((d) => d || o.directory);
+        setName(intent.resume ? intent.session!.split(":")[0] : o.tools.find((t) => t.installed)?.name || "");
+        setDirectory((d) => (intent.session ? o.directory : d || o.directory));
       })
       .catch((e) => setError(e.message));
   }, []);
@@ -117,9 +153,13 @@ function Launcher({
         e.preventDefault();
         setBusy(true);
         try {
-          const row = await api<Row>("start", { name, directory, model: model.trim() });
+          const row = await api<Row>("start", { ...intent, name, directory, model: model.trim() });
           started(row.id);
-          localStorage.setItem("canvas.cwd", directory);
+          try {
+            localStorage.setItem("canvas.cwd", directory);
+          } catch {
+            /* Storage may be disabled. */
+          }
         } catch (e) {
           setError((e as Error).message);
           setBusy(false);
@@ -127,74 +167,121 @@ function Launcher({
       }}
     >
       <header>
-        New agent
+        {intent.resume ? "Resume session" : "New agent"}
         <button type="button" aria-label="Cancel" onClick={close}>
           ×
         </button>
       </header>
       {options ? (
         <>
-          <label>
-            Harness
-            <select
-              value={name}
-              onChange={(e) => {
-                setName(e.target.value);
-                setModel("");
-              }}
-            >
-              {options.tools.map((t) => (
-                <option key={t.name} disabled={!t.installed} value={t.name}>
-                  {t.label} · {t.status}
-                </option>
+          {intent.resume ? (
+            <p>
+              {intent.session} · {directory}
+            </p>
+          ) : (
+            <>
+              {presets.map((p, i) => (
+                <div key={i}>
+                  <button
+                    type="button"
+                    disabled={!options.tools.some((t) => t.name === p.name && t.installed)}
+                    onClick={() => {
+                      setName(p.name);
+                      setDirectory(p.directory);
+                      setModel(p.model);
+                      setFolder(undefined);
+                    }}
+                  >
+                    {p.name} · {p.directory} · {p.model || "default"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Remove preset"
+                    onClick={() => persist(presets.filter((_, j) => i !== j))}
+                  >
+                    ×
+                  </button>
+                </div>
               ))}
-            </select>
-          </label>
-          <label>
-            Project directory
-            <input
-              required
-              value={directory}
-              onChange={(e) => {
-                setFolder(undefined);
-                setDirectory(e.target.value);
-              }}
-            />
-          </label>
-          <button type="button" onClick={() => (folder ? setFolder(undefined) : browse(directory))}>
-            {folder ? "Use this folder" : "Browse folders"}
-          </button>
-          {folder && (
-            <div className="agent-folders">
-              <button type="button" onClick={() => browse(folder.parent)}>
-                ↑ Parent directory
-              </button>
-              {folder.folders.map((child) => (
-                <button
-                  type="button"
-                  key={child}
-                  onClick={() => browse(folder.directory.replace(/\/$/, "") + "/" + child)}
+              <label>
+                Harness
+                <select
+                  value={name}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    setModel("");
+                  }}
                 >
-                  {child}/
-                </button>
-              ))}
-            </div>
-          )}
-          {name !== "dsh" && (
-            <label>
-              Model ID
-              <input
-                list="agent-models"
-                value={model}
-                placeholder={name === "opencode" ? "Default or provider/model" : "Harness default"}
-                onChange={(e) => setModel(e.target.value)}
-              />
-              <datalist id="agent-models">
-                {[...models].map((m) => (
-                  <option key={m} value={m!} />
-                ))}
-              </datalist>
-            </label>
+                  {options.tools.map((t) => (
+                    <option key={t.name} disabled={!t.installed} value={t.name}>
+                      {t.label} · {t.status}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Project directory
+                <input
+                  required
+                  value={directory}
+                  onChange={(e) => {
+                    setFolder(undefined);
+                    setDirectory(e.target.value);
+                  }}
+                />
+              </label>
+              <button type="button" onClick={() => (folder ? setFolder(undefined) : browse(directory))}>
+                {folder ? "Use this folder" : "Browse folders"}
+              </button>
+              {folder && (
+                <div className="agent-folders">
+                  <button type="button" onClick={() => browse(folder.parent)}>
+                    ↑ Parent directory
+                  </button>
+                  {folder.folders.map((child) => (
+                    <button
+                      type="button"
+                      key={child}
+                      onClick={() => browse(folder.directory.replace(/\/$/, "") + "/" + child)}
+                    >
+                      {child}/
+                    </button>
+                  ))}
+                </div>
+              )}
+              {name !== "dsh" && (
+                <label>
+                  Model ID
+                  <input
+                    list="agent-models"
+                    value={model}
+                    placeholder={name === "opencode" ? "Default or provider/model" : "Harness default"}
+                    onChange={(e) => setModel(e.target.value)}
+                  />
+                  <datalist id="agent-models">
+                    {[...models].map((m) => (
+                      <option key={m} value={m!} />
+                    ))}
+                  </datalist>
+                </label>
+              )}
+              <button
+                type="button"
+                disabled={!directory || !name}
+                onClick={() =>
+                  persist(
+                    [
+                      { name, directory, model },
+                      ...presets.filter(
+                        (p) => p.name !== name || p.directory !== directory || p.model !== model,
+                      ),
+                    ].slice(0, 12),
+                  )
+                }
+              >
+                Save preset locally
+              </button>
+            </>
           )}
           <small>
             {name
@@ -202,7 +289,7 @@ function Launcher({
               : "No supported terminal harness found on PATH."}
           </small>
           <button className="launch-button" disabled={!name || busy}>
-            Launch agent ↗
+            {intent.resume ? "Resume session ↗" : "Launch agent ↗"}
           </button>
         </>
       ) : (
@@ -272,7 +359,8 @@ function WindowPanel({
           bar.setPointerCapture(e.pointerId);
           bar.onpointermove = (ev) => {
             win.style.left = Math.max(0, Math.min(area.clientWidth - win.offsetWidth, ev.clientX - x)) + "px";
-            win.style.top = Math.max(0, Math.min(area.clientHeight - win.offsetHeight, ev.clientY - y)) + "px";
+            win.style.top =
+              Math.max(0, Math.min(area.clientHeight - win.offsetHeight, ev.clientY - y)) + "px";
           };
           bar.onlostpointercapture = () => {
             bar.onpointermove = null;
@@ -353,7 +441,22 @@ export function Terminals({
   const [rows, setRows] = useState<Row[]>([]);
   const [states, setStates] = useState<Record<string, State>>({});
   const [open, setOpen] = useState<string[]>([]);
-  const [launcher, setLauncher] = useState(false);
+  const [launcher, setLauncher] = useState<Launch | null>(null);
+  useEffect(() => {
+    if (location.search === "?launch") {
+      history.replaceState(null, "", location.pathname);
+      pending = {};
+    }
+    const receive = () => {
+      if (pending) {
+        setLauncher(pending);
+        pending = undefined;
+      }
+    };
+    receive();
+    window.addEventListener("agent-launch", receive);
+    return () => window.removeEventListener("agent-launch", receive);
+  }, []);
   const [tiled, setTiled] = useState(false);
   const [error, setError] = useState("");
   const cycle = useRef(0);
@@ -482,7 +585,7 @@ export function Terminals({
   return (
     <>
       <div className="agent-dock">
-        <button className="launch-button" onClick={() => setLauncher(!launcher)}>
+        <button className="launch-button" onClick={() => setLauncher(launcher ? null : {})}>
           ＋ New agent
         </button>
         {!!waiting.length && (
@@ -540,10 +643,12 @@ export function Terminals({
         ))}
         {launcher && (
           <Launcher
+            key={launcher.session}
+            intent={launcher}
             sessions={sessions}
-            close={() => setLauncher(false)}
+            close={() => setLauncher(null)}
             started={(id) => {
-              setLauncher(false);
+              setLauncher(null);
               show(id);
             }}
           />

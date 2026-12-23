@@ -9,6 +9,12 @@ let executable = URL(fileURLWithPath: CommandLine.arguments[1])
 let app = NSApplication.shared
 app.setActivationPolicy(.accessory)
 
+struct Usage: Decodable {
+    let price: String
+    let active, waiting, tokens, sessions: Int
+    let projects: [String]
+}
+
 final class Companion: NSObject {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     var loading = false
@@ -17,15 +23,30 @@ final class Companion: NSObject {
         super.init()
         item.button?.title = "Agent usage…"
         item.button?.toolTip = "Estimated spend for sessions started today"
+        updateMenu(nil)
+        Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(refresh),
+                             userInfo: nil, repeats: true)
+        refresh()
+    }
+
+    func updateMenu(_ usage: Usage?) {
         let menu = NSMenu()
-        for (title, action) in [("Open Canvas", #selector(openCanvas)),
+        if let usage = usage {
+            let requests = usage.waiting > 0 ? " · \(usage.waiting) awaiting input" : ""
+            item.button?.title = "\(usage.active) working" + requests
+            let tokens = NumberFormatter.localizedString(from: NSNumber(value: usage.tokens), number: .decimal)
+            let lines = ["Today · \(usage.price) estimated", "\(tokens) tokens · \(usage.sessions) sessions"]
+            for line in lines + usage.projects {
+                menu.addItem(withTitle: line, action: nil, keyEquivalent: "")
+            }
+            menu.addItem(.separator())
+        }
+        for (title, action) in [("Open dashboard", #selector(openDashboard)),
+                                ("Open agents", #selector(openCanvas)), ("New agent…", #selector(newAgent)),
                                 ("Refresh", #selector(refresh)), ("Quit", #selector(quit))] {
             menu.addItem(withTitle: title, action: action, keyEquivalent: "").target = self
         }
         item.menu = menu
-        Timer.scheduledTimer(timeInterval: 60, target: self, selector: #selector(refresh),
-                             userInfo: nil, repeats: true)
-        refresh()
     }
 
     @objc func refresh() {
@@ -34,14 +55,14 @@ final class Companion: NSObject {
         let task = Process()
         let output = Pipe()
         task.executableURL = executable
-        task.arguments = ["--menu-status"]
+        task.arguments = ["--menu-json"]
         task.standardOutput = output
         task.terminationHandler = { process in
             let bytes = output.fileHandleForReading.readDataToEndOfFile()
-            let text = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            let title = process.terminationStatus == 0 && !text.isEmpty ? text : "Usage unavailable"
+            let usage = try? JSONDecoder().decode(Usage.self, from: bytes)
             DispatchQueue.main.async {
-                self.item.button?.title = title
+                self.updateMenu(usage)
+                if usage == nil { self.item.button?.title = "Usage unavailable" }
                 self.loading = false
             }
         }
@@ -51,10 +72,13 @@ final class Companion: NSObject {
         }
     }
 
-    @objc func openCanvas() {
+    @objc func openDashboard() { open([]) }
+    @objc func newAgent() { open(["--new-agent"]) }
+    @objc func openCanvas() { open(["--live"]) }
+    func open(_ arguments: [String]) {
         let task = Process()
         task.executableURL = executable
-        task.arguments = ["--live"]
+        task.arguments = arguments
         do { try task.run() } catch { item.button?.title = "Cannot open Canvas" }
     }
     @objc func quit() { app.terminate(nil) }

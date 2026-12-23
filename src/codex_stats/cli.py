@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import webbrowser
@@ -94,6 +95,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--private", action="store_true", help="Open a separate pseudonymous offline dashboard.")
+    actions.add_argument("--menu-json", action="store_true", default=argparse.SUPPRESS,
+                         help="Print local menu bar metrics and active project names.")
+    actions.add_argument("--new-agent", action="store_true", default=argparse.SUPPRESS,
+                         help="Open the live agent launcher.")
     actions.add_argument("--menu-status", action="store_true", help="Print aggregate menu bar status and exit.")
     actions.add_argument("--snapshot", action="store_true", help="Open the saved HTML only, without live monitoring.")
     actions.add_argument("--live", action="store_true", help="Start on Canvas instead of Summary.")
@@ -155,6 +160,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Wrote presentation dashboard to {output}")
         _open_report_in_browser(output)
         return 0
+    if getattr(args, "menu_json", False):
+        print(json.dumps(_menu_summary(paths)))
+        return 0
     if args.menu_status:
         print(_menu_status(paths))
         return 0
@@ -175,7 +183,10 @@ def main(argv: list[str] | None = None) -> int:
         from .canvas.server import launch
 
         try:
-            live_url = launch(paths, canvas_first=args.live)
+            new_agent = getattr(args, "new_agent", False)
+            live_url = launch(paths, canvas_first=args.live or new_agent)
+            if new_agent and live_url:
+                live_url = live_url.replace("/#", "/?launch#", 1)
         except OSError:
             pass
         if not live_url:
@@ -392,11 +403,11 @@ def _ingest_sources(paths: Paths) -> tuple[list[Source], dict[str, list[SessionD
     max_sessions = os.environ.get(ENV_MAX_SESSIONS, "")
     for source in selected_sources:
         error: str | None = None
-        fingerprint = ingest_fingerprint(source.path_hint, max_sessions)
+        fingerprint = None if source.incremental_codex else ingest_fingerprint(source.path_hint, max_sessions)
         details = cache.get(source.key, fingerprint)
         if details is None:
             try:
-                details = source.ingest()
+                details = cache.codex_sessions(paths) if source.incremental_codex else source.ingest()
             except Exception as exc:  # one broken transcript must not hide every other tool
                 details = []
                 error = f"{type(exc).__name__}: {exc}"
@@ -435,7 +446,7 @@ def _private_dashboard(paths: Paths) -> DashboardData:
                          canvas=build_canvas_snapshot(rows, generated_at=now, pricing=rates).to_dict())
 
 
-def _menu_status(paths: Paths) -> str:
+def _menu_summary(paths: Paths) -> dict[str, object]:
     from collections import Counter
 
     from .canvas.status import infer_canvas_status
@@ -444,13 +455,30 @@ def _menu_status(paths: Paths) -> str:
     _, sources, health = _ingest_sources(paths)
     details = [item for source in sources.values() for item in source]
     pricing, error = load_pricing_or_default(paths)
-    states = Counter(infer_canvas_status(item, activity_at=None, live_at=now).state for item in details)
+    events = [infer_canvas_status(item, activity_at=None, live_at=now).state for item in details]
+    states = Counter(events)
+    projects = Counter(
+        item.session.project_name[:60] for item, state in zip(details, events, strict=True)
+        if state in ("working", "repeating", "waiting")
+    )
     today = _details_for_last_days(details, 1, now)
     rows = comparison_data(today, now, pricing, BudgetConfig())["rows"]
     cost = sum(row["cost"] for row in rows) / 1e6
     partial = error or any(h.error for h in health) or any(row.get("missing") for row in rows)
     price = "Partial data" if partial else f"${cost:.2f}"
-    return f"{price} · {states['working'] + states['repeating']} active · {states['waiting']} waiting"
+    return {
+        "price": price,
+        "active": states["working"] + states["repeating"],
+        "waiting": states["waiting"],
+        "tokens": sum(item.effective_total_tokens() for item in today),
+        "sessions": len(today),
+        "projects": [f"{name} · {count}" for name, count in projects.most_common(8)],
+    }
+
+
+def _menu_status(paths: Paths) -> str:
+    data = _menu_summary(paths)
+    return f"{data['price']} · {data['active']} active · {data['waiting']} waiting"
 
 
 def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData:

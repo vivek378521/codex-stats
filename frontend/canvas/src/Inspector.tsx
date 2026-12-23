@@ -1,3 +1,5 @@
+import {ContextMeter} from "./ActivityReport";
+import {requestLaunch} from "./Terminals";
 import { CodexControl } from "./CodexControl";
 import { timeline } from "./tree";
 import { memo, useMemo, useEffect, useRef, useLayoutEffect, useState } from "react";
@@ -156,13 +158,20 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
     <aside className="canvas-inspector" role="dialog" aria-label={`Inspector: ${session.title}`}>
       <div className="inspector-head">
         <div>
-          <p className="inspector-eyebrow">{session.project_name}</p>
+          <button type="button" className="inspector-eyebrow ws-project-link" onClick={()=>{
+            onClose();
+            window.dispatchEvent(new CustomEvent("stats-project",{detail:session.project_key}));
+          }}>{session.project_name} ↗</button>
           <h2>{session.title}</h2>
         </div>
         <button type="button" autoFocus className="inspector-close" aria-label="Close inspector" onClick={onClose}>
           ×
         </button>
       </div>
+      {snapshot.mode==="live" && !session.is_subagent && !session.openTerminal &&
+        !["working","waiting","repeating"].includes(session.status.state) &&
+        /^(codex|claude):[a-f0-9-]{36}$/i.test(session.id) &&
+        <button className="inspector-parent" onClick={()=>{onClose();requestLaunch(session.id,true)}}>Resume session</button>}
       {session.openTerminal && session.pendingUsage ? (
         <section className="inspector-section">
           <p>Waiting for the harness to record session usage.</p>
@@ -185,6 +194,11 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
       </div>
       <div className="inspector-body">
         <section className="inspector-section">
+          <button className="ws-rename" onClick={()=>{
+            const title=window.prompt("Local session name (leave blank to restore the original)",session.title);
+            if(title!==null)window.dispatchEvent(new CustomEvent("stats-rename",{detail:{id:session.id,title:title.trim().slice(0,100)}}));
+          }}>Rename session</button>
+          <ContextMeter session={session}/>
           <p><strong>{session.source_label}</strong> · {session.model || "Model not recorded"}</p>
           <p className="inspector-muted">{reasons[session.status.reason] ?? "No confirmed turn outcome in this snapshot."}</p>
           {session.status.state !== "unknown" && session.status.at && <p>{formatTime(session.status.at)}</p>}

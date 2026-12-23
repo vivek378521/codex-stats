@@ -179,7 +179,9 @@ class TelemetryDisplayTestCase(unittest.TestCase):
                 telemetry=report,
             )
             html = format_dashboard_html(dashboard)
-            self.assertIn("Telemetry and privacy", html)
+            settings = html.split('<dialog id="settings"', 1)[1].split("</dialog>", 1)[0]
+            self.assertIn("Telemetry and privacy", settings)
+            self.assertNotIn("Telemetry and privacy", html.split("</main>", 1)[0])
             self.assertIn("the short version, per harness", html)
             self.assertIn("Anonymous usage and health metrics", html)
             self.assertIn("download-telemetry-json", html)

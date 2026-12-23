@@ -103,6 +103,7 @@ function drawTrend(plot) {
 for (const panel of document.querySelectorAll(".trend")) {
   const plot = panel.querySelector(".plot");
   plotObserver.observe(plot);
+  panel.addEventListener("stats-redraw", () => { if (plot.clientWidth) drawTrend(plot); });
   panel.querySelector("select").onchange = () => drawTrend(plot);
   const types = panel.querySelectorAll(".chart-types button");
   for (const button of types) button.onclick = () => {

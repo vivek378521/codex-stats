@@ -29,7 +29,7 @@ def personality(window: DashboardWindow) -> dict[str, str]:
 
 
 def comparison(window: DashboardWindow) -> str:
-    if not window.project_comparison:
+    if len(window.project_comparison or []) < 2:
         return ""
     rows = escape(json.dumps(window.project_comparison, separators=(",", ":")))
     return f"""
@@ -56,7 +56,7 @@ def personal(scope: DashboardScope, today: date) -> str:
     burn = costs.week_cost_usd / 7
     spent = costs.calendar_month_cost_usd
     forecast = ""
-    if spent is not None:
+    if spent is not None and limit:
         estimate = spent + remaining * burn
         forecast = f"""
         <section class="insight forecast" data-estimate="{estimate}" data-spent="{spent}">

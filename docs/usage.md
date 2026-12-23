@@ -1,5 +1,25 @@
 # Dashboard reference
 
+## Home and shortcuts
+
+Use H for Home, C for Agents, P for Projects, G for Analytics and S for History outside text fields. Open Search with ⌘K or Ctrl+K. Search matches session metadata, including agent, model, status and project. Press Enter to open the first match. Escape closes the inspector.
+
+The Home summary describes sessions started today across all agents. Only pending input requests open an alert. Hover over the status indicator to see the latest session timestamp. The tool and period selectors control the usage report below it. After live indexing finishes, the headline metrics and daily chart follow incoming session updates. Refresh rebuilds the full report, including export cards, project mix and historical comparisons. Use Settings → Overview layout to choose Advanced, Simple or Metrics only.
+
+Session names use recorded titles or the first suitable line of the initial request when available. In the inspector, choose Rename session to set a local name. Enter an empty name to restore the original. The source transcript stays unchanged. The inspector shows the last measured input size as a percentage only when the same usage event reports a valid context limit. A recorded compaction clears the reading until new measurements arrive.
+
+When available, expand Usage recommendations for the last seven days. Suggestions flag sessions using over three times the average tokens, three or more tool errors, and projects with under 20% cache reuse across at least 100,000 reported input tokens. Working sessions at 85% context or above also appear. These are clues to investigate. They do not automatically stop work or switch models.
+
+Expand Weekly digest to compare sessions started today and the preceding six local dates with the previous seven days. Check which session used the most tokens and compare reported cache reuse where available. Partial cost totals omit unpriced sessions. The digest stays in the dashboard.
+
+Choose the monitor icon in the navigation bar to see session counts across views. The arrow opens a separate browser window with counts only. Allow pop-ups for this dashboard to detach it. Keep the dashboard open while monitoring.
+
+## Projects
+
+Select a working directory or open it from an inspector heading. Pin project moves it up the list and into the Home shortcuts. The detail pane shows active agents, recent sessions, monthly estimates grouped by session start, and costs by model. Policy previews are available for projects with a generated policy. Recent commits link to History for the report repository when available.
+
+The live server saves pins, session names, last view, monitor preference, theme, layout choice and launch presets in `preferences.json` beside the cached dashboard, so they survive port changes. Presets include the directory path. Keep this file private. Offline reports use browser storage. The explicit `--live` command always opens Agents.
+
 ## Agent policies
 
 `codex-stats` can turn repeated waste in a repository into concrete instructions for
@@ -18,21 +38,23 @@ explicitly update the managed `codex-stats` block inside an existing `AGENTS.md`
 
 ## Recent commits
 
-When you run codex-stats in a Git repository, Analytics and Explorer include a list of recent
+When you run codex-stats in a Git repository, Analytics and History include a list of recent
 commits. Expand a commit to see its sessions. Spend is approximate because sessions are
 matched to the nearest commit by end time.
 
-## Explorer
+## History
 
 Search by project, model or session. Expand **Individual requests** for Codex and Claude Code request numbers and local timestamps, grouped by session. The selected range applies to session starts. The index stores no prompt text. Use **Show more** for another 50 matches. Sessions with only aggregate counts remain in the tables.
 
 ## Canvas
 
-The attention queue includes input requests, repeated calls, failed sessions and working sessions spanning at least an hour. The hour measures the session's recorded span and can include idle time. Browser notifications remain limited to input requests.
+In Agents, use List for project groups, Board for status columns or Canvas for the relationship graph. Completed sessions start collapsed in List and Board. These views share filters and paging. Time filters use last activity, falling back to creation time. Yesterday, This week and Last week use local calendar days with Monday as the first day of the week. The Analytics comparison dialog has the same calendar presets based on session start.
+
+The attention queue and browser notifications cover pending input requests only. Long sessions stay under Working. Repeated calls and failures keep their own status labels in Agents.
 
 The tree estimate includes the selected session and linked descendants across all pages in the snapshot. A partial estimate omits unpriced sessions. Open **Tools → Session replay** to scrub through recorded starts, requests and latest states. Events advance at equal intervals. Missing links or timestamps limit what can be replayed.
 
-Run `codex-stats` and select **Canvas**, or run `codex-stats --live` to land there directly.
+Run `codex-stats` and select **Agents**, or run `codex-stats --live` to land there directly.
 Look for **Live** in the toolbar. The command starts a private server on this machine,
 opens the dashboard and returns control to the terminal. Once all terminal processes have exited, closing the dashboard stops
 monitoring after about a minute. Rerun the command if the worker has stopped.
@@ -46,6 +68,10 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 - Select a card for usage, recent tool outcomes and errors. **Conversation** loads private text on demand for Codex, Claude Code and DeepSeek Harness. Keep it closed when recording a demo with real sessions.
 
 ### Interactive agent windows
+
+Select New agent from Home, Agents or a project in a live report. Check the directory before launching. Save preset stores the harness, directory and model locally. Selecting a preset fills the form for review. Remove it with ×.
+
+For inactive top-level Codex and Claude Code sessions with a standard UUID, open the inspector and choose Resume session. Check the directory and confirm in the launcher. This uses the installed harness and requires the original local session and folder to still exist. Close any existing linked terminal first.
 
 On macOS or Linux, choose **＋ New agent** in live Canvas. Pick an installed harness, browse to a trusted project directory, and launch. Codex, Claude Code, OpenCode and Hermes accept a model ID or the harness default. Suggestions come from recorded sessions and may include unavailable models. For OpenCode use `provider/model`. DeepSeek Harness uses its own model settings. Codex and Claude Code report sign-in status when available. Other providers handle authentication inside the harness.
 
@@ -90,7 +116,7 @@ changes.
 
 ## Telemetry disclosure
 
-The dashboard's **Telemetry and privacy** panel is collapsed by default. It shows, for
+The **Settings → Telemetry and privacy** panel is collapsed by default. It shows, for
 each harness, its default behavior, destinations, data categories, whether prompts or
 code are included, the exact opt-out, and caveats. Curated claims link to vendor docs,
 vendor source, or independent source review and carry a review date; the local settings
@@ -112,7 +138,7 @@ failed-send telemetry files; IDs, hashes, device IDs, and session IDs are exclud
 
 **What changed?** highlights shifts in cache reuse of at least one percentage point. When the three largest sessions account for at least 40% of tokens and there are more than three sessions, expand the finding to inspect their totals. **Usage highlights** covers concentration without a prior period. A projected monthly overrun links to the calendar-month forecast.
 
-Overview compares the selected day, week, or month with the preceding period for the same
+Home compares the selected day, week, or month with the preceding period for the same
 tool selection. Expand the project name to see its sessions, tokens, and estimated cost
 in both periods. Individual projects can move in opposite directions, so a single
 project’s change can exceed the overall change. The comparison appears when both
@@ -172,6 +198,8 @@ renames that row. Set `CODEX_STATS_DEVICE_ID` (32 hex characters) to override th
 
 ## Usage insights
 
+Open **Analytics** to explore the request timeline. Each mark represents one or more requests in a 15-minute interval. Use the arrows to move between local dates. Overlap counts distinct sessions with requests in the same interval. It cannot establish simultaneous execution. The 30-day section includes the busiest recorded request hour, mean recorded session span, mean cost for priced ended sessions when fully priced, tool failure rate and leading projects when data is available.
+
 Open **Analytics → Compare agents and models**. The comparison starts with the dashboard period and covers all agents. You can then change its period and project independently. A numbered suffix distinguishes workspaces with matching names. **Share** opens card, badge, and export options. **Settings** contains the saved Overview layout and data source diagnostics.
 
 - The day and week views cover sessions started today or in the last seven calendar days. The current day can be incomplete. Comparison periods immediately precede the selected range.
@@ -200,6 +228,6 @@ On macOS with Swift installed, run the following from this checkout after instal
 swift scripts/menu.swift "$(command -v codex-stats)"
 ```
 
-The menu displays estimated spend for sessions started today and counts working and waiting sessions across projects. It refreshes once a minute. Choose **Quit** to stop it. For other status bars, `codex-stats --menu-status` prints a single line and exits.
+The menu shows active and waiting counts, names of active projects, and estimated spend, tokens and sessions for today. Open dashboard, Open agents and New agent launch the corresponding CLI views. New agent opens the launch form for review. The standalone commands are `codex-stats --new-agent` and `codex-stats --menu-json` for local status data including project names. It refreshes once a minute. Choose **Quit** to stop it. For other status bars, `codex-stats --menu-status` prints a single line and exits.
 
 In a checkout with a standard GitHub HTTPS or SSH origin, the recent commits panel links to individual commits. The links open only when clicked.

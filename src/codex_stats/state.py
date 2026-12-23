@@ -8,11 +8,15 @@ import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .config import Paths
+    from .models import SessionDetails
 
 STATE_FILENAME = "last_snapshot.json"
 INGEST_CACHE_FILENAME = "ingest_cache.pkl"
-INGEST_CACHE_VERSION = 6
+INGEST_CACHE_VERSION = 7
 
 
 @dataclass(frozen=True)
@@ -101,6 +105,7 @@ class IngestCache:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
         self.cache_path = self.cache_dir / INGEST_CACHE_FILENAME
         self._data = self._read()
+        self._dirty = False
 
     def _read(self) -> dict[str, dict[str, Any]]:
         try:
@@ -126,8 +131,38 @@ class IngestCache:
         if not fingerprint:
             return
         self._data[source_key] = {"fingerprint": fingerprint, "details": details}
+        self._dirty = True
+
+    def codex_sessions(self, paths: Paths) -> list[SessionDetails]:
+        """Read the current thread list, reusing only matching records and unchanged files."""
+        from .ingest import get_session_details, iter_sessions
+
+        previous = self._data.get("codex", {}).get("rollouts", {})
+        current = {}
+        results = []
+        for record in iter_sessions(paths):
+            key = record.session_id
+            try:
+                stat = record.rollout_path.stat()
+                stamp = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            except OSError:
+                stamp = None
+            old = previous.get(key)
+            if stamp and old and old[0] == stamp and old[1].session == record:
+                detail = old[1]
+            else:
+                detail = get_session_details(paths, record)
+                self._dirty = True
+            current[key] = (stamp, detail)
+            results.append(detail)
+        if current.keys() != previous.keys():
+            self._dirty = True
+        self._data["codex"] = {"rollouts": current}
+        return results
 
     def save(self) -> None:
+        if not self._dirty:
+            return
         payload = {"version": INGEST_CACHE_VERSION, "sources": self._data}
         try:
             fd, temp_name = tempfile.mkstemp(

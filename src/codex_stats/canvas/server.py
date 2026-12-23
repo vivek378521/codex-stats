@@ -33,12 +33,25 @@ MAX_LAYOUT = 512 * 1024
 _BOOTSTRAP = b"""<!doctype html><meta charset="utf-8"><title>codex-stats</title>
 <p>Opening the local dashboard...</p><script>
 const key = location.hash.slice(1);
-history.replaceState(null, "", "/");
+history.replaceState(null, "", "/" + location.search);
 fetch("/session", {method: "POST", body: key}).then(async r => {
   if (!r.ok) throw new Error();
-  location.replace((await r.json()).path);
+  location.replace((await r.json()).path + (location.search === "?launch" ? "?launch" : ""));
 }).catch(() => document.querySelector("p").textContent = "Run codex-stats to open a new dashboard.");
 </script>"""
+
+
+def _preferences(body: bytes) -> dict[str, str]:
+    allowed = {
+        "stats.view", "stats.mode", "stats.monitor", "stats.project", "stats.pinned",
+        "codex-stats-theme", "summary-layout", "agent.presets", "stats.names",
+    }
+    data = json.loads(body)
+    if not isinstance(data, dict) or data.keys() - allowed or len(body) > MAX_LAYOUT:
+        raise ValueError
+    if not all(isinstance(value, str) for value in data.values()):
+        raise ValueError
+    return data
 
 
 def _layout(body: bytes) -> dict[str, Any]:
@@ -85,6 +98,7 @@ class CanvasServer(ThreadingHTTPServer):
         self.index = LiveIndex(paths)
         self.terminals = Terminals(self.index)
         self.control_slots = threading.BoundedSemaphore(4)
+        self.preferences = paths.dashboard_file.with_name("preferences.json")
         self.layout = paths.dashboard_file.with_name("canvas-layout.json")
         self.prefix = f"/dashboard-{secrets.token_hex(8)}/"
         self.launch_key = secrets.token_urlsafe(32).encode()
@@ -117,14 +131,17 @@ class CanvasServer(ThreadingHTTPServer):
                 self.submit.close()
 
     def dashboard(self) -> bytes:
-        try:
-            prefs = _layout(self.layout.read_bytes())
-            attr = html.escape(_json(prefs).decode(), quote=True)
-            return self.page.replace(
-                "data-canvas-mount data-live>", f'data-canvas-mount data-live data-layout="{attr}">', 1
-            ).encode()
-        except (OSError, ValueError, RecursionError):
-            return self.page.encode()
+        page = self.page
+        for file, validate, name in (
+            (self.layout, _layout, "layout"),
+            (self.preferences, _preferences, "preferences"),
+        ):
+            try:
+                attr = html.escape(_json(validate(file.read_bytes())).decode(), quote=True)
+            except (OSError, ValueError, RecursionError):
+                continue
+            page = page.replace("data-canvas-mount data-live", f'data-canvas-mount data-live data-{name}="{attr}"', 1)
+        return page.encode()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -262,7 +279,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
-        if self.path == "/" and self._local():
+        if self.path in ("/", "/?launch") and self._local():
             self._send(_BOOTSTRAP, "text/html; charset=utf-8")
             return
         if not self._allowed():
@@ -294,16 +311,18 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_PUT(self) -> None:
-        if not self._allowed(writing=True) or self.path != self.server.prefix + "layout":
+        route = self.path.removeprefix(self.server.prefix)
+        if not self._allowed(writing=True) or route not in ("layout", "preferences"):
             self.send_error(404)
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= MAX_LAYOUT or self.headers.get("X-Canvas") != "layout":
+            if not 0 < size <= MAX_LAYOUT or self.headers.get("X-Canvas") != route:
                 raise ValueError
             self.connection.settimeout(5)
-            body = _json(_layout(self.rfile.read(size)))
-            target = self.server.layout
+            validate = _preferences if route == "preferences" else _layout
+            body = _json(validate(self.rfile.read(size)))
+            target = self.server.preferences if route == "preferences" else self.server.layout
             with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
                 stream.write(body)
             try:

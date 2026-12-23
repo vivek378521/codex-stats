@@ -72,6 +72,7 @@ class Source:
         default=lambda: (0, 0),
     )
     note: str | None = field(default=None, compare=False)
+    incremental_codex: bool = False
 
 
 def _codex_source(paths: Paths | None = None) -> Source:
@@ -83,6 +84,7 @@ def _codex_source(paths: Paths | None = None) -> Source:
         available=paths.state_db.exists(),
         path_hint=str(paths.codex_home),
         ingest=lambda: _codex_iter_session_details(paths),
+        incremental_codex=True,
         coverage=lambda: codex_session_coverage(paths),
     )
 

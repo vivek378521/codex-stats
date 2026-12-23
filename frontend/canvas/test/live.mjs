@@ -151,6 +151,7 @@ read finish
   await canvas.getByText("Browse folders").click();
   await canvas.getByText("Use this folder").click();
   await canvas.getByLabel("Model ID").fill("sample-model");
+  await canvas.getByText("Save preset locally").click();
   await canvas.getByText("Launch agent ↗").click();
   await canvas.locator(".agent-screen .xterm").waitFor();
   await canvas.getByTitle("Minimize to card").click();
@@ -184,7 +185,8 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   await canvas.keyboard.press("Enter");
   await recorded.locator(".status-working").waitFor();
   await canvas.getByText("＋ New agent").click();
-  await canvas.getByLabel("Model ID").fill("sample-model");
+  await canvas.locator(".agent-launch button").filter({hasText:"sample-model"}).click();
+  assert.equal(await canvas.getByLabel("Model ID").inputValue(),"sample-model");
   await canvas.getByText("Launch agent ↗").click();
   await canvas.locator(".session-card.status-waiting .terminal-open").waitFor();
   await canvas.getByText("Tile",{exact:true}).click();

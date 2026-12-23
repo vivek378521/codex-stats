@@ -84,3 +84,5 @@ body:not([data-view="summary"]) .personal { display:none; }
   .mast .view-tabs button:not(.export-item) { font-size:12px; padding:0 3px; gap:3px; }
   .mast .view-tabs svg { display:none; }
 }
+
+.personal:not([hidden]):not(:has(.forecast)) {grid-template-columns:minmax(0,1fr)}

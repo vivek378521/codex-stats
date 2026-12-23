@@ -47,8 +47,9 @@ def _metrics(window: DashboardWindow) -> str:
             note = f"<b>{delta:+,.1f}%</b> vs {escape(window.comparison.previous.label)}"
         else:
             note = "No previous usage"
+        hint = ' title="Recorded costs where available, otherwise estimated from model rates. Actual billing can differ."' if name == "Estimated cost" else ""
         cards.append(f"""
-          <div class="readout">
+          <div class="readout"{hint}>
             <div><i>{icon(name)}</i>{name}</div>
             <strong>{formatted}</strong><small>{note}</small>
           </div>""")

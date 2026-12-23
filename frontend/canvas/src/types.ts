@@ -1,3 +1,4 @@
+declare global { interface Window { savePreference(key:string, value:string):void } }
 export type StatusState = "working" | "repeating" | "waiting" | "done" | "failed" | "unknown";
 
 export interface CanvasStatus {
@@ -23,6 +24,9 @@ export interface CanvasSession {
   created_at: string | null;
   updated_at: string | null;
   ended_at: string | null;
+  context_used?:number | null;
+  context_limit?:number | null;
+  compactions?:number;
   duration_seconds: number | null;
   requests: number;
   request_times?: (number | null)[];

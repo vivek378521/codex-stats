@@ -7,10 +7,12 @@ import unittest
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from codex_stats.canvas import build_canvas_snapshot, empty_canvas_snapshot
+from codex_stats.canvas.rollout import Rollout
 from codex_stats.canvas.status import infer_canvas_status
 from codex_stats.config import Paths, PricingConfig
 from codex_stats.display import format_dashboard_html
@@ -67,6 +69,44 @@ def session(
 
 
 class CanvasSnapshotTest(unittest.TestCase):
+    def test_context_readings_and_compaction_in_live_and_saved_reports(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "rollout.jsonl"
+            record = replace(session().session, rollout_path=path)
+            tail = Rollout()
+            events = [
+                ({"type": "token_count", "info": {"model_context_window": 10000,
+                  "last_token_usage": {"input_tokens": 8000}}}, (8000, 10000, 0)),
+                ({"type": "context_compacted"}, (None, None, 1)),
+                ({"type": "token_count", "info": {"last_token_usage": {"input_tokens": 500}}}, (None, None, 1)),
+            ]
+            for payload, expected in events:
+                with path.open("a") as stream:
+                    stream.write(json.dumps({"type": "event_msg", "payload": payload}) + "\n")
+                tail.read(path)
+                for detail in (tail.details(record), get_session_details(Paths.discover(), record)):
+                    row = build_canvas_snapshot([detail], generated_at=NOW).sessions[0]
+                    self.assertEqual((row.context_used, row.context_limit, row.compactions), expected)
+
+    def test_rollout_cache_only_rereads_changes(self):
+        from codex_stats.state import IngestCache
+
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            records = [replace(session(session_id=str(i)).session, rollout_path=root / str(i)) for i in range(2)]
+            for record in records:
+                record.rollout_path.write_text("{}\n")
+            with patch("codex_stats.ingest.iter_sessions", return_value=records):
+                cache = IngestCache(root)
+                cache.codex_sessions(Paths.discover())
+                cache.save()
+                records[0].rollout_path.write_text("{}\n{}\n")
+                with patch("codex_stats.ingest.get_session_details", wraps=get_session_details) as read:
+                    self.assertEqual(len(IngestCache(root).codex_sessions(Paths.discover())), 2)
+                    self.assertEqual(read.call_count, 1)
+                    self.assertEqual(read.call_args.args[1], records[0])
+
+
     def test_verification_after_an_edit_does_not_complete_the_turn(self) -> None:
         edit = ToolCall(
             name="apply_patch",

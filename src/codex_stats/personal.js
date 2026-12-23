@@ -6,7 +6,7 @@ const showInsights = (() => {
   theme.addEventListener("click", () => {
     root.dataset.theme = dark() ? "light" : "dark";
     theme.setAttribute("aria-pressed", String(dark()));
-    try { localStorage.setItem("codex-stats-theme", root.dataset.theme); } catch {}
+    try { window.savePreference("codex-stats-theme", root.dataset.theme); } catch {}
   });
 
   const number = new Intl.NumberFormat("en-US");

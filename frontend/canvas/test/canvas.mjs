@@ -34,6 +34,30 @@ try {
   }, y);
   await page.goto(report);
   assert.equal(await page.locator("body").getAttribute("data-view"), "summary");
+  await page.locator(".ws-home").waitFor();
+  await page.keyboard.press("Control+k");
+  await page.getByLabel("Global search").fill("codex:parent");
+  await page.locator(".ws-results .ws-row").first().waitFor();
+  await page.keyboard.press("Enter");
+  page.once("dialog", dialog=>dialog.accept("Custom session name"));
+  await button("Rename session").click();
+  await page.locator(".inspector-head").getByText("Custom session name").waitFor();
+  page.once("dialog", dialog=>dialog.accept(""));
+  await button("Rename session").click();
+  await button("Close inspector").click();
+  await tab("projects");
+  await page.locator(".ws-projects .ws-row").first().click();
+  await button("Pin project").click();
+  await page.reload();
+  await button("Unpin").waitFor();
+  await tab("summary");
+  await button("Float monitor").click();
+  const popup = page.waitForEvent("popup");
+  await button("Detach monitor").click();
+  const monitor = await popup;
+  await monitor.getByText("Review in dashboard").waitFor();
+  await monitor.close();
+  await button("Close monitor").click();
   await button("Settings").click();
   await page.getByLabel("Overview layout").selectOption("numbers");
   assert.equal(await page.locator("body").getAttribute("data-layout"), "numbers");
@@ -42,15 +66,21 @@ try {
   await button("Share").click();
   await button("PNG card or README badge").click();
   await page.locator("#dismiss").click();
-  await button("Explorer").click();
+  await button("History").click();
   await page.locator("#request-index summary").click();
   await page.locator("#request-index tbody").getByText("#2", {exact:true}).first().waitFor();
   await page.getByLabel("Filter dashboard rows").fill("#2");
   await page.locator("#request-index tbody").getByText("#1", {exact:true}).first().waitFor({state:"hidden"});
   assert.match(await page.locator("#request-index tbody").innerText(), /#2/);
   await page.getByLabel("Filter dashboard rows").fill("");
+  assert.equal(await page.locator(".window.is-active template[data-charts]").count(),2);
   await button("Analytics").click();
+  await page.locator(".ws-activity").waitFor();
+  assert.equal(await page.locator(".window.is-active template[data-charts]").count(),0);
   await page.locator("[data-insights]").click();
+  await page.getByLabel("Insight period").selectOption("yesterday");
+  await page.getByText("No sessions started in this period.", {exact:false}).waitFor();
+  await page.getByLabel("Insight period").selectOption("thisWeek");
   await page.getByLabel("Compare by").selectOption("model");
   assert.match(await page.locator("#findings").innerText(), /sessions/);
   await page.getByLabel("Compare within project").selectOption({label:"app"});
@@ -61,12 +91,20 @@ try {
   assert(!await page.locator(".page").isVisible());
   await button("End presentation").click();
   await page.locator('[data-action="toggle-export"]').click();
+  await page.locator(".share-preview img").waitFor();
   const jpg = page.waitForEvent("download");
   await page.locator('[data-jpg="summary-card"]').click();
   assert.equal(readFileSync(await (await jpg).path()).readUInt16BE(),0xffd8);
   const pdf = await page.pdf();
   assert.equal(pdf.subarray(0,4).toString(),"%PDF");
   await tab("canvas");
+  await card.waitFor();
+  await button("List").click();
+  await page.locator(".agent-rows details").first().waitFor();
+  await button("Board").click();
+  await page.locator(".ws-board .ws-row").first().click();
+  await button("Close inspector").click();
+  await button("Canvas").click();
   await card.waitFor();
   const shellBox = await page.locator(".canvas-shell").boundingBox();
   assert(shellBox.width >= 1260, "Canvas should use the full browser width");
@@ -168,6 +206,20 @@ try {
   }
   await tab("summary");
   assert(!await card.isVisible());
+  // A new turn in a long session must not count as an input request.
+  const updateStatus = state => page.evaluate(state => {
+    window.__codexStatsCanvasApi.updateSnapshot({
+      mode: "snapshot", generated_at: new Date().toISOString(), sources: [],
+      sessions: [{id:"codex:long", source:"codex", project_key:"demo", project_name:"Demo",
+        title:"Long session", duration_seconds:7200, total_tokens:100, status:{state,evidence:{}}}]
+    });
+  }, state);
+  for (const state of ["working","waiting","working"]) {
+    await updateStatus(state);
+    await page.getByText(state==="waiting" ? "1 awaiting input" : "1 working",{exact:true}).first().waitFor();
+    assert.equal(await page.locator(".ws-alert").count(),state==="waiting"?1:0);
+    assert(!/\b0 (working|awaiting input)/.test(await page.locator(".ws-counts").innerText()));
+  }
   assert.deepEqual(errors, []);
   console.log("Canvas CLI → Chromium checks passed (desktop, mobile, offline, privacy, interaction and persistence).");
 } finally {
