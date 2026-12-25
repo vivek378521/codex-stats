@@ -228,6 +228,7 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
             if event_type == "session_meta":
                 source = payload.get("source")
                 agent = source.get("subagent") if isinstance(source, dict) else None
+                details["guardian_review"] = isinstance(agent, dict) and agent.get("other") == "guardian"
                 spawn = agent.get("thread_spawn") if isinstance(agent, dict) else None
                 parent = spawn.get("parent_thread_id") if isinstance(spawn, dict) else None
                 if isinstance(parent, str) and parent.strip():
@@ -632,6 +633,7 @@ def get_session_details(paths: Paths, session: SessionRecord) -> SessionDetails:
         context_used=rollout_details.get("context_used"),
         context_limit=rollout_details.get("context_limit"),
         peak_context_tokens=_as_optional_int(rollout_details["peak_context_tokens"]),
+        guardian_review=bool(rollout_details.get("guardian_review")),
         parent_session_id=rollout_details.get("parent_session_id"),
         last_turn_event=rollout_details.get("last_turn_event"),
         last_turn_at=rollout_details.get("last_turn_at"),

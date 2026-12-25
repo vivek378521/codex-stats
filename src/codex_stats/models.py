@@ -290,6 +290,7 @@ class SessionDetails:
     peak_context_tokens: int | None = None
     # Explicit rollout metadata only. Never store message bodies here.
     parent_session_id: str | None = None
+    guardian_review: bool = False
     last_turn_event: str | None = None
     last_turn_at: datetime | None = None
     title: str | None = None

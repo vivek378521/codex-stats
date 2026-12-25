@@ -101,7 +101,7 @@ def build_parser() -> argparse.ArgumentParser:
                          help="Open the live agent launcher.")
     actions.add_argument("--menu-status", action="store_true", help="Print aggregate menu bar status and exit.")
     actions.add_argument("--snapshot", action="store_true", help="Open the saved HTML only, without live monitoring.")
-    actions.add_argument("--live", action="store_true", help="Start on Canvas instead of Summary.")
+    actions.add_argument("--live", action="store_true", help=argparse.SUPPRESS)
     actions.add_argument(
         "--install-helper",
         action="store_true",
@@ -184,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
 
         try:
             new_agent = getattr(args, "new_agent", False)
-            live_url = launch(paths, canvas_first=args.live or new_agent)
+            live_url = launch(paths, canvas_first=True)
             if new_agent and live_url:
                 live_url = live_url.replace("/#", "/?launch#", 1)
         except OSError:

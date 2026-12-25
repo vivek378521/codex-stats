@@ -32,7 +32,7 @@ type Panel = {
   chain: Promise<void>;
 };
 
-async function api<T>(action: string, args: object = {}): Promise<T> {
+export async function api<T>(action: string, args: object = {}): Promise<T> {
   const response = await fetch("terminal", {
     method: "POST",
     headers: { "X-Canvas": "terminal" },
@@ -69,21 +69,35 @@ function status(panel: Panel, row: Row): State {
   };
 }
 
-type Launch = { session?: string; resume?: boolean };
+type Launch = { room?: string; session?: string; resume?: boolean };
 type Preset = { name: string; directory: string; model: string };
 let pending: Launch | undefined;
-export function requestLaunch(session = "", resume = false) {
-  pending = { session, resume };
+export function canResume(session?: CanvasSession) {
+  return (
+    session &&
+    !session.is_subagent &&
+    !session.openTerminal &&
+    !["working", "waiting", "repeating"].includes(session.status.state) &&
+    /^((codex|claude):[a-f0-9-]{36}|opencode:ses_[a-z0-9_-]{1,120}|(hermes|dsh):[a-z0-9][a-z0-9_-]{1,120})$/i.test(
+      session.id,
+    )
+  );
+}
+
+export function requestLaunch(session = "", resume = false, room = "") {
+  pending = { session, resume, room };
   document.querySelector<HTMLButtonElement>('[data-view-button="canvas"]')?.click();
   window.dispatchEvent(new Event("agent-launch"));
 }
 function Launcher({
+  rooms,
   intent,
   sessions,
   close,
   started,
 }: {
   sessions: CanvasSession[];
+  rooms: import("./Comms").Room[];
   intent: Launch;
   close: () => void;
   started: (id: string) => void;
@@ -117,6 +131,11 @@ function Launcher({
       return "";
     }
   });
+  const [room, setRoom] = useState(
+    intent.room ||
+      (intent.resume && rooms.find((r) => r.members.some((m) => m.session === intent.session))?.id) ||
+      "",
+  );
   const [model, setModel] = useState("");
   const [error, setError] = useState("");
   const [folder, setFolder] = useState<{ directory: string; parent: string; folders: string[] }>();
@@ -153,7 +172,7 @@ function Launcher({
         e.preventDefault();
         setBusy(true);
         try {
-          const row = await api<Row>("start", { ...intent, name, directory, model: model.trim() });
+          const row = await api<Row>("start", { ...intent, room, name, directory, model: model.trim() });
           started(row.id);
           try {
             localStorage.setItem("canvas.cwd", directory);
@@ -177,6 +196,8 @@ function Launcher({
           {intent.resume ? (
             <p>
               {intent.session} · {directory}
+              <br />
+              Close any other terminal running this session before resuming it here.
             </p>
           ) : (
             <>
@@ -283,6 +304,41 @@ function Launcher({
               </button>
             </>
           )}
+          <label>
+            Comms
+            <select
+              value={room}
+              onChange={async (e) => {
+                const key = e.target.value;
+                if (key !== "new") return setRoom(key);
+                const title = prompt("Room name");
+                if (title)
+                  try {
+                    const result = await api<{ key: string }>("comms", { op: "create", name: title });
+                    setRoom(result.key);
+                  } catch (e) {
+                    setError((e as Error).message);
+                  }
+              }}
+            >
+              <option value="">None</option>
+              {room && !rooms.some((r) => r.id === room) && <option value={room}>New room</option>}
+              {rooms.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.name} · {r.members.length}
+                </option>
+              ))}
+              <option value="new">+ Create room</option>
+            </select>
+            {!room && <small>Comms is available if you join a room later. No room data is shared now.</small>}
+            {room && (
+              <small>
+                {name === "hermes"
+                  ? "Shares activity and provides a local Comms command for Hermes."
+                  : "Shares activity and enables Comms tools via MCP."}
+              </small>
+            )}
+          </label>
           <small>
             {name
               ? "Uses your local credentials and harness permissions. Choose a trusted folder."
@@ -431,10 +487,12 @@ function terminalCard(row: Row, state: State, openTerminal: () => void): CanvasS
 }
 
 export function Terminals({
+  rooms,
   sessions,
   onCards,
 }: {
   sessions: CanvasSession[];
+  rooms: import("./Comms").Room[];
   onCards: (cards: CanvasSession[]) => void;
 }) {
   const panels = useRef(new Map<string, Panel>());
@@ -643,7 +701,8 @@ export function Terminals({
         ))}
         {launcher && (
           <Launcher
-            key={launcher.session}
+            rooms={rooms}
+            key={launcher.session + ":" + launcher.room}
             intent={launcher}
             sessions={sessions}
             close={() => setLauncher(null)}

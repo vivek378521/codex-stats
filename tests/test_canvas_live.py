@@ -12,16 +12,17 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPConnection
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from codex_stats.canvas.comms import launch_config
 from codex_stats.canvas.inspector import messages
 from codex_stats.canvas.monitor import LiveIndex, SourceWatcher
 from codex_stats.canvas.rollout import Rollout
 from codex_stats.canvas.server import CanvasServer, _layout
 from codex_stats.canvas.status import infer_canvas_status
-from codex_stats.canvas.terminals import Terminals
+from codex_stats.canvas.terminals import HARNESS, Terminals
 from codex_stats.config import Paths, PricingConfig
 
 
@@ -184,6 +185,13 @@ class LiveTests(unittest.TestCase):
         new.replace(path)
         self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "done")
 
+        meta = {"type": "session_meta", "payload": {"source": {"subagent": {"other": "guardian"}}}}
+        path.write_text(json.dumps(meta) + "\n")
+        guardian = self.watcher("codex").poll()["codex:abc"]
+        self.assertEqual(guardian["title"], "Guardian review")
+        self.assertTrue(guardian["is_subagent"])
+        self.assertIsNone(guardian["parent_id"])
+
     def test_repetition_is_argument_and_turn_specific(self):
         rollout = Rollout()
         for index in range(10):
@@ -336,7 +344,9 @@ class LiveTests(unittest.TestCase):
         index = LiveIndex(self.paths)
         terminals = Terminals(index)
         identifier = "12345678-1234-1234-1234-123456789abc"
-        for source in ("claude", "codex"):
+        for source in ("claude", "codex", "dsh", "hermes", "opencode"):
+            if source == "opencode":
+                identifier = "ses_d11223344556677889900"
             session = f"{source}:{identifier}"
             row = {"is_subagent": False, "status": {"state": "done"}}
             index.rows[source] = {session: row}
@@ -359,6 +369,116 @@ class LiveTests(unittest.TestCase):
                 terminal.assert_called_once_with(source, str(self.home), "", identifier)
                 with self.assertRaises(ValueError):
                     terminals.request(launch)
+
+    def test_comms_launch_adapters(self):
+        url = "http://127.0.0.1:1234/comms-mcp"
+        for name in HARNESS:
+            with self.subTest(name=name):
+                env = {"CANVAS_COMMS_TOKEN": "synthetic-secret", "OPENCODE_CONFIG_CONTENT": '{"mcp":{"other":false}}'}
+                args = launch_config(name, url, env, self.home)
+                config = json.dumps(args)
+                if name == "opencode":
+                    config = env["OPENCODE_CONFIG_CONTENT"]
+                    self.assertFalse(json.loads(config)["mcp"]["other"])
+                elif name == "dsh":
+                    self.assertEqual(args[0], "--patch")
+                    config = Path(args[1]).read_text()
+                elif name == "hermes":
+                    self.assertTrue(os.access(env["CANVAS_COMMS_CLIENT"], os.X_OK))
+                    self.assertIn("comms_read", env["HERMES_EPHEMERAL_SYSTEM_PROMPT"])
+                    config = env["CANVAS_COMMS_URL"]
+                self.assertIn(url, config)
+                self.assertNotIn(env["CANVAS_COMMS_TOKEN"], config)
+
+    def test_comms_join_after_launch_across_harnesses(self):
+        registry = Terminals(LiveIndex(self.paths))
+        registry.endpoint = "http://127.0.0.1:1234/comms-mcp"
+        rooms = registry.rooms
+        key = rooms.create("Test")
+        for name in HARNESS:
+            with self.subTest(name=name), patch("codex_stats.canvas.terminals.Terminal") as constructor:
+                terminal = constructor.return_value
+                terminal.info = {"id": name, "name": name, "label": HARNESS[name]}
+                terminal.session = f"{name}:recorded"
+                terminal.token = "secret-" + name
+                terminal.process.poll.return_value = None
+                registry.request(dict(action="start", name=name, directory=str(self.home), model=""))
+                self.assertEqual(constructor.call_args.kwargs["endpoint"], registry.endpoint)
+                read = dict(method="tools/call", params={"name": "comms_read"})
+                self.assertTrue(rooms.rpc(terminal.token, read)["result"]["isError"])
+                rooms.request(dict(op="move", room=key, member=terminal.session))
+                rooms.rpc(
+                    terminal.token,
+                    dict(
+                        method="tools/call",
+                        params={"name": "comms_status", "arguments": {"task": "Working on " + name}},
+                    ),
+                )
+        for terminal in registry.items.values():
+            reply = rooms.rpc(terminal.token, read)["result"]
+            view = json.loads(reply["content"][0]["text"])
+            self.assertEqual({m["task"] for m in view["members"]}, {"Working on " + name for name in HARNESS})
+            self.assertEqual(view["self"], "terminal:" + terminal.info["id"])
+
+        with self.assertRaises(ValueError):
+            rooms.request(dict(op="rename", room=key, name=" "))
+        rooms.request(dict(op="clear", room=key))
+        for terminal in registry.items.values():
+            self.assertTrue(rooms.rpc(terminal.token, read)["result"]["isError"])
+            terminal.stop.assert_not_called()
+        rooms.request(dict(op="move", room=key, member="terminal:codex"))
+        rooms.request(dict(op="delete", room=key))
+        for terminal in registry.items.values():
+            self.assertTrue(rooms.rpc(terminal.token, read)["result"]["isError"])
+            terminal.stop.assert_not_called()
+
+    def test_comms_mcp_isolation_and_membership(self):
+        server = CanvasServer(self.paths, "")
+        self.addCleanup(server.server_close)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.shutdown)
+        rooms = server.terminals.rooms
+        first = rooms.create("First")
+        second = rooms.create("Second")
+        for name in ("a", "b", "c"):
+            terminal = Mock(token=name, info={"id": name, "label": name}, session=None, connected=False)
+            terminal.process.poll.return_value = None
+            server.terminals.items[name] = terminal
+            rooms.move("terminal:" + name, first)
+
+        def call(token, tool, **args):
+            conn = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+            try:
+                body = dict(jsonrpc="2.0", id=1, method="tools/call", params=dict(name=tool, arguments=args))
+                conn.request("POST", "/comms-mcp", json.dumps(body), {"Authorization": "Bearer " + token})
+                response = conn.getresponse()
+                if response.status != 200:
+                    return response.status
+                result = json.loads(response.read())["result"]
+                return None if result.get("isError") else json.loads(result["content"][0]["text"])
+            finally:
+                conn.close()
+
+        self.assertEqual(call("unknown", "comms_read"), 403)
+        self.assertTrue(call("a", "comms_send", text="handoff", to="terminal:b")["ok"])
+        self.assertEqual(call("b", "comms_read")["messages"][0]["text"], "handoff")
+        self.assertEqual(call("c", "comms_read")["messages"], [])
+        call("a", "comms_status", task="edit", files="api.py")
+        self.assertEqual(call("b", "comms_status", task="review", files="api.py")["overlaps"], ["api.py"])
+        rooms.move("terminal:b", second)
+        self.assertEqual(call("b", "comms_read")["messages"], [])
+        self.assertIsNone(call("a", "comms_send", text="private", to="terminal:b"))
+        rooms.request(dict(op="send", room=first, to="terminal:c", text="Check this"))
+        self.assertEqual([m["text"] for m in call("a", "comms_read")["messages"]], ["handoff"])
+        self.assertNotIn("retrieved", rooms.rooms[first]["messages"][-1])
+        for _ in range(2):
+            message = call("c", "comms_read")["messages"][-1]
+            self.assertNotIn("retrieved", message)
+        self.assertEqual(rooms.rooms[first]["messages"][-1]["retrieved"], ["terminal:c"])
+        rooms.request(dict(op="pause", room=first))
+        self.assertIsNone(call("a", "comms_read"))
+        rooms.move("terminal:b", "")
+        self.assertIsNone(call("b", "comms_read"))
 
     def test_private_server_handshake_layout_and_idle_shutdown(self):
         server = CanvasServer(self.paths, "<div data-canvas-mount></div>", canvas_first=True)

@@ -3,6 +3,7 @@ import type { Preferences } from "./store";
 import type { CanvasSession } from "./types";
 
 export interface ProjectNodeData extends Record<string, unknown> {
+  room?: import("./Comms").Room;
   label: string;
   hue: number;
   key: string;
@@ -60,7 +61,7 @@ export function boardWidth(columns: number) {
 // Give each tree a local grid and arrange independent trees side by side.
 // A parent sits between its first and last child, even for deep delegations.
 function slots(group: CanvasSession[], columns: number) {
-  const ids = new Set(group.map(s => s.id));
+  const ids = new Set(group.map((s) => s.id));
   const children = new Map<string, string[]>();
   const roots: string[] = [];
   for (const { id, parent_id } of group) {
@@ -73,10 +74,13 @@ function slots(group: CanvasSession[], columns: number) {
     }
   }
   const placed = new Map<string, { col: number; row: number }>();
-  let row = 0, col = 0, rowHeight = 0;
+  let row = 0,
+    col = 0,
+    rowHeight = 0;
   for (const root of roots) {
     const tree = new Map<string, { col: number; row: number }>();
-    let width = 1, leaves = 0;
+    let width = 1,
+      leaves = 0;
     const stack = [{ id: root, depth: 0, returning: false }];
     while (stack.length) {
       const node = stack.pop()!;
@@ -115,15 +119,23 @@ export function buildGraph(
     hues: Map<string, number>;
     selectedId: string | null;
     plainAvatar: boolean;
+    rooms?: import("./Comms").Room[];
     onInspect: (id: string) => void;
     onToggleProject: (key: string) => void;
   },
 ): { nodes: CanvasFlowNode[]; edges: Edge[] } {
   const grouped = new Map<string, CanvasSession[]>();
+  const membership = new Map(
+    options.rooms?.flatMap((r) => r.members.map((m) => [m.session, "room:" + r.id] as const)),
+  );
   for (const session of sessions) {
-    const list = grouped.get(session.project_key) ?? [];
+    const key = membership.get(session.id) ?? session.project_key;
+    const list = grouped.get(key) ?? [];
     list.push(session);
-    grouped.set(session.project_key, list);
+    grouped.set(key, list);
+  }
+  for (const room of options.rooms ?? []) {
+    if (!room.members.length) grouped.set("room:" + room.id, []);
   }
   const nodes: CanvasFlowNode[] = [];
   const edges: Edge[] = [];
@@ -132,17 +144,25 @@ export function buildGraph(
   // of waiting for the tallest project in the row to finish.
   const lanes = Array<number>(options.columns).fill(0);
   for (const [key, group] of grouped) {
-    const hue = options.hues.get(key) ?? HUES[0];
+    const room = options.rooms?.find((r) => "room:" + r.id === key);
+    const hue = room ? HUES[options.rooms!.indexOf(room) % HUES.length] : options.hues.get(key) ?? HUES[0];
     const collapsed = preferences.collapsed.includes(key);
     const grid = collapsed ? [] : slots(group, options.columns);
     const span = grid.reduce((w, p) => Math.max(w, p.col + 1), 1);
     const width = CARD_WIDTH + 2 * PAD + (span - 1) * COLUMN;
-    const height = grid.reduce((h, p) => Math.max(h, HEADER + p.row * ROW + CARD_HEIGHT + PAD), HEADER);
+    const height =
+      room && !group.length && !collapsed
+        ? 174
+        : grid.reduce((h, p) => Math.max(h, HEADER + p.row * ROW + CARD_HEIGHT + PAD), HEADER);
     const count = Math.min(span, lanes.length);
-    let lane = 0, y = Infinity;
+    let lane = 0,
+      y = Infinity;
     for (let i = 0; i <= lanes.length - count; i++) {
       const top = Math.max(...lanes.slice(i, i + count));
-      if (top < y) { y = top; lane = i; }
+      if (top < y) {
+        y = top;
+        lane = i;
+      }
     }
     const x = lane * (CARD_WIDTH + 2 * PAD + GAP);
     lanes.fill(y + height + GAP, lane, lane + count);
@@ -152,12 +172,13 @@ export function buildGraph(
     const groupNode: ProjectFlowNode = {
       id: `project:${key}`,
       type: "project",
-      position: { x, y },
+      position: (room && preferences.positions["project:" + key]) || { x, y },
       data: {
-        label: group[0]?.project_name ?? key,
+        room,
+        label: room?.name ?? group[0]?.project_name ?? key,
         hue,
         key,
-        repeating: group.filter(session => session.status.state === "repeating").length,
+        repeating: group.filter((session) => session.status.state === "repeating").length,
         working: group.filter((session) => session.status.state === "working").length,
         waiting: group.filter((session) => session.status.state === "waiting").length,
         done: group.filter((session) => session.status.state === "done").length,
@@ -166,7 +187,8 @@ export function buildGraph(
         onToggle: options.onToggleProject,
       },
       style: { width, height },
-      draggable: false,
+      draggable: !!room,
+      dragHandle: room ? ".project-group-head" : undefined,
       selectable: false,
       zIndex: 0,
       className: selectedProject ? "canvas-project is-related" : "canvas-project",
@@ -177,7 +199,7 @@ export function buildGraph(
       group.forEach((session, index) => {
         const id = `session:${session.id}`;
         visible.add(session.id);
-        const saved = preferences.positions[id];
+        const saved = room ? undefined : preferences.positions[id];
         const dimmed = Boolean(options.selectedId) && !selectedProject;
         const node: SessionFlowNode = {
           id,

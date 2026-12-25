@@ -1,5 +1,5 @@
 import {ContextMeter} from "./ActivityReport";
-import {requestLaunch} from "./Terminals";
+import {canResume,requestLaunch} from "./Terminals";
 import { CodexControl } from "./CodexControl";
 import { timeline } from "./tree";
 import { memo, useMemo, useEffect, useRef, useLayoutEffect, useState } from "react";
@@ -168,9 +168,7 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
           ×
         </button>
       </div>
-      {snapshot.mode==="live" && !session.is_subagent && !session.openTerminal &&
-        !["working","waiting","repeating"].includes(session.status.state) &&
-        /^(codex|claude):[a-f0-9-]{36}$/i.test(session.id) &&
+      {snapshot.mode==="live" && canResume(session) &&
         <button className="inspector-parent" onClick={()=>{onClose();requestLaunch(session.id,true)}}>Resume session</button>}
       {session.openTerminal && session.pendingUsage ? (
         <section className="inspector-section">

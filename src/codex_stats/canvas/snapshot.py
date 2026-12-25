@@ -91,7 +91,7 @@ def _session_snapshot(
         source_label=source_label(source),
         project_key=sha256(project.encode("utf-8", "surrogatepass")).hexdigest()[:24],
         project_name=project_name,
-        title=_title(detail, parent_id),
+        title="Guardian review" if detail.guardian_review else _title(detail, parent_id),
         agent_name=source_label(source),
         status=status,
         model=detail.session.model,
@@ -115,7 +115,7 @@ def _session_snapshot(
         tool_count=len(detail.tool_calls),
         tool_errors=sum(call.is_error for call in detail.tool_calls),
         recent_tools=tuple((call.name[:48], call.status) for call in detail.tool_calls[-100:]),
-        is_subagent=bool(parent_id),
+        is_subagent=bool(parent_id) or detail.guardian_review,
         parent_id=parent_id,
         relationship_evidence={"codex": "thread_spawn", "claude": "subagents_directory", "opencode": "parent_id"}.get(
             source

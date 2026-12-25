@@ -43,8 +43,15 @@ fetch("/session", {method: "POST", body: key}).then(async r => {
 
 def _preferences(body: bytes) -> dict[str, str]:
     allowed = {
-        "stats.view", "stats.mode", "stats.monitor", "stats.project", "stats.pinned",
-        "codex-stats-theme", "summary-layout", "agent.presets", "stats.names",
+        "stats.view",
+        "stats.mode",
+        "stats.monitor",
+        "stats.project",
+        "stats.pinned",
+        "codex-stats-theme",
+        "summary-layout",
+        "agent.presets",
+        "stats.names",
     }
     data = json.loads(body)
     if not isinstance(data, dict) or data.keys() - allowed or len(body) > MAX_LAYOUT:
@@ -113,6 +120,7 @@ class CanvasServer(ThreadingHTTPServer):
         self.streams = threading.BoundedSemaphore(8)
         super().__init__(("127.0.0.1", 0), Handler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
+        self.terminals.endpoint = self.origin + "/comms-mcp"
         self.url = self.origin + "/#" + self.launch_key.decode()
 
     def run(self, idle: float = IDLE_SECONDS) -> None:
@@ -191,6 +199,34 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         route = self.path.removeprefix(self.server.prefix)
+        if self.path == "/comms-mcp":
+            auth = self.headers.get("Authorization", "")
+            if not self._local() or not auth.startswith("Bearer "):
+                self.send_error(403)
+                return
+            try:
+                self.connection.settimeout(5)
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= MAX_LAYOUT:
+                    raise ValueError
+                body = json.loads(self.rfile.read(size))
+                if not isinstance(body, dict):
+                    raise ValueError
+                with self.server.terminals.lock:
+                    reply = self.server.terminals.rooms.rpc(auth[7:], body)
+            except PermissionError:
+                self.send_error(403)
+                return
+            except (KeyError, TypeError, ValueError, RecursionError):
+                self.send_error(400)
+                return
+            if "id" in body:
+                self._send(_json(reply))
+            else:
+                self.send_response(202)
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            return
         if route in ("terminal", "codex-control"):
             if not self._allowed(writing=True) or self.headers.get("X-Canvas") != route:
                 self.send_error(403)
@@ -279,6 +315,9 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
+        if self.path == "/comms-mcp":
+            self.send_error(405)
+            return
         if self.path in ("/", "/?launch") and self._local():
             self._send(_BOOTSTRAP, "text/html; charset=utf-8")
             return

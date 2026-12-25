@@ -26,6 +26,7 @@ class Rollout:
     started: datetime | None = None
     latest: datetime | None = None
     parent: str | None = None
+    guardian_review: bool = False
     turn: str | None = None
     signal: str | None = None
     signal_at: datetime | None = None
@@ -60,6 +61,7 @@ class Rollout:
             self.started = _rollout_time(data.get("timestamp")) or at
             source = data.get("source")
             agent = source.get("subagent") if isinstance(source, dict) else None
+            self.guardian_review = isinstance(agent, dict) and agent.get("other") == "guardian"
             spawn = agent.get("thread_spawn") if isinstance(agent, dict) else None
             parent = spawn.get("parent_thread_id") if isinstance(spawn, dict) else None
             self.parent = parent if isinstance(parent, str) and parent.strip() else None
@@ -147,6 +149,7 @@ class Rollout:
             tool_calls=tuple(self.calls),
             consecutive_calls=self.streak.count,
             parent_session_id=self.parent,
+            guardian_review=self.guardian_review,
             last_turn_event=self.signal,
             last_turn_at=self.signal_at,
             title=self.title,

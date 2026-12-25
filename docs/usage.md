@@ -18,7 +18,7 @@ Choose the monitor icon in the navigation bar to see session counts across views
 
 Select a working directory or open it from an inspector heading. Pin project moves it up the list and into the Home shortcuts. The detail pane shows active agents, recent sessions, monthly estimates grouped by session start, and costs by model. Policy previews are available for projects with a generated policy. Recent commits link to History for the report repository when available.
 
-The live server saves pins, session names, last view, monitor preference, theme, layout choice and launch presets in `preferences.json` beside the cached dashboard, so they survive port changes. Presets include the directory path. Keep this file private. Offline reports use browser storage. The explicit `--live` command always opens Agents.
+The live server saves pins, session names, last view, monitor preference, theme, layout choice and launch presets in `preferences.json` beside the cached dashboard, so they survive port changes. Presets include the directory path. Keep this file private. Offline reports use browser storage. The default command always opens Agents.
 
 ## Agent policies
 
@@ -54,7 +54,7 @@ The attention queue and browser notifications cover pending input requests only.
 
 The tree estimate includes the selected session and linked descendants across all pages in the snapshot. A partial estimate omits unpriced sessions. Open **Tools → Session replay** to scrub through recorded starts, requests and latest states. Events advance at equal intervals. Missing links or timestamps limit what can be replayed.
 
-Run `codex-stats` and select **Agents**, or run `codex-stats --live` to land there directly.
+Run `codex-stats` to open **Agents** directly.
 Look for **Live** in the toolbar. The command starts a private server on this machine,
 opens the dashboard and returns control to the terminal. Once all terminal processes have exited, closing the dashboard stops
 monitoring after about a minute. Rerun the command if the worker has stopped.
@@ -71,13 +71,21 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 
 Select New agent from Home, Agents or a project in a live report. Check the directory before launching. Save preset stores the harness, directory and model locally. Selecting a preset fills the form for review. Remove it with ×.
 
-For inactive top-level Codex and Claude Code sessions with a standard UUID, open the inspector and choose Resume session. Check the directory and confirm in the launcher. This uses the installed harness and requires the original local session and folder to still exist. Close any existing linked terminal first.
+For inactive top-level sessions with a supported session ID and an existing project directory, open the inspector and choose Resume session. Check the directory and confirm in the launcher. This uses the installed harness and requires the original local session and folder to still exist. Close any existing linked terminal first.
 
 On macOS or Linux, choose **＋ New agent** in live Canvas. Pick an installed harness, browse to a trusted project directory, and launch. Codex, Claude Code, OpenCode and Hermes accept a model ID or the harness default. Suggestions come from recorded sessions and may include unavailable models. For OpenCode use `provider/model`. DeepSeek Harness uses its own model settings. Codex and Claude Code report sign-in status when available. Other providers handle authentication inside the harness.
 
 Type in the embedded terminal just as you would in the CLI. The harness controls permissions, approvals, steering and interrupt keys. Drag the title bar, resize from the corner, maximize with **⛶**, or choose **Tile** with multiple windows open. **×** minimizes a window to its terminal card. Click the running agent’s card or **Open terminal** to restore the live terminal and give it instructions. Use ↗ for usage and tool details. The card shows token counts once Canvas links a recorded session. After the terminal exits, clicking the recorded card opens its inspector. Use the **Terminals** menu to find running windows hidden by filters or dismiss exited processes.
 
 Claude Code gets a session ID at launch. For other harnesses Canvas looks for a single new top-level session from the same harness and project created since launch. Concurrent launches in the same folder can make matching ambiguous or inaccurate. Check the terminal before sending input. Canvas can also steer an external Codex thread when the local Codex daemon reports that it owns the active turn. Other external sessions remain read-only.
+
+### Comms rooms
+
+In live Canvas, right-click a session card, enter a room name and choose **Create Comms**. Drag another card into the frame to join, or drag it out to leave. Move the frame by its header. Open **Comms** beside the view controls to find rooms, add a session by name, send a message or pause sharing. Open **⋯** on the frame or in the room panel to rename, pause sharing, remove all members or delete the room. Removing everyone keeps the message history. Deleting the room clears it. Both actions leave terminals running.
+
+Choose **+ Add agent** on a frame or select a room when launching or resuming an agent. Canvas prepares Comms at launch, so you can also drag a running agent into a room later. Codex, Claude Code, OpenCode and DeepSeek Harness use a process-specific MCP connection. DeepSeek Harness runs one task using the headless profile. Type your task, press Enter, then Ctrl+D to submit. Hermes receives a temporary local command through its ephemeral prompt and needs a local shell with Python 3. The terminal has no access to room data until you join. Leaving revokes further access. **Awaiting MCP** means the harness has yet to list the tools. **Observe only** sessions share their title and latest activity but cannot exchange messages. To enable messaging for an eligible older session, select **Resume in room** under its activity and confirm the launch.
+
+Choose **Copy check-in prompt** and paste it into an agent’s terminal to check what it can see. **Last check** shows when that agent fetched room activity. A retrieval count under your message records how many distinct agents fetched it. It does not imply they took action. Agents can check recent work with `comms_read`, share tasks and file paths with `comms_status`, and post relevant handoffs with `comms_send`. Matching reported file paths trigger a warning. Messages wait for the agent to check Comms and never write into its terminal. The dashboard owner sees all messages, including direct messages. Only group trusted sessions together. The server keeps up to 100 messages per room in memory until deletion or shutdown. A harness may record its own tool calls.
 
 ### Steering an existing Codex thread
 

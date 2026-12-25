@@ -1,4 +1,5 @@
 import { Workspace, AgentRows, useSaved } from "./Workspace";
+import { useComms, CommsPanel, RoomMenu } from "./Comms";
 import { Terminals } from "./Terminals";
 import { attention, treeCosts } from "./tree";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -68,6 +69,14 @@ function matchesSearch(session: CanvasSession, search: string): boolean {
 
 function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: CanvasSnapshot }) {
   const [mode, setMode] = useSaved("stats.mode", "Canvas");
+  const live = snapshot.mode !== "snapshot";
+  const comms = useComms(live);
+  const { rooms } = comms;
+  useEffect(() => {
+    const receive = (e: Event) => comms.show((e as CustomEvent<string>).detail);
+    window.addEventListener("open-comms", receive);
+    return () => window.removeEventListener("open-comms", receive);
+  }, []);
   const [cards, setCards] = useState<CanvasSnapshot["sessions"]>([]);
   const sessions = useMemo(() => {
     if (!cards.length) return snapshot.sessions;
@@ -184,6 +193,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   const graphSelection = visible.some((item) => item.id === selectedId) ? selectedId : null;
   useLayoutEffect(() => {
     const graph = buildGraph(visible, graphPreferences, {
+      rooms,
       zoom: detailZoom,
       hues,
       columns,
@@ -198,6 +208,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     });
     setEdges(graph.edges);
   }, [
+    rooms,
     visible,
     hues,
     graphPreferences,
@@ -253,6 +264,11 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     if (!bridge.active) return;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
+      if (comms.panel !== null) {
+        event.preventDefault();
+        comms.open(null);
+        return;
+      }
       if (selectedId || queueOpen) {
         event.preventDefault();
         closeInspector();
@@ -265,7 +281,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [bridge.active, selectedId, queueOpen, closeInspector]);
+  }, [bridge.active, selectedId, queueOpen, closeInspector, comms.panel, comms.open]);
 
   const waiting = useMemo(
     () =>
@@ -330,13 +346,25 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
 
   return (
     <div className="canvas-shell" ref={containerRef}>
-      {snapshot.mode !== "snapshot" && <Terminals sessions={snapshot.sessions} onCards={setCards} />}
+      {snapshot.mode !== "snapshot" && (
+        <Terminals rooms={rooms} sessions={snapshot.sessions} onCards={setCards} />
+      )}
+      {live && <RoomMenu comms={comms}/>}
+      {live && comms.panel !== null && (
+        <CommsPanel key={comms.panel + ":" + comms.member} comms={comms} sessions={sessions} />
+      )}
       <div className="agent-modes">
         {["List", "Board", "Canvas"].map((m) => (
           <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
             {m}
           </button>
         ))}
+        {live && (
+          <button onClick={() => comms.show()} aria-pressed={comms.panel !== null}>
+            Comms {rooms.reduce((n, r) => n + comms.unread(r), 0) || ""}
+            {comms.error ? " !" : ""}
+          </button>
+        )}
       </div>
       <Toolbar
         page={currentPage}
@@ -397,8 +425,42 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           onNodeClick={(_, node) => {
             if (node.type === "session") inspect(node.data.session.id);
           }}
-          onNodeDragStop={(_, node) => {
-            if (!node.id.startsWith("session:")) return;
+          onNodeContextMenu={(e, node) => {
+            if (live && node.type === "session") {
+              e.preventDefault();
+              comms.show("", node.data.session.id);
+            }
+          }}
+          onNodeDragStop={(e, node) => {
+            if (node.type === "session" && live && rooms.length) {
+              const pointer = "changedTouches" in e ? e.changedTouches[0] : e;
+              const point = flow.screenToFlowPosition({ x: pointer.clientX, y: pointer.clientY });
+              const target = flow
+                .getNodes()
+                .find(
+                  (n) =>
+                    n.type === "project" &&
+                    n.data.room &&
+                    point.x >= n.position.x &&
+                    point.y >= n.position.y &&
+                    point.x <= n.position.x + Number(n.style?.width) &&
+                    point.y <= n.position.y + Number(n.style?.height),
+                );
+              const room = target?.type === "project" ? target.data.room?.id : "";
+              const old = rooms.find((r) => r.members.some((m) => m.session === node.data.session.id));
+              if (room || old) {
+                if (room !== old?.id)
+                  void comms.update("move", {
+                    member:
+                      old?.members.find((m) => m.session === node.data.session.id)?.id ??
+                      node.data.session.id,
+                    room,
+                  });
+                setPreferences((previous) => ({ ...previous, positions: { ...previous.positions } }));
+                return;
+              }
+            }
+            if (!node.id.startsWith("session:") && !node.id.startsWith("project:room:")) return;
             setPreferences((previous) => ({
               ...previous,
               positions: { ...previous.positions, [node.id]: node.position },
@@ -433,7 +495,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
             />
           )}
         </ReactFlow>
-        {!filtered.length && (
+        {!filtered.length && !rooms.some((r) => !r.members.length) && (
           <div className="canvas-empty">
             {sessions.length ? (
               <>

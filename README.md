@@ -17,11 +17,11 @@ pipx install codex-stats
 codex-stats
 ```
 
-Already using pipx? Run `pipx upgrade codex-stats` to get Agent Canvas, then run `codex-stats --live` to open it directly.
+Already using pipx? Run `pipx upgrade codex-stats` to get Agent Canvas, then run `codex-stats` to open it directly.
 
 Prefer a desktop app? Download the bundle for your platform, extract or mount it, and open CodexStats. The unsigned builds may prompt for confirmation on first launch. [Download for macOS, Windows, or Linux](https://github.com/vivek378521/codex-stats/releases/latest)
 
-The first report opens on **Home**. Review sessions that need attention, open a pinned project, or expand the weekly digest. Use **Search** (⌘K or Ctrl+K) to find sessions, projects, models, and commands. The live dashboard remembers your last view, pins, theme and session names across restarts.
+The live report opens on **Agents**. Select **Home** for the overview. Review sessions that need attention, open a pinned project, or expand the weekly digest. Use **Search** (⌘K or Ctrl+K) to find sessions, projects, models, and commands. The live dashboard remembers your last view, pins, theme and session names across restarts.
 
 Pick a tool or time range to see sessions, tokens, estimated cost, and the project that used the most tokens. Switch **Daily usage** between tokens, requests, and estimated cost. Pick a line or bar chart, then hover or use the arrow keys to inspect a day. **CSV** exports all three measures for the dates shown. The All Time chart covers up to 90 days while the totals include all recorded history. Estimates use recorded costs where available and model rates otherwise.
 
@@ -37,7 +37,7 @@ Live totals and the daily chart update as session data arrives. Use Refresh to r
 
 ## Explore and share
 
-- **[Agents](docs/usage.md#canvas)** offers List, Board, and Canvas views. Canvas updates as local agents work. Open it directly with `codex-stats --live`. On macOS and Linux, use **＋ New agent** to launch interactive harness windows and minimize them to live cards. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `codex-stats --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
+- **[Agents](docs/usage.md#canvas)** offers List, Board, and Canvas views. Canvas updates as local agents work. On macOS and Linux, use **＋ New agent** to launch interactive harness windows and minimize them to live cards. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `codex-stats --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
 - **Analytics** charts usage, spending and request timing, with 30-day trends. **Compare agents and models** compares agents and models within a project, charts cache reuse, and projects monthly spend when you set a budget. Choose a day, week, month, year to date or all history. Preview cards in Share and save a PNG or a static GitHub README badge. [Sharing and presentation options](docs/usage.md#usage-insights)
 - **[Projects](docs/usage.md#projects)** groups active agents, session history, model costs and monthly spending by working directory. Pin a project for quick access.
 - **History** searches projects, models, sessions and recorded request times.

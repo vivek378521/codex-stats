@@ -10,6 +10,7 @@ import secrets
 import shutil
 import signal
 import subprocess
+import tempfile
 import threading
 from datetime import UTC, datetime
 from hashlib import sha256
@@ -17,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from .comms import Rooms, launch_config
 from .monitor import LiveIndex
 
 HARNESS = {
@@ -58,7 +60,7 @@ def auth(name: str, binary: str) -> str:
 
 
 class Terminal:
-    def __init__(self, name: str, directory: str, model: str, resume: str = ""):
+    def __init__(self, name: str, directory: str, model: str, resume: str = "", endpoint: str = ""):
         import termios
 
         binary = executable(name)
@@ -67,9 +69,18 @@ class Terminal:
             raise ValueError("Choose an installed harness and an existing absolute project directory.")
         if model and (name == "dsh" or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_./:@+-]{0,199}", model)):
             raise ValueError("Check the model ID or leave it blank for the harness default.")
-        args = [binary]
+        args = [binary, "headless"] if name == "dsh" else [binary]
+        self.token = secrets.token_urlsafe(32) if endpoint else ""
+        self.connected = False
         if model:
             args.extend(["--model", model])
+        env = {**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"}
+        self.comms_dir = None
+        if endpoint:
+            env["CANVAS_COMMS_TOKEN"] = self.token
+            if name in ("hermes", "dsh"):
+                self.comms_dir = tempfile.TemporaryDirectory(prefix="canvas-comms-")
+            args.extend(launch_config(name, endpoint, env, Path(self.comms_dir.name) if self.comms_dir else None))
         self.info = dict(
             id=secrets.token_hex(12),
             name=name,
@@ -82,12 +93,16 @@ class Terminal:
         self.existing: set[str] = set()
         self.session: str | None = None
         if resume:
-            args.extend(["resume" if name == "codex" else "--resume", resume])
+            args.extend(
+                [{"codex": "resume", "opencode": "--session", "dsh": "--session-id"}.get(name, "--resume"), resume]
+            )
             self.session = f"{name}:{resume}"
         elif name == "claude":
             session_id = str(uuid4())
             args.extend(["--session-id", session_id])
             self.session = f"claude:{session_id}"
+        if name == "dsh":
+            args.append("-")
         self.lock = threading.Lock()
         self.output = bytearray()
         self.offset = 0
@@ -96,6 +111,8 @@ class Terminal:
         self.master = master
         try:
             termios.tcsetwinsize(slave, (self.rows, self.cols))
+            if name == "dsh":
+                os.write(slave, b"DeepSeek Harness: type one task, press Enter, then Ctrl+D to submit.\n")
             # Reopen the slave after setsid to acquire a controlling terminal.
             # Only the fixed script is parsed. User values are positional arguments.
             self.process = subprocess.Popen(
@@ -105,7 +122,7 @@ class Terminal:
                 stdin=slave,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
-                env={**os.environ, "TERM": "xterm-256color", "COLORTERM": "truecolor"},
+                env=env,
             )
         except BaseException:
             os.close(master)
@@ -128,6 +145,8 @@ class Terminal:
                 os.close(self.master)
                 self.master = -1
             self.process.wait()
+            if self.comms_dir:
+                self.comms_dir.cleanup()
 
     def snapshot(self, cursor: int) -> dict[str, Any]:
         with self.lock:
@@ -175,6 +194,8 @@ class Terminal:
 class Terminals:
     def __init__(self, index: LiveIndex) -> None:
         self.index = index
+        self.rooms = Rooms(self)
+        self.endpoint = ""
         self.version = -1
         self.lock = threading.Lock()
         self.items: dict[str, Terminal] = {}
@@ -239,10 +260,17 @@ class Terminals:
                 directory = self.index.directories[source][session]
             if body.get("resume"):
                 if (
-                    source not in ("codex", "claude")
+                    source not in HARNESS
                     or row["is_subagent"]
                     or row["status"]["state"] in ("working", "waiting", "repeating")
-                    or not re.fullmatch(r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", identifier)
+                    or not re.fullmatch(
+                        {
+                            "opencode": r"ses_[a-zA-Z0-9_-]{1,120}",
+                            "hermes": r"[a-zA-Z0-9][a-zA-Z0-9_-]{1,120}",
+                            "dsh": r"[a-zA-Z0-9][a-zA-Z0-9_-]{1,120}",
+                        }.get(source, r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"),
+                        identifier,
+                    )
                     or (action == "start" and (body["name"] != source or body["directory"] != directory))
                 ):
                     raise ValueError("This session cannot be resumed here.")
@@ -257,6 +285,8 @@ class Terminals:
                 ],
             )
         with self.lock:
+            if action == "comms":
+                return self.rooms.request(body)
             if action == "start":
                 if len(self.items) >= 12:
                     raise ValueError("Close a terminal before opening another.")
@@ -264,7 +294,18 @@ class Terminals:
                     baseline = self.index.rows.get(body["name"], {})
                 if resume and any(t.session == session for t in self.items.values()):
                     raise ValueError("Open or close the existing terminal first.")
-                terminal = Terminal(body["name"], body["directory"], body["model"], resume)
+                room = body.get("room", "")
+                if room and room not in self.rooms.rooms:
+                    raise ValueError("Room no longer available.")
+                args = (body["name"], body["directory"], body["model"], resume)
+                if self.endpoint:
+                    terminal = Terminal(*args, endpoint=self.endpoint)
+                else:
+                    terminal = Terminal(*args)
+                if room:
+                    if resume:
+                        self.rooms.move(session, "")
+                    self.rooms.move("terminal:" + terminal.info["id"], room)
                 if not terminal.session:
                     terminal.existing = {
                         key for key, row in baseline.items() if row["project_key"] == terminal.info["project"]
@@ -282,6 +323,12 @@ class Terminals:
             terminal = self.items[body["id"]]
             if action == "end":
                 terminal.stop()
+                mid = "terminal:" + body["id"]
+                for room in self.rooms.rooms.values():
+                    if mid in room["members"]:
+                        self.rooms.move(mid, "")
+                        if terminal.session:
+                            self.rooms.move(terminal.session, room["id"])
                 del self.items[body["id"]]
                 return {}
         if action != "input" or not isinstance(body.get("data"), str):

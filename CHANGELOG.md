@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.35.0] - 2026-12-25
+
+- Group sessions in Comms rooms on Agent Canvas. Drag cards to join or leave, share task updates and send room or direct messages. See reported file overlaps and when agents retrieve messages.
+- Launch or resume eligible Codex, Claude Code, OpenCode, Hermes and DeepSeek Harness sessions with Comms access. External sessions can share activity in observe-only mode.
+- Rename, pause or delete a room without stopping its agents. Rooms and their messages last for the lifetime of the local server.
+- Open Agents directly with `codex-stats`. The existing `--live` flag still works and `--snapshot` opens the offline report.
+- Identify automatic Codex Guardian reviews as subagents.
+
 ## [1.34.0] - 2026-12-23
 
 - Review live usage, daily summaries and weekly recommendations on Home. Only pending input requests appear in the attention queue.

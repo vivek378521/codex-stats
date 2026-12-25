@@ -10,10 +10,10 @@ Agent Canvas is a fourth dashboard view for monitoring local coding sessions. A 
 2. Which agent needs me, and what is it asking?
 3. What did the parent delegate, and how is each child progressing?
 
-Run `codex-stats` and choose **Canvas**, or use `codex-stats --live` for a direct launch. Look for the green **Live** indicator. The static HTML has a **Snapshot** badge. Only Canvas receives live updates.
+Run `codex-stats` to open Agents directly. Look for the green **Live** indicator. The static HTML has a **Snapshot** badge. Only Canvas receives live updates.
 
 For a demo from a source checkout with the project virtual environment, run
-`PYTHONPATH=src .venv/bin/python -m codex_stats --live`. Start a local task in another terminal, wait for its first recorded event and follow **Latest activity**. Try dragging the parent while a child works. Use synthetic sessions for public recordings. Project names, models, tool names and IDs may be visible even when the Conversation tab is closed.
+`PYTHONPATH=src .venv/bin/python -m codex_stats`. Start a local task in another terminal, wait for its first recorded event and follow **Latest activity**. Try dragging the parent while a child works. Use synthetic sessions for public recordings. Project names, models, tool names and IDs may be visible even when the Conversation tab is closed.
 
 [Experience](#experience) · [Architecture](#architecture) · [Source adapters](#source-adapters) · [Data contracts](#data-contracts) · [Live monitoring](#live-monitoring) · [Privacy](#privacy) · [Delivery](#delivery) · [Acceptance tests](#acceptance-tests)
 
@@ -54,8 +54,7 @@ The sketch below is the original design target with fictional tasks. Current car
 
 | Entry point | Landing view | Behavior |
 | --- | --- | --- |
-| `codex-stats` or normal desktop launch | Summary | Saves the report, starts the local worker and connects to its event stream in the background. |
-| `codex-stats --live` | Canvas | Uses the same local worker and skips the tab switch. |
+| `codex-stats` or normal desktop launch | Agents | Saves the report, starts the local worker and connects to its event stream in the background. |
 | `codex-stats --snapshot` or opening the saved HTML | Summary | The embedded graph, tools and usage work offline. No Canvas worker or conversation requests. |
 
 The usual report path is `~/.cache/codex-stats/dashboard.html`. Summary, Graphs and Stats reflect the report timestamp in every mode. Rerun the command to update them. If the worker cannot start, the CLI reports the problem and opens the saved HTML. Existing leaderboard submission is separate and retains its own opt-out.

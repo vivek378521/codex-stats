@@ -74,7 +74,7 @@ final class Companion: NSObject {
 
     @objc func openDashboard() { open([]) }
     @objc func newAgent() { open(["--new-agent"]) }
-    @objc func openCanvas() { open(["--live"]) }
+    @objc func openCanvas() { open([]) }
     func open(_ arguments: [String]) {
         let task = Process()
         task.executableURL = executable
