@@ -100,7 +100,7 @@ function Launcher({
   rooms: import("./Comms").Room[];
   intent: Launch;
   close: () => void;
-  started: (id: string) => void;
+  started: (ids: string[]) => void;
 }) {
   const [presets, save] = useState<Preset[]>(() => {
     try {
@@ -122,6 +122,8 @@ function Launcher({
       setError("Browser storage unavailable.");
     }
   }
+  const [count, setCount] = useState(1);
+  const [brief, setBrief] = useState("");
   const [options, setOptions] = useState<Options>();
   const [name, setName] = useState("");
   const [directory, setDirectory] = useState(() => {
@@ -170,17 +172,35 @@ function Launcher({
       className="agent-launch"
       onSubmit={async (e) => {
         e.preventDefault();
+        if (busy) return;
         setBusy(true);
+        setError("");
+        const ids: string[] = [];
+        let target = room;
         try {
-          const row = await api<Row>("start", { ...intent, room, name, directory, model: model.trim() });
-          started(row.id);
+          if (count > 1 && !target) {
+            const result = await api<{key:string}>("comms", {op:"create", name:"Team · " + new Date().toLocaleTimeString()});
+            target = result.key;
+            setRoom(target);
+          }
+          for (let i = 0; i < count; i++) {
+            const row = await api<Row>("start", { ...intent, room:target, name, directory, model:model.trim() });
+            ids.push(row.id);
+          }
+          if (count > 1 && brief.trim()) {
+            await api("comms", {op:"send", room:target, text:brief.trim()});
+          }
+          started(ids);
           try {
             localStorage.setItem("canvas.cwd", directory);
           } catch {
             /* Storage may be disabled. */
           }
         } catch (e) {
-          setError((e as Error).message);
+          if (ids.length) {
+            setCount(1);
+            setError(`Started ${ids.length} of ${count}. Check Terminals before retrying. The room brief is unconfirmed. ` + (e as Error).message);
+          } else setError((e as Error).message);
           setBusy(false);
         }
       }}
@@ -330,7 +350,7 @@ function Launcher({
               ))}
               <option value="new">+ Create room</option>
             </select>
-            {!room && <small>Comms is available if you join a room later. No room data is shared now.</small>}
+            {!room && count === 1 && <small>Comms is available if you join a room later. No room data is shared now.</small>}
             {room && (
               <small>
                 {name === "hermes"
@@ -339,13 +359,27 @@ function Launcher({
               </small>
             )}
           </label>
+          {!intent.resume && <label>
+            Agents to launch
+            <select value={count} disabled={busy} onChange={e => setCount(Number(e.target.value))}>
+              <option value={1}>One agent</option>
+              {[2,3,4].map(n => <option key={n} value={n}>{n} agents in one room</option>)}
+            </select>
+          </label>}
+          {count > 1 && <label>
+            Shared brief (optional)
+            <textarea value={brief} rows={3} maxLength={1500} disabled={busy}
+              onChange={e => setBrief(e.target.value)} placeholder="Describe the task and split responsibilities"/>
+            <small>{room ? "Everyone in this room can read the brief." : "Creates a new Comms room."} Opens {count} terminals with the same settings. Ask agents to read Comms to pick up the brief. Verify the terminal before sending input as concurrent sessions can be hard to match.</small>
+          </label>}
           <small>
             {name
               ? "Uses your local credentials and harness permissions. Choose a trusted folder."
               : "No supported terminal harness found on PATH."}
           </small>
-          <button className="launch-button" disabled={!name || busy}>
-            {intent.resume ? "Resume session ↗" : "Launch agent ↗"}
+          {count > 1 && rooms.some(r => r.id === room && r.paused) && <small role="alert">Resume sharing or select another room.</small>}
+          <button className="launch-button" disabled={!name || busy || (count > 1 && rooms.some(r => r.id === room && r.paused))}>
+            {intent.resume ? "Resume session ↗" : count > 1 ? `Launch ${count} agents ↗` : "Launch agent ↗"}
           </button>
         </>
       ) : (
@@ -706,9 +740,10 @@ export function Terminals({
             intent={launcher}
             sessions={sessions}
             close={() => setLauncher(null)}
-            started={(id) => {
+            started={(ids) => {
               setLauncher(null);
-              show(id);
+              if (ids.length > 1) setTiled(true);
+              ids.forEach(show);
             }}
           />
         )}

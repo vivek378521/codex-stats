@@ -143,6 +143,7 @@ export function buildGraph(
   const nodes: CanvasFlowNode[] = [];
   const edges: Edge[] = [];
   const visible = new Set<string>();
+  const selected = options.selectedId && sessions.find(s => s.id === options.selectedId);
   // A short project can use the space alongside a taller one instead
   // of waiting for the tallest project in the row to finish.
   const lanes = Array<number>(options.columns).fill(0);
@@ -203,7 +204,8 @@ export function buildGraph(
         const id = `session:${session.id}`;
         visible.add(session.id);
         const saved = room ? undefined : preferences.positions[id];
-        const dimmed = Boolean(options.selectedId) && !selectedProject;
+        const dimmed = selected && session.id !== selected.id &&
+          session.parent_id !== selected.id && session.id !== selected.parent_id;
         const node: SessionFlowNode = {
           id,
           type: "session",

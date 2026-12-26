@@ -1,8 +1,15 @@
 import { memo, useState } from "react";
+import { CatchUp } from "./CatchUp";
 import { activity } from "./activity";
 import { EMPTY_FILTERS, type CanvasSnapshot, type Filters } from "./types";
 
+const ranges: Record<string,string> = {
+  today:"Today", yesterday:"Yesterday", thisWeek:"This week", lastWeek:"Last week",
+  week:"Last 7 Days", month:"Last 30 Days", all:"All Time"
+};
+
 interface ToolbarProps {
+  rows: CanvasSnapshot["sessions"];
   page: number;
   pageSize: number;
   matches: number;
@@ -34,7 +41,7 @@ interface ToolbarProps {
 }
 
 function ToolbarComponent({
-  page, pageSize, matches, onPage,
+  rows, page, pageSize, matches, onPage,
   filters,
   onFilters,
   snapshot,
@@ -80,6 +87,8 @@ function ToolbarComponent({
   return (
     <>
       <div className="canvas-toolbar">
+        <CatchUp rows={rows} live={snapshot.mode === "live"} plain={plainAvatar}
+          inspect={onSelectSession} waiting={waiting} onAttention={onAttention} range={ranges[filters.range]}/>
         <div className="canvas-toolbar-row">
           <span className={`canvas-mode mode-${snapshot.mode}`} role="status" title={new Date(snapshot.generated_at).toLocaleString()}>{modeLabel}</span>
           <label className="canvas-find">
@@ -95,6 +104,9 @@ function ToolbarComponent({
                 </option>)}
             </select>
           )}
+          <select aria-label="Time" value={filters.range} onChange={event => set({range:event.target.value})}>
+            {Object.entries(ranges).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
           <button className="canvas-filter-toggle" onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
             {expanded ? "Hide filters" : "Filters"}
           </button>
@@ -128,18 +140,6 @@ function ToolbarComponent({
                 ))}
               </select>
             </label>
-            <label>
-              Time
-              <select value={filters.range} onChange={(event) => set({ range: event.target.value })}>
-                <option value="today">Today</option>
-                <option value="yesterday">Yesterday</option>
-                <option value="thisWeek">This week</option>
-                <option value="lastWeek">Last week</option>
-                <option value="week">Last 7 Days</option>
-                <option value="month">Last 30 Days</option>
-                <option value="all">All Time</option>
-              </select>
-            </label>
             <label className="canvas-session-list">
               Session
               <select
@@ -156,15 +156,8 @@ function ToolbarComponent({
               </select>
             </label>
           </div>
-          {narrowed && matches > 0 && <button type="button" className="canvas-reset"
+          {narrowed && <button type="button" className="canvas-reset"
             onClick={() => onFilters({...EMPTY_FILTERS,range:filters.range})}>Clear filters</button>}
-          {waiting > 0 && <button
-            type="button"
-            className="canvas-attention"
-            onClick={onAttention}
-          >
-            {waiting} {waiting === 1 ? "needs" : "need"} you
-          </button>}
         </div>
           {hiddenWaiting > 0 && (
             <button type="button" className="canvas-hidden-attention" onClick={onRevealWaiting}>

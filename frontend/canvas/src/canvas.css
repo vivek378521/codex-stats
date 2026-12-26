@@ -716,7 +716,7 @@ html[data-theme="dark"] .canvas-shell .status-pill.status-waiting {
 }
 .agent-launch header,.agent-window header {display:flex;align-items:center;justify-content:space-between;font-weight:650;}
 .agent-launch label {display:grid;gap:6px;font-size:13px;}
-.agent-launch input,.agent-launch select {
+.agent-launch input,.agent-launch select,.agent-launch textarea {
   padding:9px;background:var(--bg);border:1px solid var(--line);border-radius:8px;color:inherit;min-width:0;width:100%;box-sizing:border-box;
 }
 .agent-window {
@@ -1024,3 +1024,63 @@ html[data-theme="dark"] .room-menu .room-danger {color:#ff939d}
 .timeline-heading { margin:16px 0 8px; flex-wrap:wrap; border-top:1px solid var(--line); padding-top:12px }
 .timeline-heading h3 {margin:0}
 .timeline-heading input {width:auto;margin:0}
+
+/* Keep advanced filters out of the way until requested. */
+.canvas-toolbar .canvas-filter-toggle {display:block;border:1px solid var(--line)}
+.canvas-toolbar .canvas-filters {display:none;order:10;flex-basis:100%}
+.canvas-toolbar .canvas-filters.is-open {display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.canvas-toolbar .canvas-find span {display:none}
+.canvas-toolbar-row > select {width:auto}
+.canvas-toolbar .canvas-mode {align-self:center;margin:0}
+.catch-up {
+  --signal:var(--accent);
+  display:flex;align-items:center;gap:10px;padding:14px 18px;margin:2px 0 12px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--signal) 9%,var(--panel)),var(--panel));
+  border:1px solid color-mix(in srgb,var(--signal) 22%,var(--line));border-radius:14px;
+}
+.catch-up[data-alert=true] {--signal:var(--warn)}
+.catch-up > div {display:grid;gap:3px;margin-right:auto}
+.catch-up small {color:var(--signal);font-size:11px;letter-spacing:.09em;text-transform:uppercase;font-weight:700}
+.catch-up strong {font-size:clamp(19px,2vw,26px);line-height:1.18;letter-spacing:-.035em;color:var(--ink)}
+.catch-up span {font-size:13px;color:var(--muted)}
+.canvas-toolbar .catch-up button {background:var(--panel);border:1px solid var(--line);padding:0 14px;font-size:13px}
+.canvas-toolbar .catch-up[data-alert=true] > button:first-of-type,.canvas-toolbar .catch-replay footer button:last-child {background:var(--brand);color:white;border-color:transparent}
+.canvas-toolbar .catch-up button:hover {box-shadow:0 0 0 2px var(--accent)}
+.catch-replay {width:min(510px,92vw);padding:24px;border-radius:18px;border:1px solid var(--line);color:var(--ink);background:var(--panel);box-shadow:var(--canvas-shadow)}
+.catch-replay::backdrop {background:#070c22a3}
+.catch-replay header,.catch-replay footer {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.catch-replay article {display:flex;align-items:center;gap:16px;border:1px solid var(--line);border-radius:14px;padding:20px;margin:20px 0;background:var(--bg);overflow-wrap:anywhere;font-size:13px}
+.catch-replay article h3 {margin:6px 0;font-size:20px;line-height:1.3}
+.catch-replay article b {color:var(--warn)}
+.canvas-shell .shared-warning {color:var(--warn);background:var(--panel);border:0;padding:6px;cursor:pointer;font-weight:650}
+.catch-replay input {accent-color:var(--accent);padding:0;margin-bottom:14px;cursor:pointer}
+.session-card.status-waiting {background:linear-gradient(150deg,color-mix(in srgb,var(--warn) 10%,var(--canvas-card)),var(--canvas-card))}
+@media(prefers-reduced-motion:no-preference) {
+  .canvas-shell:has(.mode-live) .status-working .canvas-avatar:not(.canvas-avatar-plain) svg {animation:agent-bob 2.4s ease-in-out infinite}
+  @keyframes agent-bob {50%{transform:translateY(-3px)}}
+  .catch-replay article {animation:step-in .22s ease-out}
+  @keyframes step-in {from{opacity:.45;transform:translateY(4px)}}
+}
+@media(max-width:1020px) {
+  .canvas-toolbar .canvas-filters.is-open {grid-template-columns:1fr 1fr}
+  .catch-up {padding:10px;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+  .canvas-toolbar .catch-up button {padding:0 9px;min-height:32px}
+}
+@media(max-width:600px) {
+  .catch-up > div {flex:1 1 135px}
+  .catch-up span {font-size:11px}
+  .canvas-toolbar-row > select {max-width:84px}
+  .canvas-toolbar .canvas-find {flex:1 1 74px}
+  .canvas-toolbar .canvas-latest {margin:0}
+  .catch-replay {padding:15px}
+}
+.canvas-toolbar .catch-up .catch-cost {background:transparent;display:grid;justify-items:start;max-width:35%;gap:4px;border:0;border-left:1px solid var(--line);border-radius:0}
+.catch-cost b {max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.canvas-toolbar .catch-up > button:not(.catch-cost):last-of-type {background:var(--brand);color:white}
+.canvas-toolbar .catch-up[data-alert=true] > button:last-of-type {background:var(--panel);color:var(--ink)}
+.catch-track {display:flex;gap:2px;align-items:end}
+.canvas-toolbar .catch-track button {min-width:0;padding:0;flex:1;background:none;border:0;place-items:end center}
+.catch-track span {width:100%;background:var(--line);border-radius:4px}
+.catch-track .elapsed span {background:color-mix(in srgb,var(--accent) 50%,var(--panel))}
+.catch-track [aria-current] span {background:var(--accent)}
+@media(max-width:760px) {.canvas-toolbar .catch-up .catch-cost {display:none}}

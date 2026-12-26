@@ -1,10 +1,10 @@
 # Dashboard reference
 
-## Home and shortcuts
+## Insights and shortcuts
 
-Use H for Home, C for Agents, P for Projects, G for Analytics and S for History outside text fields. Open Search with ⌘K or Ctrl+K. Search matches session metadata, including agent, model, status and project. Combine terms from different fields, use the arrow keys to choose a match, and press Enter to open it. Escape closes the inspector.
+Use H for Insights → Overview, C for Agents, P for Projects, G for Insights → Analytics and S for Projects → History outside text fields. Open Search with ⌘K or Ctrl+K. Search matches session metadata, including agent, model, status and project. Combine terms from different fields, use the arrow keys to choose a match, and press Enter to open it. Escape closes the inspector.
 
-The Home summary describes sessions started today across all agents. Only pending input requests open an alert. Hover over the status indicator to see the latest session timestamp. The tool and period selectors control the usage report below it. After live indexing finishes, the headline metrics and daily chart follow incoming session updates. Refresh rebuilds the full report, including export cards, project mix and historical comparisons. Use Settings → Overview layout to choose Advanced, Simple or Metrics only.
+The Overview summary describes sessions started today across all agents. Only pending input requests open an alert. Hover over the status indicator to see the latest session timestamp. The tool and period selectors control the usage report below it. After live indexing finishes, the headline metrics and daily chart follow incoming session updates. Refresh rebuilds the full report, including export cards, project mix and historical comparisons. Use Settings → Overview layout to choose Advanced, Simple or Metrics only.
 
 Session names use recorded titles or the first suitable line of the initial request when available. In the inspector, choose Rename session to set a local name. Enter an empty name to restore the original. The source transcript stays unchanged. The inspector shows the last measured input size as a percentage only when the same usage event reports a valid context limit. A recorded compaction clears the reading until new measurements arrive.
 
@@ -16,7 +16,7 @@ Choose the monitor icon in the navigation bar to see session counts across views
 
 ## Projects
 
-Select a working directory or open it from an inspector heading. Pin project moves it up the list and into the Home shortcuts. The detail pane shows active agents, recent sessions, monthly estimates grouped by session start, and costs by model. Policy previews are available for projects with a generated policy. Recent commits link to History for the report repository when available.
+Select a working directory or open it from an inspector heading. Pin project moves it up the list and into the Overview shortcuts. The detail pane shows active agents, recent sessions, monthly estimates grouped by session start, and costs by model. Policy previews are available for projects with a generated policy. Recent commits link to History for the report repository when available.
 
 The live server saves pins, session names, last view, monitor preference, theme, layout choice and launch presets in `preferences.json` beside the cached dashboard, so they survive port changes. Presets include the directory path. Keep this file private. Offline reports use browser storage. The default command always opens Agents.
 
@@ -48,6 +48,12 @@ Search by project, model or session. Expand **Individual requests** for Codex an
 
 ## Canvas
 
+The summary covers all matching sessions, including those on other pages. Costs cover their full recorded usage. Select the highest-cost project label to inspect the individual session behind it. **Review input** opens a pending session or the queue. Repeated calls and failures have separate inspection links. A shared-files warning opens the first Comms room reporting an overlap. Check the room before assuming edits conflict.
+
+**Catch up** shows up to 30 recent session starts and latest updates in recorded order. Play, scrub, or select a timeline bar, then open the session for details. Live Agents saves a timestamp in browser storage when you leave the view or hide the tab. When matching events fall between that timestamp and your return, **While you were away** limits playback to that interval. Changing browsers or local server ports can reset this marker. The replay uses the available snapshot and can miss intermediate changes. Select **Tools** in a session for detailed call history.
+
+Search and time stay visible. Open **Filters** to select a harness, project, status or individual session.
+
 In Agents, use List for project groups, Board for status columns or Canvas for the relationship graph. Completed sessions start collapsed in List and appear in the Turn ended column on Board. On narrow screens, Canvas stacks sessions vertically and keeps desktop positions saved. These views share filters and paging. Time filters use last activity, falling back to creation time. Yesterday, This week and Last week use local calendar days with Monday as the first day of the week. The Analytics comparison dialog has the same calendar presets based on session start.
 
 The attention queue and browser notifications cover pending input requests only. Long sessions stay under Working. Repeated calls and failures keep their own status labels in Agents.
@@ -69,11 +75,13 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 
 ### Interactive agent windows
 
-Select New agent from Home, Agents or a project in a live report. Check the directory before launching. Save preset stores the harness, directory and model locally. Selecting a preset fills the form for review. Remove it with ×.
+Select New agent from Overview, Agents or a project in a live report. Check the directory before launching. Save preset stores the harness, directory and model locally. Selecting a preset fills the form for review. Remove it with ×.
 
 For inactive top-level sessions with a supported session ID and an existing project directory, open the inspector and choose Resume session. Check the directory and confirm in the launcher. This uses the installed harness and requires the original local session and folder to still exist. Close any existing linked terminal first.
 
 On macOS or Linux, choose **＋ New agent** in live Canvas. Pick an installed harness, browse to a trusted project directory, and launch. Codex, Claude Code, OpenCode and Hermes accept a model ID or the harness default. Suggestions come from recorded sessions and may include unavailable models. For OpenCode use `provider/model`. DeepSeek Harness uses its own model settings. Codex and Claude Code report sign-in status when available. Other providers handle authentication inside the harness.
+
+For a team launch, choose two to four agents in **Agents to launch**. All use the same harness, model and folder. Choose an existing room or leave Comms unset to create one. The launcher opens tiled terminals and posts any shared brief to the room after all launches succeed. Everyone in that room can read it. Ask the agents to check Comms and agree on responsibilities. Posting a brief does not type into a terminal or submit a task automatically. If a launch fails partway through, check **Terminals** for agents already running before retrying.
 
 Type in the embedded terminal just as you would in the CLI. The harness controls permissions, approvals, steering and interrupt keys. Drag the title bar, resize from the corner, maximize with **⛶**, or choose **Tile** with multiple windows open. **×** minimizes a window to its terminal card. Click the running agent’s card or **Open terminal** to restore the live terminal and give it instructions. Use ↗ for usage and tool details. The card shows token counts once Canvas links a recorded session. After the terminal exits, clicking the recorded card opens its inspector. Use the **Terminals** menu to find running windows hidden by filters or dismiss exited processes.
 
@@ -146,7 +154,7 @@ failed-send telemetry files; IDs, hashes, device IDs, and session IDs are exclud
 
 **What changed?** highlights shifts in cache reuse of at least one percentage point. When the three largest sessions account for at least 40% of tokens and there are more than three sessions, expand the finding to inspect their totals. **Usage highlights** covers concentration without a prior period. A projected monthly overrun links to the calendar-month forecast.
 
-Home compares the selected day, week, or month with the preceding period for the same
+Overview compares the selected day, week, or month with the preceding period for the same
 tool selection. Expand the project name to see its sessions, tokens, and estimated cost
 in both periods. Individual projects can move in opposite directions, so a single
 project’s change can exceed the overall change. The comparison appears when both

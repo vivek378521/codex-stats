@@ -371,3 +371,12 @@ body:not([data-view="visual"]) [data-insights] { display:none; }
   }
   .session-lookup td[data-column=Sessions]::before { content:"Sessions · "; color:var(--muted) }
 }
+
+.section-tabs {display:flex;gap:6px;margin-bottom:14px}
+.section-tabs button {display:none;align-items:center;gap:6px;padding:7px 12px;background:transparent;color:var(--muted);border:0;border-radius:8px;font:600 13px var(--font-data);cursor:pointer}
+.section-tabs button:is(.is-active,:hover) {color:var(--accent);background:var(--bg-deep)}
+.section-tabs svg {width:15px;height:15px}
+body:is([data-view=summary],[data-view=visual]) .section-tabs :is([data-subview=summary],[data-view-button=visual]),
+body:is([data-view=projects],[data-view=stats]) .section-tabs :is([data-subview=projects],[data-view-button=stats]) {display:inline-flex}
+body[data-view=canvas] .section-tabs {display:none}
+@media print {.section-tabs {display:none}}

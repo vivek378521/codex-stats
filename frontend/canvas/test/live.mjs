@@ -135,7 +135,7 @@ try {
   }, "response_item")).join("");
   await measure("repeating", () => appendFileSync(path, repeated),
     () => parent.locator(".status-repeating").waitFor());
-  await parent.click();
+  await page.getByText("Inspect session →").click();
   await page.getByText(/same tool ran 10 times/).waitFor();
   assert(!await page.getByText("PRIVATE-REPEATED").count());
   await page.keyboard.press("Escape");
@@ -172,6 +172,10 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   }, "assistant").replace('"payload":', '"message":')), () => page.locator('.canvas-session-list option').filter({hasText:"Claude Code session sample"}).waitFor({state:"attached"}));
   assert.equal(await page.evaluate(() => performance.getEntriesByType("navigation").length), 1);
   assert.equal(readFileSync(snapshot, "utf8"), saved);
+  await page.locator('[data-view-button="summary"]').click();
+  await page.evaluate(() => localStorage.setItem("stats.agentsSeen", String(Date.now()-60000)));
+  await page.locator('[data-view-button="canvas"]').click();
+  await page.getByText(/While you were away/).waitFor();
   await page.locator('[data-view-button="summary"]').click();
   await Promise.all([page.waitForEvent("domcontentloaded"),page.locator("#refresh-report").click()]);
   await page.getByRole("button", {name:"Analytics",exact:true}).click();
@@ -251,6 +255,18 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   await recorded.click();
   await canvas.getByRole("tab",{name:"Usage"}).waitFor();
   assert.equal(await canvas.locator(".agent-window:visible").count(), 0);
+  await canvas.getByLabel("Close inspector").click();
+  await canvas.getByText("＋ New agent").click();
+  await canvas.locator(".agent-launch button").filter({hasText:"sample-model"}).click();
+  await canvas.getByLabel("Agents to launch").selectOption("2");
+  await canvas.getByLabel("Shared brief").fill("Split the fixture review");
+  await canvas.getByText("Launch 2 agents ↗").click();
+  await canvas.locator(".agent-window:visible").nth(1).waitFor();
+  await canvas.locator(".comms-frame").getByText(/2 members/).waitFor();
+  await canvas.getByTitle("Minimize to card").last().click();
+  await canvas.locator(".agent-window:visible").getByTitle("Minimize to card").click();
+  await canvas.locator(".comms-frame").getByText(/2 members/).click();
+  await canvas.locator(".comms-log").getByText("Split the fixture review").waitFor();
   assert.deepEqual(errors, []);
   console.log("Measured live updates (ms)", latencies);
 } finally {

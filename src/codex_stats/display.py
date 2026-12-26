@@ -1756,11 +1756,9 @@ def format_dashboard_html(
     <div class="mast-inner">
       <div class="wordmark"><span aria-hidden="true"></span>codex-stats</div>
             <div class="view-tabs" role="group" aria-label="View mode">
-              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Home</button>
               <button class="view-button" type="button" data-view-button="canvas" aria-pressed="false" aria-keyshortcuts="C">{icon("Canvas")}Agents</button>
               <button class="view-button" type="button" data-view-button="projects" aria-pressed="false" aria-keyshortcuts="P">{icon("Folder")}Projects</button>
-              <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">{icon("Graphs")}Analytics</button>
-              <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}History</button>
+              <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Insights</button>
             </div>
         <div class="actions">
           <div class="action-group">
@@ -1818,6 +1816,12 @@ def format_dashboard_html(
     </div>
   </header>
   <main class="page" id="dashboard" tabindex="-1">
+    <div class="section-tabs" role="group" aria-label="Section">
+      <button type="button" aria-keyshortcuts="H" data-subview="summary">Overview</button>
+      <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">{icon("Graphs")}Analytics</button>
+      <button type="button" aria-keyshortcuts="P" data-subview="projects">By project</button>
+      <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}History</button>
+    </div>
     <section class="hero">
       {coverage_note_html}
       <div class="toolbar">
@@ -1880,7 +1884,7 @@ def format_dashboard_html(
     const telemetryMarkdown = {telemetry_markdown};
     const source = document.querySelector("[data-source]");
     const rangeButtons = Array.from(document.querySelectorAll("[data-window-button]"));
-    const viewButtons = Array.from(document.querySelectorAll("[data-view-button]"));
+    const viewButtons = Array.from(document.querySelectorAll("[data-view-button],[data-subview]"));
     const windows = Array.from(document.querySelectorAll(".window"));
     const exportWrap = document.querySelector(".export-wrap");
     const exportMenu = document.querySelector("[data-export-menu]");
@@ -2087,7 +2091,9 @@ def format_dashboard_html(
       window.__codexStatsEnsureCanvas?.(view === "canvas");
       showInsights();
       viewButtons.forEach((button) => {{
-        const active = button.dataset.viewButton === view;
+        const group = ({{visual:"summary",stats:"projects"}})[view];
+        const active = (button.dataset.viewButton || button.dataset.subview) === view ||
+          (!!button.closest(".view-tabs") && button.dataset.viewButton === group);
         button.classList.toggle("is-active", active);
         button.setAttribute("aria-pressed", String(active));
       }});
@@ -2339,7 +2345,7 @@ def format_dashboard_html(
       button.addEventListener("click", () => setActiveWindow(button.dataset.windowButton));
     }});
     viewButtons.forEach((button) => {{
-      button.addEventListener("click", () => setActiveView(button.dataset.viewButton));
+      button.addEventListener("click", () => setActiveView(button.dataset.viewButton || button.dataset.subview));
     }});
     document.addEventListener("keydown", (event) => {{
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;

@@ -257,7 +257,7 @@ export function Workspace({ snapshot }: { snapshot: CanvasSnapshot }) {
   if (!host) return null;
   const settings = () => document.querySelector<HTMLButtonElement>("[data-settings]")?.click();
   const actions: Command[] = [
-    ["Home · H", () => go("summary")],
+    ["Insights · Overview · H", () => go("summary")],
     ["Agents · C", () => go("canvas")],
     ["Projects · P", () => go("projects")],
     ["Analytics · G", () => go("visual")],

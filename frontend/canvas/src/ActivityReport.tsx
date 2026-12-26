@@ -96,6 +96,12 @@ export function Recommendations({ rows, inspect, now }: Props) {
       s.context_used / s.context_limit >= 0.85,
   );
   const advice: [Session, string][] = [];
+  const highest = week.reduce<Session | undefined>(
+    (a,b) => !a || (b.cost_usd ?? 0) > (a.cost_usd ?? 0) ? b : a, undefined,
+  );
+  if (highest?.cost_usd && week.length > 1 && priced(week) && highest.cost_usd >= spend(week) * 0.25) {
+    advice.push([highest, `One session accounted for ${Math.round(100 * highest.cost_usd / spend(week))}% of estimated spend (${fmt.format(highest.cost_usd)}). Inspect session.`]);
+  }
   if (full) advice.push([full, "Context above 85%. Review before starting another task."]);
   if (errors) advice.push([errors, `${errors.tool_errors} tool errors. Check for repeated failures.`]);
   if (heavy && week.length >= 3 && heavy.total_tokens > (3 * tokens(week)) / week.length)

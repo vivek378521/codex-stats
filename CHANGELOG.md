@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.37.0] - 2026-12-26
+
+- Find History under Projects and Overview and Analytics under Insights. Existing keyboard shortcuts still work.
+- Catch up on recent agent activity, inspect expensive sessions and repeated calls, and open rooms reporting shared files. Advanced filters now expand on demand.
+- Launch two to four agents in tiled terminals with an optional shared Comms brief.
+
 ## [1.36.0] - 2026-12-26
 
 - Select a Home metric to chart daily tokens, sessions, requests or cost. CSV exports now include a sessions column.

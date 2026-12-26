@@ -2,7 +2,7 @@ import { matchesSession, searchTerms } from "./search";
 import { AgentRows } from "./SessionRows";
 import { Workspace, useSaved } from "./Workspace";
 import { useComms, CommsPanel, RoomMenu } from "./Comms";
-import { Terminals } from "./Terminals";
+import { Terminals, requestLaunch } from "./Terminals";
 import { attention, treeCosts } from "./tree";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -67,6 +67,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   const live = Boolean(document.querySelector("[data-canvas-mount][data-live]"));
   const comms = useComms(live);
   const { rooms } = comms;
+  const overlap = rooms.find(r => r.overlaps.length > 0);
   useEffect(() => {
     const receive = (e: Event) => comms.show((e as CustomEvent<string>).detail);
     window.addEventListener("open-comms", receive);
@@ -368,7 +369,11 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           </button>
         )}
       </div>
+        {overlap && <button className="shared-warning" onClick={() => comms.show(overlap.id)}>
+          Shared files · {overlap.name} ↗
+        </button>}
       <Toolbar
+        rows={filtered}
         page={currentPage}
         pageSize={PAGE_SIZE}
         matches={filtered.length}
@@ -515,6 +520,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
               <>
                 <strong>Start your first session</strong>
                 <span>Run a task in your coding agent. {live ? "Its card will appear here as soon as the agent records activity." : "Then run codex-stats again to refresh this snapshot."}</span>
+                {live && <button onClick={() => requestLaunch()}>Launch your first agent</button>}
                 <button data-check-sources>Check data sources</button>
               </>
             )}

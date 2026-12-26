@@ -86,6 +86,7 @@ try {
   await button("Share").click();
   await button("PNG card or README badge").click();
   await page.locator("#dismiss").click();
+  await tab("projects");
   await button("History").click();
   await page.locator("#request-index summary").click();
   await page.locator("#request-index tbody").getByText("#2", {exact:true}).first().waitFor();
@@ -94,6 +95,7 @@ try {
   assert.match(await page.locator("#request-index tbody").innerText(), /#2/);
   await page.getByLabel("Filter dashboard rows").fill("");
   assert.equal(await page.locator(".window.is-active template[data-charts]").count(),2);
+  await tab("summary");
   await button("Analytics").click();
   await page.locator(".ws-activity").waitFor();
   await page.getByLabel("Request timeline date").fill("2000-01-01");
@@ -121,6 +123,11 @@ try {
   assert.equal(pdf.subarray(0,4).toString(),"%PDF");
   await tab("canvas");
   await card.waitFor();
+  await page.locator(".catch-up > button").last().click();
+  await button("Play replay").click();
+  await page.waitForFunction(() => Number(document.querySelector(".catch-replay input").value) > 0);
+  await button("Open session ↗").click();
+  await button("Close inspector").click();
   await button("List").click();
   await page.locator(".agent-rows details").first().waitFor();
   assert.equal(await page.locator(".react-flow").count(), 0);
@@ -177,6 +184,7 @@ try {
   await waitFrame();
   const moved = await card.boundingBox();
   assert(moved.y > pos.y + 65, "Unpinned cards must drag");
+  await tab("projects");
   await tab("stats");
   await tab("canvas");
   await card.waitFor();
@@ -210,10 +218,13 @@ try {
   await page.locator(".canvas-find input").fill("no such project");
   await button("Show all sessions").click();
   await card.waitFor();
+  assert(!await page.locator(".canvas-filters").isVisible());
+  await button("Filters").click();
   await page.locator(".canvas-filters select").nth(2).selectOption("done");
   await card.waitFor({state:"hidden"});
   assert.equal(await page.locator(".session-card").count(), 1);
   await page.locator(".canvas-filters select").nth(2).selectOption("all");
+  await button("Hide filters").click();
   await button("Zoom in").click();
   await page.waitForFunction(() => parseInt(document.querySelector(".canvas-toolbar-secondary output").textContent) > 100);
   await button("Fit").click();
@@ -302,7 +313,7 @@ try {
   await page.locator(".day-projects button").first().click();
   await page.locator(".ws-project-detail").waitFor();
   await page.setViewportSize({width:320, height:800});
-  for (const view of ["summary","stats","visual","canvas"]) {
+  for (const view of ["projects","stats","summary","visual","canvas"]) {
     await tab(view);
     await waitFrame();
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), view + " overflows");
