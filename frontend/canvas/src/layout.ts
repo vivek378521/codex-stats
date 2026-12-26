@@ -113,6 +113,53 @@ function slots(group: CanvasSession[], columns: number) {
   return group.map((session, index) => placed.get(session.id) ?? { col: 0, row: row + index + 1 });
 }
 
+type Point = { x: number; y: number };
+
+// Reserve valid manual positions first. A new session or a changed tree can
+// otherwise put an automatic slot directly underneath a previously moved card.
+function cardPositions(
+  group: CanvasSession[],
+  grid: ReturnType<typeof slots>,
+  span: number,
+  saved?: Preferences["positions"],
+) {
+  const automatic = grid.map(({col, row}) => ({x: PAD + col * COLUMN, y: HEADER + row * ROW}));
+  if (!saved || !group.some(s => saved["session:" + s.id])) return automatic;
+
+  const placed = new Map<number, Point>();
+  const free = (point: Point) => {
+    for (const other of placed.values()) {
+      if (Math.abs(other.x - point.x) < CARD_WIDTH + 12 &&
+          Math.abs(other.y - point.y) < CARD_HEIGHT + 12) return false;
+    }
+    return true;
+  };
+  const right = PAD + (span - 1) * COLUMN;
+  group.forEach((session, index) => {
+    const point = saved["session:" + session.id];
+    if (!point) return;
+    const bounded = {x: Math.max(PAD, Math.min(right, point.x)), y: Math.max(HEADER, point.y)};
+    if (free(bounded)) placed.set(index, bounded);
+  });
+  automatic.forEach((point, index) => {
+    if (!placed.has(index) && free(point)) placed.set(index, point);
+  });
+
+  // Fill holes before adding rows. Each candidate is checked at most once.
+  let slot = 0;
+  return automatic.map((_, index) => {
+    const existing = placed.get(index);
+    if (existing) return existing;
+    let point: Point;
+    do {
+      point = {x: PAD + (slot % span) * COLUMN, y: HEADER + Math.floor(slot / span) * ROW};
+      slot++;
+    } while (!free(point));
+    placed.set(index, point);
+    return point;
+  });
+}
+
 export function buildGraph(
   sessions: CanvasSession[],
   preferences: Pick<Preferences, "positions" | "collapsed">,
@@ -154,10 +201,12 @@ export function buildGraph(
     const grid = collapsed ? [] : slots(group, options.columns);
     const span = grid.reduce((w, p) => Math.max(w, p.col + 1), 1);
     const width = CARD_WIDTH + 2 * PAD + (span - 1) * COLUMN;
+    const positions = cardPositions(group, grid, span,
+      room || collapsed || options.columns === 1 ? undefined : preferences.positions);
     const height =
       room && !group.length && !collapsed
         ? 174
-        : grid.reduce((h, p) => Math.max(h, HEADER + p.row * ROW + CARD_HEIGHT + PAD), HEADER);
+        : positions.reduce((h, p) => Math.max(h, p.y + CARD_HEIGHT + PAD), HEADER);
     const count = Math.min(span, lanes.length);
     let lane = 0,
       y = Infinity;
@@ -203,14 +252,13 @@ export function buildGraph(
       group.forEach((session, index) => {
         const id = `session:${session.id}`;
         visible.add(session.id);
-        const saved = room ? undefined : preferences.positions[id];
         const dimmed = selected && session.id !== selected.id &&
           session.parent_id !== selected.id && session.id !== selected.parent_id;
         const node: SessionFlowNode = {
           id,
           type: "session",
           parentId: groupNode.id,
-          position: (options.columns === 1 ? undefined : saved) ?? { x: PAD + grid[index].col * COLUMN, y: HEADER + grid[index].row * ROW },
+          position: positions[index],
           data: {
             hue,
             session,

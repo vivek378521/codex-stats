@@ -331,6 +331,32 @@ try {
   await button("Close").click();
   await tab("summary");
   await page.getByText("Track your first session").waitFor();
+  // A saved card may occupy another card's slot after a live update or resize.
+  const restored = await browser.newPage({ viewport:{width:1465,height:800} });
+  await restored.addInitScript(() => {
+    localStorage.setItem("codex-stats-canvas-layout-v1", JSON.stringify({
+      version:1, positions:{
+        "session:codex:parent":{x:390,y:96},
+        "session:codex:child":{x:400,y:86},
+      },
+    }));
+  });
+  await restored.goto(report);
+  await restored.locator('[data-view-button="canvas"]').click();
+  const noOverlap = async () => {
+    const cards = restored.locator(".session-card");
+    await cards.nth(2).waitFor();
+    const rects = await cards.evaluateAll(items => items.map(el => el.getBoundingClientRect().toJSON()));
+    for (const [i,a] of rects.entries()) for (const b of rects.slice(i+1)) {
+      assert(a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top,
+        "Restored session cards must stay separated");
+    }
+  };
+  await noOverlap();
+  await restored.locator('[data-id="session:codex:parent"] .session-inspect').click();
+  await restored.locator(".canvas-inspector").waitFor();
+  await noOverlap();
+  await restored.close();
   assert.deepEqual(errors, []);
   console.log("Canvas CLI → Chromium checks passed (desktop, mobile, offline, privacy, interaction and persistence).");
 } finally {

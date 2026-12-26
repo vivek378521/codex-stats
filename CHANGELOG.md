@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.37.1] - 2026-12-26
+
+- Fixed overlapping session cards in Agent Canvas. When a saved position conflicts with another card, Canvas finds an open slot and expands the project frame as needed. Existing layouts are repaired automatically.
+
 ## [1.37.0] - 2026-12-26
 
 - Find History under Projects and Overview and Analytics under Insights. Existing keyboard shortcuts still work.
