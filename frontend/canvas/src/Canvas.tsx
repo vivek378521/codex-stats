@@ -1,4 +1,6 @@
-import { Workspace, AgentRows, useSaved } from "./Workspace";
+import { matchesSession, searchTerms } from "./search";
+import { AgentRows } from "./SessionRows";
+import { Workspace, useSaved } from "./Workspace";
 import { useComms, CommsPanel, RoomMenu } from "./Comms";
 import { Terminals } from "./Terminals";
 import { attention, treeCosts } from "./tree";
@@ -33,43 +35,36 @@ const nodeTypes = {
 const PAGE_SIZE = 500;
 const DAY_MS = 86_400_000;
 
-function inRange(session: CanvasSession, range: string, reference: number): boolean {
-  if (range === "all") return true;
-  const raw = session.updated_at || session.created_at;
-  if (!raw) return false;
-  const parsed = Date.parse(raw);
-  if (!Number.isFinite(parsed)) return false;
-  const now = new Date(reference);
-  if (["yesterday", "thisWeek", "lastWeek"].includes(range)) {
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    const yesterday = range === "yesterday";
-    if (!yesterday) start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
-    if (range === "thisWeek") return parsed >= +start && parsed <= reference;
-    const end = +start;
-    start.setDate(start.getDate() - (yesterday ? 1 : 7));
-    return parsed >= +start && parsed < end;
-  }
-  if (range === "today") {
-    const start = new Date(now);
-    start.setHours(0, 0, 0, 0);
-    return parsed >= start.getTime();
-  }
-  const days = range === "week" ? 7 : 30;
-  return parsed >= now.getTime() - days * DAY_MS;
+// Compute local calendar boundaries once per filter change, including weeks across DST.
+function rangeBounds(range: string, reference: number): [number, number] | null {
+  if (range === "all") return null;
+  if (range === "week" || range === "month")
+    return [reference - (range === "week" ? 7 : 30) * DAY_MS, Infinity];
+  const start = new Date(reference);
+  start.setHours(0, 0, 0, 0);
+  if (range === "today") return [+start, Infinity];
+  if (range !== "yesterday") start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  if (range === "thisWeek") return [+start, reference + 1];
+  const end = +start;
+  start.setDate(start.getDate() - (range === "yesterday" ? 1 : 7));
+  return [+start, end];
 }
 
-function matchesSearch(session: CanvasSession, search: string): boolean {
-  if (!search.trim()) return true;
-  const needle = search.trim().toLowerCase();
-  return [session.title, session.agent_name, session.model, session.project_name, session.latest_action]
-    .filter(Boolean)
-    .some((value) => (value as string).toLowerCase().includes(needle));
+const timestamps = new WeakMap<CanvasSession, number>();
+function inRange(session: CanvasSession, bounds: [number, number] | null) {
+  if (!bounds) return true;
+  let time = timestamps.get(session);
+  if (time === undefined) {
+    time = Date.parse(session.updated_at || session.created_at || "");
+    timestamps.set(session, time);
+  }
+  return time >= bounds[0] && time < bounds[1];
 }
 
 function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: CanvasSnapshot }) {
-  const [mode, setMode] = useSaved("stats.mode", "Canvas");
-  const live = snapshot.mode !== "snapshot";
+  const [storedMode, setMode] = useSaved("stats.mode", "Canvas");
+  const mode = ["List", "Board"].includes(storedMode) ? storedMode : "Canvas";
+  const live = Boolean(document.querySelector("[data-canvas-mount][data-live]"));
   const comms = useComms(live);
   const { rooms } = comms;
   useEffect(() => {
@@ -128,6 +123,8 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     const parsed = Date.parse(snapshot.generated_at);
     return Number.isFinite(parsed) ? parsed : Date.now();
   }, [snapshot.generated_at]);
+  const bounds = useMemo(() => rangeBounds(filters.range, referenceTime), [filters.range, referenceTime]);
+  const terms = useMemo(() => searchTerms(filters.search), [filters.search]);
   const filtered = useMemo(
     () =>
       sessions.filter(
@@ -135,10 +132,10 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           (filters.source === "all" || session.source === filters.source) &&
           (filters.project === "all" || session.project_key === filters.project) &&
           (filters.status === "all" || session.status.state === filters.status) &&
-          inRange(session, filters.range, referenceTime) &&
-          matchesSearch(session, filters.search),
+          inRange(session, bounds) &&
+          matchesSession(session, terms),
       ),
-    [sessions, filters, referenceTime],
+    [sessions, filters, bounds, terms],
   );
 
   // Search and attention span the whole history. Bound graph, minimap and
@@ -190,8 +187,10 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     [preferences.positions, preferences.collapsed],
   );
   const hues = useMemo(() => projectHues(sessions), [sessions]);
+  const showEmpty = !filtered.length && (mode !== "Canvas" || !rooms.some((r) => !r.members.length));
   const graphSelection = visible.some((item) => item.id === selectedId) ? selectedId : null;
   useLayoutEffect(() => {
+    if (mode !== "Canvas") return;
     const graph = buildGraph(visible, graphPreferences, {
       rooms,
       zoom: detailZoom,
@@ -208,6 +207,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     });
     setEdges(graph.edges);
   }, [
+    mode,
     rooms,
     visible,
     hues,
@@ -227,11 +227,11 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   const initialViewport = useRef(preferences.viewport);
   const [layoutVersion, setLayoutVersion] = useState(0);
   useEffect(() => {
-    if (!width || !flow.viewportInitialized) return;
+    if (mode !== "Canvas" || !width || !flow.viewportInitialized) return;
     const frame = requestAnimationFrame(() => {
       const saved = initialViewport.current;
       initialViewport.current = null;
-      if (saved) {
+      if (saved && columns > 1) {
         void flow.setViewport(saved);
         return;
       }
@@ -244,7 +244,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
       void flow.setViewport({ x: (width - span * scale) / 2, y: 30, zoom: scale });
     });
     return () => cancelAnimationFrame(frame);
-  }, [width, columns, filters, currentPage, layoutVersion, flow]);
+  }, [mode, width, columns, filters, currentPage, layoutVersion, flow]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -263,7 +263,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   useEffect(() => {
     if (!bridge.active) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
+      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
       if (comms.panel !== null) {
         event.preventDefault();
         comms.open(null);
@@ -345,18 +345,20 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   const sessionOptions = useMemo(() => visible.map((s) => ({ id: s.id, label: s.title })), [visible]);
 
   return (
-    <div className="canvas-shell" ref={containerRef}>
-      {snapshot.mode !== "snapshot" && (
+    <div className="canvas-shell" data-mode={mode} ref={containerRef}>
+      {live && (
         <Terminals rooms={rooms} sessions={snapshot.sessions} onCards={setCards} />
       )}
       {live && <RoomMenu comms={comms}/>}
       {live && comms.panel !== null && (
         <CommsPanel key={comms.panel + ":" + comms.member} comms={comms} sessions={sessions} />
       )}
-      <div className="agent-modes">
+      <div className="agent-modes" role="group" aria-label="Agent views">
         {["List", "Board", "Canvas"].map((m) => (
           <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
-            {m}
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+              <path d={m === "List" ? "M3 5h3m3 0h12M3 12h3m3 0h12M3 19h3m3 0h12" : m === "Board" ? "M3 4h7v16H3zM14 4h7v11h-7z" : "M3 4h7v6H3zM14 14h7v6h-7zM6 10v7h8"}/>
+            </svg>{m}
           </button>
         ))}
         {live && (
@@ -414,9 +416,9 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           ))}
         </div>
       )}
-      {mode !== "Canvas" && <AgentRows rows={visible} board={mode === "Board"} inspect={inspect} />}
-      <div className="canvas-flow" hidden={mode !== "Canvas"} ref={flowRef}>
-        <ReactFlow<CanvasFlowNode, Edge>
+      {mode !== "Canvas" && !showEmpty && <AgentRows rows={visible} board={mode === "Board"} inspect={inspect} />}
+      <div className="canvas-flow" hidden={mode !== "Canvas" && !showEmpty} ref={flowRef}>
+        {mode === "Canvas" && <ReactFlow<CanvasFlowNode, Edge>
           nodes={nodes}
           edges={edges}
           nodeTypes={nodeTypes}
@@ -461,6 +463,10 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
               }
             }
             if (!node.id.startsWith("session:") && !node.id.startsWith("project:room:")) return;
+            if (columns === 1 && node.type === "session") {
+              setPreferences((previous) => ({ ...previous, positions: { ...previous.positions } }));
+              return;
+            }
             setPreferences((previous) => ({
               ...previous,
               positions: { ...previous.positions, [node.id]: node.position },
@@ -494,18 +500,23 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
               maskColor="var(--canvas-map-mask)"
             />
           )}
-        </ReactFlow>
-        {!filtered.length && !rooms.some((r) => !r.members.length) && (
+        </ReactFlow>}
+        {showEmpty && (
           <div className="canvas-empty">
             {sessions.length ? (
               <>
                 <strong>No sessions match these filters</strong>
+                <span>{sessions.length.toLocaleString()} indexed across all projects and dates</span>
                 <button onClick={() => onFilters({ ...EMPTY_FILTERS, range: "all" })}>
                   Show all sessions
                 </button>
               </>
             ) : (
-              <strong>No sessions found. Check Settings → Data sources.</strong>
+              <>
+                <strong>Start your first session</strong>
+                <span>Run a task in your coding agent. {live ? "Its card will appear here as soon as the agent records activity." : "Then run codex-stats again to refresh this snapshot."}</span>
+                <button data-check-sources>Check data sources</button>
+              </>
             )}
           </div>
         )}
@@ -519,7 +530,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           onInspect={inspect}
         />
       ) : (
-        <p className="canvas-status" role="status">
+        <p className="canvas-status" role="status" hidden={mode !== "Canvas" || showEmpty}>
           {sessions.length === 0
             ? "No sessions were indexed for this snapshot."
             : `${filtered.length} of ${sessions.length} sessions · ${new Date(

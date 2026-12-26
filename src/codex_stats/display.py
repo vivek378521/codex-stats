@@ -1751,26 +1751,27 @@ def format_dashboard_html(
   </style>
 </head>
 <body data-default-scope="{escape(default_scope_key)}" data-default-window="{escape(default_window_key)}" data-default-view="summary" data-view="summary">
+  <a class="skip-link" href="#dashboard">Skip to content</a>
   <header class="mast">
     <div class="mast-inner">
       <div class="wordmark"><span aria-hidden="true"></span>codex-stats</div>
             <div class="view-tabs" role="group" aria-label="View mode">
               <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Home</button>
               <button class="view-button" type="button" data-view-button="canvas" aria-pressed="false" aria-keyshortcuts="C">{icon("Canvas")}Agents</button>
-              <button class="view-button" type="button" data-view-button="projects" aria-pressed="false" aria-keyshortcuts="P">Projects</button>
+              <button class="view-button" type="button" data-view-button="projects" aria-pressed="false" aria-keyshortcuts="P">{icon("Folder")}Projects</button>
               <button class="view-button" type="button" data-view-button="visual" aria-pressed="false" aria-keyshortcuts="G">{icon("Graphs")}Analytics</button>
               <button class="view-button" type="button" data-view-button="stats" aria-pressed="false" aria-keyshortcuts="S">{icon("Stats")}History</button>
             </div>
         <div class="actions">
           <div class="action-group">
             <span id="stats-monitor"></span>
-            <button class="action-button" type="button" id="find-anything" aria-label="Search and commands" title="Search and commands (⌘/Ctrl K)">Search</button>
+            <button class="action-button" type="button" id="find-anything" aria-label="Search and commands" title="Search and commands (⌘/Ctrl K)">{icon("Search")}<span>Search</span><kbd>Ctrl K</kbd></button>
             <button class="action-button" type="button" aria-label="Dark mode" title="Toggle dark mode" data-theme-switch>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>
             </button>
-            <button class="action-button" type="button" data-settings>Settings</button>
+            <button class="action-button" type="button" data-settings aria-label="Settings" title="Settings">{icon("Settings")}<span>Settings</span></button>
             <div class="export-wrap">
-              <button class="action-button" type="button" data-action="toggle-export">{icon("Export")}Share</button>
+              <button class="action-button" type="button" data-action="toggle-export" aria-label="Share" title="Share">{icon("Export")}<span>Share</span></button>
               <dialog class="export-menu" data-export-menu aria-label="Share and export">
                 <div class="share-preview"><button class="action-button" type="button" aria-label="Close share dialog">×</button>
                   <h2>Share and export</h2>
@@ -1816,7 +1817,7 @@ def format_dashboard_html(
         </div>
     </div>
   </header>
-  <main class="page">
+  <main class="page" id="dashboard" tabindex="-1">
     <section class="hero">
       {coverage_note_html}
       <div class="toolbar">
@@ -1824,7 +1825,10 @@ def format_dashboard_html(
         <select data-source aria-label="Source">{scope_options}</select>
         <div class="range-tabs" role="group" aria-label="Time window">{range_buttons}</div>
       </div>
+      <div class="report-tools">
+      <select aria-label="Jump to section" id="section-jump" hidden></select>
       <button class="tab-button" type="button" data-insights>{icon("Bars")} Compare agents and models · All agents</button>
+      </div>
       {demo_note}
       {config_error_html}
       {budget_html}
@@ -1833,7 +1837,7 @@ def format_dashboard_html(
             <span class="search-icon" aria-hidden="true">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
             </span>
-            <input class="search-input" type="search" data-dashboard-search placeholder="Filter sessions, projects, models, requests" aria-label="Filter dashboard rows">
+            <input class="search-input" type="search" data-dashboard-search placeholder="Filter history and requests" aria-label="Filter dashboard rows">
           </label>
       <details class="advanced" id="request-index" hidden>
         <summary>Individual requests</summary>
@@ -1852,6 +1856,7 @@ def format_dashboard_html(
       <div class="canvas-mount" data-canvas-mount></div>
     </section>
     {personal_sections}
+    <button id="report-top" type="button" hidden aria-label="Back to report controls">↑ Top</button>
 
 
   </main>
@@ -2070,7 +2075,10 @@ def format_dashboard_html(
     }}
 
     function setActiveView(view) {{
+      if (activeView !== view) window.scrollTo(0, 0);
       activeView = view;
+      document.querySelector(".toolbar h1").textContent =
+        ({{visual: "Analytics", stats: "Session history"}})[view] || "Coding agent usage";
       loadCharts();
       try {{ window.savePreference("stats.view", view); }} catch {{}}
       document.body.dataset.view = view;
@@ -2123,22 +2131,21 @@ def format_dashboard_html(
     }}
 
     async function inflateAsset(raw) {{
-      // Export cards are embedded gzip-then-base64 to keep the page lean; only the
-      // card being downloaded is inflated, so the other ninety-odd stay cold.
-      if (!raw.includes("/")) {{
-        return raw;
+      // Both export SVGs and large histories are gzip + base64, including offline.
+      if (raw.startsWith("<")) return raw;
+      let bytes;
+      if (Uint8Array.fromBase64) {{
+        bytes = Uint8Array.fromBase64(raw);
+      }} else {{
+        const binary = atob(raw);
+        bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       }}
-      const bytes = Uint8Array.from(atob(raw), (ch) => ch.charCodeAt(0));
-      try {{
-        // DecompressionStream(gzip) handles the whole gzip framing, so no
-        // manual inflate is needed here.
+      if (typeof DecompressionStream === "function" && Blob.prototype.stream) {{
         const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-        return await new Response(stream).text();
-      }} catch (error) {{
-        // DecompressionStream is missing (legacy engines); fall back to trying the
-        // raw payload so the export path still hands the browser *something*.
-        return `<!-- gzip payload not readable in this browser -->${{raw}}`;
+        return new Response(stream).text();
       }}
+      return window.inflateDashboard(bytes);
     }}
 
     async function downloadJpg(assetKey, options = {{}}) {{
@@ -2558,11 +2565,6 @@ def format_dashboard_html(
     const canvasSnapshot = {canvas_json};
     window.__codexStatsCanvasApi = null;
     let canvasLoading;
-    async function unpackCanvas(encoded) {{
-      const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
-      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-      return new Response(stream).json();
-    }}
     window.__codexStatsEnsureCanvas = async (active) => {{
 
         if (!window.__codexStatsCanvasApi && typeof window.mountAgentCanvas === "function") {{
@@ -2571,10 +2573,10 @@ def format_dashboard_html(
           if (typeof snapshot === "string") {{
             mount.textContent = "Loading session history…";
             try {{
-              canvasLoading ??= unpackCanvas(snapshot);
+              canvasLoading ??= inflateAsset(snapshot).then(JSON.parse);
               snapshot = await canvasLoading;
             }} catch {{
-              mount.textContent = "This history requires a browser with gzip decompression support.";
+              mount.textContent = "Could not read this history. Run codex-stats again to rebuild the report.";
               return;
             }}
             if (window.__codexStatsCanvasApi) return;
@@ -3981,11 +3983,11 @@ def _format_dashboard_window_section(
     project_rows = "".join(
         f"""
         <tr>
-          <td>{escape(entry.name)}</td>
-          <td>{entry.sessions}</td>
-          <td>{entry.requests}</td>
-          <td>{entry.total_tokens:,}</td>
-          <td>${entry.estimated_cost_usd:.2f}</td>
+          <td data-column="Project">{escape(entry.name)}</td>
+          <td data-column="Sessions">{entry.sessions}</td>
+          <td data-column="Requests">{entry.requests}</td>
+          <td data-column="Tokens">{entry.total_tokens:,}</td>
+          <td data-column="Cost">${entry.estimated_cost_usd:.2f}</td>
         </tr>
         """
         for entry in window.projects
@@ -3993,11 +3995,11 @@ def _format_dashboard_window_section(
     top_rows = "".join(
         f"""
         <tr>
-          <td>{escape(entry.project_name)}</td>
-          <td>{escape(entry.model or 'unknown')}</td>
-          <td>{entry.requests}</td>
-          <td>{entry.total_tokens:,}</td>
-          <td>${entry.estimated_cost_usd:.2f}</td>
+          <td data-column="Project">{escape(entry.project_name)}</td>
+          <td data-column="Model">{escape(entry.model or 'unknown')}</td>
+          <td data-column="Requests">{entry.requests}</td>
+          <td data-column="Tokens">{entry.total_tokens:,}</td>
+          <td data-column="Cost">${entry.estimated_cost_usd:.2f}</td>
         </tr>
         """
         for entry in window.top_sessions
@@ -4005,12 +4007,12 @@ def _format_dashboard_window_section(
     history_rows = "".join(
         f"""
         <tr>
-          <td>{escape(_fmt_short_dt(entry.updated_at))}</td>
-          <td>{escape(entry.project_name)}</td>
-          <td>{escape(entry.model or 'unknown')}</td>
-          <td>{entry.requests}</td>
-          <td>{entry.total_tokens:,}</td>
-          <td>${entry.estimated_cost_usd:.2f}</td>
+          <td data-column="Updated">{escape(_fmt_short_dt(entry.updated_at))}</td>
+          <td data-column="Project">{escape(entry.project_name)}</td>
+          <td data-column="Model">{escape(entry.model or 'unknown')}</td>
+          <td data-column="Requests">{entry.requests}</td>
+          <td data-column="Tokens">{entry.total_tokens:,}</td>
+          <td data-column="Cost">${entry.estimated_cost_usd:.2f}</td>
         </tr>
         """
         for entry in window.history

@@ -1,3 +1,74 @@
+// Shortcuts and section navigation use the active report only. Charts are lazy templates.
+const jump = document.querySelector("#section-jump");
+const topControl = document.querySelector("#report-top");
+const reportTitle = document.querySelector(".toolbar h1");
+reportTitle.tabIndex = -1;
+if (/Mac|iPhone|iPad/.test(navigator.platform)) document.querySelector("#find-anything kbd").textContent = "⌘ K";
+for (const button of viewButtons) {
+  button.title = button.textContent.trim() + " (" + button.getAttribute("aria-keyshortcuts") + ")";
+}
+function showTopControl() {
+  topControl.hidden = window.scrollY < 550 || !["stats","visual","summary"].includes(activeView);
+}
+window.addEventListener("scroll", showTopControl, {passive:true});
+topControl.onclick = () => {
+  reportTitle.focus({preventScroll:true});
+  window.scrollTo(0,0);
+};
+function refreshJump() {
+  showTopControl();
+  jump.hidden = true;
+  if (!["visual","stats"].includes(activeView)) return;
+  const panels = Array.from(activeSection()?.querySelectorAll(".grid > .panel") || [])
+    .filter(panel => panel.offsetHeight && panel.querySelector("summary,h2"))
+    .sort((a,b) => a.offsetTop - b.offsetTop);
+  if (panels.length < 2) return;
+  jump.replaceChildren(new Option("Jump to section", ""));
+  panels.forEach((panel,i) => {
+    const title = panel.querySelector(":scope > summary") || panel.querySelector("h2");
+    if (title) jump.add(new Option(title.textContent.trim(), String(i)));
+  });
+  jump.hidden = false;
+  jump.onchange = () => {
+    if (!jump.value) return;
+    const panel = panels[Number(jump.value)];
+    if (panel.matches("details")) panel.open = true;
+    panel.tabIndex = -1;
+    panel.focus({preventScroll:true});
+    panel.scrollIntoView({block:"start"});
+    jump.value = "";
+  };
+}
+window.addEventListener("stats-period", refreshJump);
+window.addEventListener("stats-view", refreshJump);
+document.addEventListener("click", event => {
+  if (event.target.closest("[data-all-history]")) {
+    activeScope = source.options[0].value;
+    setActiveWindow(rangeButtons.some(b => b.dataset.windowButton === "all") ? "all" : activeWindow);
+  }
+  if (event.target.closest("[data-check-sources]")) {
+    const health = document.querySelector("#settings .source-health");
+    if (health) health.open = true;
+    document.querySelector("[data-settings]").click();
+    health?.querySelector("summary")?.focus();
+  }
+});
+
+function drawMetricPreviews(panel, points, metric) {
+  for (const button of panel.closest(".usage-summary").querySelectorAll("[data-metric]")) {
+    const key = button.dataset.metric;
+    button.setAttribute("aria-pressed", key === metric);
+    const values = points.map(p => p[key]);
+    const peak = Math.max(...values) || 1;
+    const width = 86 / values.length;
+    const svg = button.querySelector("svg");
+    svg.innerHTML = values.length < 2 ? "" : values.map((v,i) => {
+      const h = Math.max(2, v / peak * 28);
+      return `<rect x="${i*width}" y="${30-h}" width="${width*.76}" height="${h}" rx="${Math.min(width*.18,2)}" fill="currentColor" opacity="${v === peak ? 1 : .46}"/>`;
+    }).join("");
+  }
+}
+
 // A single observer keeps hidden windows cheap and redraws the visible plot at its actual width.
 const dateLabel = (day) => new Date(day + "T00:00:00").toLocaleDateString("en-US", {month:"short", day:"numeric"});
 const compact = new Intl.NumberFormat("en-US", {notation:"compact", maximumSignificantDigits:3});
@@ -12,6 +83,9 @@ function drawTrend(plot) {
   const panel = plot.closest(".trend");
   const points = JSON.parse(panel.dataset.series);
   const select = panel.querySelector("select");
+  drawMetricPreviews(panel, points, select.value);
+  const metric = panel.closest(".usage-summary").querySelector('[data-metric="' + select.value + '"]');
+  if (metric) plot.style.color = getComputedStyle(metric).color;
   const cost = select.value === "estimated_cost_usd";
   const values = points.map(p => p[select.value]);
   const last = values.length - 1;
@@ -27,7 +101,7 @@ function drawTrend(plot) {
   const format = n => cost ? money.format(n) : n.toLocaleString("en-US");
   const id = "wash-" + windows.indexOf(panel.closest(".window"));
   let svg = `<defs><linearGradient id="${id}" x2="0" y2="1">
-    <stop stop-color="#5967ff" stop-opacity=".29"/><stop offset="1" stop-color="#5967ff" stop-opacity=".02"/>
+    <stop stop-color="currentColor" stop-opacity=".29"/><stop offset="1" stop-color="currentColor" stop-opacity=".02"/>
     </linearGradient></defs>`;
   for (let i = 0; i <= 4; i++) {
     const v = step * i;
@@ -103,6 +177,14 @@ function drawTrend(plot) {
 for (const panel of document.querySelectorAll(".trend")) {
   const plot = panel.querySelector(".plot");
   plotObserver.observe(plot);
+  for (const button of panel.closest(".usage-summary").querySelectorAll("[data-metric]")) {
+    button.onclick = () => {
+      panel.querySelector("select").value = button.dataset.metric;
+      drawTrend(plot);
+      plot.focus({preventScroll:true});
+      panel.scrollIntoView({block:"nearest"});
+    };
+  }
   panel.addEventListener("stats-redraw", () => { if (plot.clientWidth) drawTrend(plot); });
   panel.querySelector("select").onchange = () => drawTrend(plot);
   const types = panel.querySelectorAll(".chart-types button");
@@ -111,9 +193,9 @@ for (const panel of document.querySelectorAll(".trend")) {
     drawTrend(plot);
   };
   panel.querySelector("[data-csv]").onclick = () => {
-    const rows = JSON.parse(panel.dataset.series).map(p => [p.day,p.total_tokens,p.requests,p.estimated_cost_usd].join(","));
+    const rows = JSON.parse(panel.dataset.series).map(p => [p.day,p.total_tokens,p.requests,p.estimated_cost_usd,p.sessions].join(","));
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([["date,tokens,requests,estimated_cost_usd",...rows].join("\r\n")],{type:"text/csv"}));
+    link.href = URL.createObjectURL(new Blob([["date,tokens,requests,estimated_cost_usd,sessions",...rows].join("\r\n")],{type:"text/csv"}));
     link.download = `codex-stats-${activeSectionId()}-daily.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -138,7 +220,7 @@ async function updateRequests(query) {
   let snapshot = canvasSnapshot;
   if (typeof snapshot === "string") {
     try {
-      canvasLoading ??= unpackCanvas(snapshot);
+      canvasLoading ??= inflateAsset(snapshot).then(JSON.parse);
       snapshot = await canvasLoading;
     } catch { return; }
     if (version !== requestVersion) return;

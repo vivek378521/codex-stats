@@ -59,30 +59,10 @@ body:not([data-view="summary"]) .personal { display:none; }
   [data-theme="dark"] :is(.chart-types,.range-tabs,.plot output,.copy-feedback,.wrapped-stat,.project-tab-button.is-active,.export-item:hover) { background:var(--bg-deep); }
   [data-theme="dark"] :is(.tab-button.is-active,.chart-types button[aria-pressed="true"]) { background:var(--panel); }
   [data-theme="dark"] :is(.readout div,.wrapped-stat span,.wrapped-stat small,.wrapped-counter-caption,.wrapped-lede) { color:var(--muted); }
-  [data-theme="dark"] :is(.readout b,.plot svg,.wrapped-kicker,.wrapped-headline,.wrapped-tool) { color:var(--accent); }
+  [data-theme="dark"] :is(.readout b,.wrapped-kicker,.wrapped-headline,.wrapped-tool) { color:var(--accent); }
   [data-theme="dark"] :is(.budget-note,.budget-over,.config-error) strong { color:var(--warn); }
   [data-theme="dark"] .plot path[stroke="#dce2ef"] { stroke:var(--line); }
   [data-theme="dark"] .chart-svg text:not([fill="#ffffff"],[fill="white"]) { fill:var(--ink); }
   [data-theme="dark"] :is(.wrapped-primary,.action-button.primary) { background:#484bd7; }
 }
-@media(max-width:640px) {
-  .mast-inner { position:relative; }
-  .mast [data-theme-switch] { position:absolute; right:0; top:calc(100% - 48px); }
-  .mast .view-tabs { padding-right:35px; }
-  .mast .action-group { justify-content:flex-start; }
-}
-@media(max-width:360px) {
-  .mast .actions { width:100%; justify-content:flex-start; }
-}
-@media(max-width:360px) {
-  .mast [data-theme-switch] { top:6px; }
-  .mast .view-tabs { padding-right:0; }
-  .mast .view-button { padding-inline:4px; }
-}
-@media(max-width:520px) {
-  .mast .view-tabs { gap:2px; }
-  .mast .view-tabs button:not(.export-item) { font-size:12px; padding:0 3px; gap:3px; }
-  .mast .view-tabs svg { display:none; }
-}
-
 .personal:not([hidden]):not(:has(.forecast)) {grid-template-columns:minmax(0,1fr)}

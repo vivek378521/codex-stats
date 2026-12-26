@@ -140,7 +140,7 @@ def summarize_details(
     estimated_cost_usd = 0.0
     largest_session_tokens = 0
     unrated_sessions = 0
-    split = TokenSplit()
+    fresh_input = cached_read = cache_write = output = 0
     model_counter: Counter[str] = Counter()
     project_tokens: dict[str, int] = defaultdict(int)
     active_days: set[date] = set()
@@ -158,12 +158,10 @@ def summarize_details(
         if detail.session.model:
             model_counter[detail.session.model] += 1
         part = detail.token_split()
-        split = TokenSplit(
-            fresh_input=split.fresh_input + part.fresh_input,
-            cached_read=split.cached_read + part.cached_read,
-            cache_write=split.cache_write + part.cache_write,
-            output=split.output + part.output,
-        )
+        fresh_input += part.fresh_input
+        cached_read += part.cached_read
+        cache_write += part.cache_write
+        output += part.output
         # One cost pass instead of three: before, the split, the estimate, and the
         # unrated tally each walked the session list and each re-derived the rate.
         if uses_recorded_cost(detail):
@@ -176,6 +174,7 @@ def summarize_details(
     top_model = model_counter.most_common(1)[0][0] if model_counter else None
     top1_pct, top3_pct = _project_concentration_from_totals(project_tokens)
     average_tokens_per_request = total_tokens / requests if requests else 0.0
+    split = TokenSplit(fresh_input=fresh_input, cached_read=cached_read, cache_write=cache_write, output=output)
     cache_ratio = split.cache_ratio()
     requests_per_session = requests / sessions_count if sessions_count else 0.0
     session_durations = [detail.duration_minutes() for detail in details]
@@ -214,8 +213,9 @@ def summarize_details(
 
 
 def local_date(value: datetime, timezone: tzinfo | None) -> date:
-    target_timezone = timezone or value.astimezone().tzinfo
-    return value.astimezone(target_timezone).date()
+    if timezone is not None and value.tzinfo is timezone:
+        return value.date()
+    return value.astimezone(timezone).date()
 
 
 def summarize_source_breakdown_from_details(
@@ -830,6 +830,7 @@ def summarize_daily_from_details(
             DailyPoint(
                 day=current_day.isoformat(),
                 total_tokens=summary.total_tokens,
+                sessions=summary.sessions,
                 requests=summary.requests,
                 estimated_cost_usd=summary.estimated_cost_usd,
             )

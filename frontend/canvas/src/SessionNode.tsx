@@ -55,7 +55,7 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
   return (
     <article style={{ "--project-hue": data.hue } as CSSProperties} className={`session-card status-${state}${data.selected ? " is-selected" : ""}`}>
       {session.revision > 1 && <span key={session.revision} className="session-flash" aria-hidden="true" />}
-      <Handle type="target" position={Position.Left} className="canvas-handle" />
+      <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className="canvas-handle" />
       <div className="session-card-top">
         <Avatar id={session.id} plain={data.plainAvatar} label={session.agent_name} />
         <div className="session-card-heading">
@@ -97,7 +97,7 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
           onInspect(session.id);
         }}
       >↗</button>
-      <Handle type="source" position={Position.Right} className="canvas-handle" />
+      <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="canvas-handle" />
     </article>
   );
 }

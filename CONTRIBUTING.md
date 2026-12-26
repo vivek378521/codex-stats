@@ -68,3 +68,5 @@ Artifacts land in `dist/desktop/artifacts`. The desktop release workflow builds 
 ### Synthetic dashboard benchmark
 
 From the repository root, run `PYTHONPATH=src python scripts/benchmark.py`. It times one combined Overview scope, comparison data, the Canvas snapshot and HTML rendering for 1,000, 10,000 and 50,000 fictional sessions. It excludes source ingestion, separate per-agent scopes, browser rendering and tool-heavy histories.
+
+For browser timings, run `node frontend/canvas/test/benchmark.mjs` after building the assets and installing Chromium. This generates a temporary 50,000-session report and measures three runs of opening Home, editing global search and opening Projects. Search measures synchronous input handling through layout, excluding paint. Use the same machine and browser version for comparisons.

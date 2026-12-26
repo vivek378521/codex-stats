@@ -110,4 +110,5 @@ def build_demo() -> str:
 
 
 if __name__ == "__main__":
-    print("\n".join(line.rstrip() for line in build_demo().splitlines()))
+    # splitlines() treats control characters in xterm string literals as newlines.
+    print("\n".join(line.rstrip() for line in build_demo().split("\n")))

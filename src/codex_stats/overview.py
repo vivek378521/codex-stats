@@ -6,6 +6,9 @@ from html import escape
 from .models import DashboardWindow
 
 ICONS = {
+    "Folder": "M2 6a2 2 0 0 1 2-2h5l3 3h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2zM2 10h20",
+    "Search": "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0zm-2 5 6 6",
+    "Settings": "M3 7h5m4 0h9M3 17h9m4 0h5M12 7a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 10a2 2 0 1 1-4 0 2 2 0 0 1 4 0z",
     "Summary": "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z",
     "Graphs": "M3 3v18h18M6 15l5-6 4 3 6-8",
     "Stats": "M3 4h18v16H3zM3 10h18M3 15h18M10 10v10",
@@ -48,9 +51,16 @@ def _metrics(window: DashboardWindow) -> str:
         else:
             note = "No previous usage"
         hint = ' title="Recorded costs where available, otherwise estimated from model rates. Actual billing can differ."' if name == "Estimated cost" else ""
+        control = ""
+        if window.daily_points:
+            control = (
+                f'<button type="button" class="metric-link" data-metric="{field}" '
+                f'aria-label="Chart daily {name.lower()}" aria-pressed="false">'
+                '<svg viewBox="0 0 86 30" aria-hidden="true"></svg></button>'
+            )
         cards.append(f"""
           <div class="readout"{hint}>
-            <div><i>{icon(name)}</i>{name}</div>
+            <div><i>{icon(name)}</i>{name}</div>{control}
             <strong>{formatted}</strong><small>{note}</small>
           </div>""")
     return '<div class="readouts">' + "".join(cards) + "</div>"
@@ -94,7 +104,13 @@ def _project_mix(window: DashboardWindow) -> str:
 
 def overview(window: DashboardWindow, changes: str = "") -> str:
     if not window.summary.sessions:
-        return '<p class="no-data">No sessions in this view. Try another time range or check Data sources for recorded sessions.</p>'
+        return """
+          <div class="no-data">
+            <h3>No sessions in this view</h3>
+            <p>Try a wider date range or check which session folders were read.</p>
+            <button type="button" data-all-history>Show all history</button>
+            <button type="button" data-check-sources>Check data sources</button>
+          </div>"""
     cards = _metrics(window)
     if window.summary.unrated_sessions:
         cards += "<p>Includes fallback pricing for unidentified rates</p>"
@@ -108,6 +124,7 @@ def overview(window: DashboardWindow, changes: str = "") -> str:
               <select aria-label="Daily metric">
                 <option value="total_tokens">Tokens</option>
                 <option value="estimated_cost_usd">Est. cost</option>
+                <option value="sessions">Sessions</option>
                 <option value="requests">Requests</option>
               </select>
               <div class="chart-types">

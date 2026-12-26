@@ -318,6 +318,11 @@ class SessionDetails:
         return output + (self.reasoning_output_tokens or 0)
 
     def token_split(self) -> TokenSplit:
+        return self._split
+
+    @cached_property
+    def _split(self) -> TokenSplit:
+        # Reused by pricing, breakdowns, charts and Canvas across reporting windows.
         return TokenSplit(
             fresh_input=self.fresh_input_tokens(),
             cached_read=self.cached_read_tokens(),
@@ -558,6 +563,7 @@ class DailyPoint:
     total_tokens: int
     requests: int
     estimated_cost_usd: float
+    sessions: int = 0
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

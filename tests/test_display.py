@@ -431,7 +431,7 @@ class OverviewTest(unittest.TestCase):
         series = json.loads(unescape(html.split('data-series="', 1)[1].split('"', 1)[0]))
         self.assertEqual(len(series), 5)
         self.assertEqual(series[0], {
-            "day": "2026-03-30", "total_tokens": 10_000, "requests": 4, "estimated_cost_usd": 0.75,
+            "day": "2026-03-30", "total_tokens": 10_000, "requests": 4, "estimated_cost_usd": 0.75, "sessions": 1,
         })
         self.assertEqual(series[-1]["total_tokens"], 0)
         self.assertIn("data-csv", html)

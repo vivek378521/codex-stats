@@ -2,7 +2,7 @@
 
 ## Home and shortcuts
 
-Use H for Home, C for Agents, P for Projects, G for Analytics and S for History outside text fields. Open Search with ⌘K or Ctrl+K. Search matches session metadata, including agent, model, status and project. Press Enter to open the first match. Escape closes the inspector.
+Use H for Home, C for Agents, P for Projects, G for Analytics and S for History outside text fields. Open Search with ⌘K or Ctrl+K. Search matches session metadata, including agent, model, status and project. Combine terms from different fields, use the arrow keys to choose a match, and press Enter to open it. Escape closes the inspector.
 
 The Home summary describes sessions started today across all agents. Only pending input requests open an alert. Hover over the status indicator to see the latest session timestamp. The tool and period selectors control the usage report below it. After live indexing finishes, the headline metrics and daily chart follow incoming session updates. Refresh rebuilds the full report, including export cards, project mix and historical comparisons. Use Settings → Overview layout to choose Advanced, Simple or Metrics only.
 
@@ -48,7 +48,7 @@ Search by project, model or session. Expand **Individual requests** for Codex an
 
 ## Canvas
 
-In Agents, use List for project groups, Board for status columns or Canvas for the relationship graph. Completed sessions start collapsed in List and Board. These views share filters and paging. Time filters use last activity, falling back to creation time. Yesterday, This week and Last week use local calendar days with Monday as the first day of the week. The Analytics comparison dialog has the same calendar presets based on session start.
+In Agents, use List for project groups, Board for status columns or Canvas for the relationship graph. Completed sessions start collapsed in List and appear in the Turn ended column on Board. On narrow screens, Canvas stacks sessions vertically and keeps desktop positions saved. These views share filters and paging. Time filters use last activity, falling back to creation time. Yesterday, This week and Last week use local calendar days with Monday as the first day of the week. The Analytics comparison dialog has the same calendar presets based on session start.
 
 The attention queue and browser notifications cover pending input requests only. Long sessions stay under Working. Repeated calls and failures keep their own status labels in Agents.
 
@@ -206,7 +206,9 @@ renames that row. Set `CODEX_STATS_DEVICE_ID` (32 hex characters) to override th
 
 ## Usage insights
 
-Open **Analytics** to explore the request timeline. Each mark represents one or more requests in a 15-minute interval. Use the arrows to move between local dates. Overlap counts distinct sessions with requests in the same interval. It cannot establish simultaneous execution. The 30-day section includes the busiest recorded request hour, mean recorded session span, mean cost for priced ended sessions when fully priced, tool failure rate and leading projects when data is available.
+In **Analytics**, select a day in the bar chart to inspect its largest session. Use the left and right arrow keys to move through days. Top projects shows the selected agent’s token use for the period. All Time shows the latest 90 days in this panel. Select a project to see its full history. Use **Jump to section** in Analytics and History to go directly to a report section.
+
+When request timestamps are available, the selected day also shows a request timeline. Each mark represents one or more requests in a 15-minute interval. Use the timeline date picker to inspect requests outside the chart period. Overlap counts distinct sessions with requests in the same interval. It cannot establish simultaneous execution. The 30-day section includes the busiest recorded request hour, mean recorded session span, mean cost for priced ended sessions when fully priced, tool failure rate and leading projects when data is available.
 
 Open **Analytics → Compare agents and models**. The comparison starts with the dashboard period and covers all agents. You can then change its period and project independently. A numbered suffix distinguishes workspaces with matching names. **Share** opens card, badge, and export options. **Settings** contains the saved Overview layout and data source diagnostics.
 

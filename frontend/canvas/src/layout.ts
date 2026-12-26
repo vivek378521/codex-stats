@@ -20,6 +20,7 @@ export interface SessionNodeData extends Record<string, unknown> {
   session: CanvasSession;
   hue: number;
   zoom: number;
+  vertical: boolean;
   selected: boolean;
   plainAvatar: boolean;
   onInspect: (id: string) => void;
@@ -61,6 +62,8 @@ export function boardWidth(columns: number) {
 // Give each tree a local grid and arrange independent trees side by side.
 // A parent sits between its first and last child, even for deep delegations.
 function slots(group: CanvasSession[], columns: number) {
+  // Stack related cards on narrow screens so a child never starts off screen.
+  if (columns === 1) return group.map((_, row) => ({col:0,row}));
   const ids = new Set(group.map((s) => s.id));
   const children = new Map<string, string[]>();
   const roots: string[] = [];
@@ -205,16 +208,17 @@ export function buildGraph(
           id,
           type: "session",
           parentId: groupNode.id,
-          position: saved ?? { x: PAD + grid[index].col * COLUMN, y: HEADER + grid[index].row * ROW },
+          position: (options.columns === 1 ? undefined : saved) ?? { x: PAD + grid[index].col * COLUMN, y: HEADER + grid[index].row * ROW },
           data: {
             hue,
             session,
+            vertical: options.columns === 1,
             zoom: options.zoom,
             selected: options.selectedId === session.id,
             plainAvatar: options.plainAvatar,
             onInspect: options.onInspect,
           },
-          draggable: true,
+          draggable: options.columns > 1 || !!options.rooms?.length,
           width: CARD_WIDTH,
           height: CARD_HEIGHT,
           zIndex: 1,

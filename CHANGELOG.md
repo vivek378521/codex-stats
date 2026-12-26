@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.36.0] - 2026-12-26
+
+- Select a Home metric to chart daily tokens, sessions, requests or cost. CSV exports now include a sessions column.
+- Explore daily usage in Analytics, inspect the largest session, and open a project to see its model mix. Search within projects or sort by cost, tokens or recent activity.
+- Combine search terms and navigate results with the arrow keys. Jump to report sections and browse stacked Canvas cards on narrow screens.
+- Reuse cost calculations and token splits, defer monthly spending until needed, and skip graph rendering in List and Board.
+- Restore the fictional demo and support offline reports and card exports in browsers without native gzip decompression.
+
 ## [1.35.0] - 2026-12-25
 
 - Group sessions in Comms rooms on Agent Canvas. Drag cards to join or leave, share task updates and send room or direct messages. See reported file overlaps and when agents retrieve messages.

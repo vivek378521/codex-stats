@@ -1,3 +1,4 @@
+import { gunzipSync, strFromU8 } from "fflate";
 import { createRoot, type Root } from "react-dom/client";
 import "@xyflow/react/dist/style.css";
 import "./canvas.css";
@@ -15,6 +16,7 @@ interface MountOptions {
 
 declare global {
   interface Window {
+    inflateDashboard: (bytes: Uint8Array) => string;
     mountAgentCanvas?: (options: MountOptions) => CanvasController;
   }
 }
@@ -48,3 +50,5 @@ function mountAgentCanvas({ mount, snapshot, active: initialActive = false }: Mo
 }
 
 window.mountAgentCanvas = mountAgentCanvas;
+
+window.inflateDashboard = (bytes) => strFromU8(gunzipSync(bytes));

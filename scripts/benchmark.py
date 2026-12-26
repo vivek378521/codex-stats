@@ -1,9 +1,11 @@
 """Run with PYTHONPATH=src python scripts/benchmark.py. No user data or network."""
 
 from dataclasses import replace
+from pathlib import Path
 from time import perf_counter
 
 from build_demo import AS_OF, sample_session
+
 from codex_stats.canvas import build_canvas_snapshot
 from codex_stats.cli import _build_scope
 from codex_stats.config import BudgetConfig, PricingConfig
@@ -12,7 +14,7 @@ from codex_stats.insights import comparison_data
 from codex_stats.models import DashboardData
 
 
-def benchmark(size: int) -> None:
+def benchmark(size: int, output: Path | None = None) -> None:
     pricing = PricingConfig()
     sessions = []
     for i in range(size):
@@ -36,11 +38,14 @@ def benchmark(size: int) -> None:
         canvas=build_canvas_snapshot(sessions, generated_at=AS_OF, pricing=pricing).to_dict(),
     )
     built = perf_counter()
-    size_mb = len(format_dashboard_html(data).encode()) / 1e6
+    html = format_dashboard_html(data).encode()
+    size_mb = len(html) / 1e6
     print(
         f"{size:,} sessions | compute {built - start:.2f}s | HTML {perf_counter() - built:.2f}s | {size_mb:.1f} MB",
         flush=True,
     )
+    if output is not None:
+        output.write_bytes(html)
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from codex_stats.cli import _build_dashboard, _build_window
+from codex_stats.cli import _build_dashboard, _build_scope, _build_window
 from codex_stats.config import Paths, PricingConfig, load_pricing_config
 from codex_stats.display import (
     _default_dashboard_view,
@@ -760,6 +760,20 @@ class MetricsTestCase(unittest.TestCase):
         self.assertIn("Overview Stats Week", week_assets["summary-card"])
         self.assertIn("WINDOW TOTAL", week_assets["cost-card"])
         self.assertIn("Heatmap", week_assets["heatmap-card"])
+
+    def test_scope_shares_cost_panel_but_recomputes_changed_usage(self) -> None:
+        detail = get_session_details(self.paths, get_session(self.paths))
+        initial = detail.token_split()
+        updated = replace(detail, output_tokens=(detail.output_tokens or 0) + 12)
+        self.assertEqual(updated.token_split().output, initial.output + 12)
+        scope = _build_scope(
+            key="overview", label="Overview", description="", source="all",
+            details=[updated], pricing=load_pricing_config(self.paths), now=updated.session.updated_at,
+        )
+        self.assertEqual(len(scope.windows), 4)
+        for window in scope.windows:
+            self.assertIs(window.costs, scope.windows[0].costs)
+            self.assertEqual(window.costs.today_cost_usd, scope.windows[0].summary.estimated_cost_usd)
 
     def test_dashboard_costs_are_scoped_per_window(self) -> None:
         now = datetime.fromisoformat("2026-04-03T18:30:00+05:30")

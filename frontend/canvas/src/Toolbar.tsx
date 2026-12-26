@@ -1,6 +1,6 @@
 import { memo, useState } from "react";
 import { activity } from "./activity";
-import type { CanvasSnapshot, Filters } from "./types";
+import { EMPTY_FILTERS, type CanvasSnapshot, type Filters } from "./types";
 
 interface ToolbarProps {
   page: number;
@@ -73,6 +73,7 @@ function ToolbarComponent({
   }
   const [expanded, setExpanded] = useState(false);
   const set = (patch: Partial<Filters>) => onFilters({ ...filters, ...patch });
+  const narrowed = filters.source !== "all" || filters.project !== "all" || filters.status !== "all" || !!filters.search;
   const modeLabel = snapshot.mode[0].toUpperCase() + snapshot.mode.slice(1);
   const latest = snapshot.sessions.find(s => s.id === snapshot.latest);
   const stale = ["offline", "reconnecting"].includes(snapshot.mode);
@@ -82,6 +83,7 @@ function ToolbarComponent({
         <div className="canvas-toolbar-row">
           <span className={`canvas-mode mode-${snapshot.mode}`} role="status" title={new Date(snapshot.generated_at).toLocaleString()}>{modeLabel}</span>
           <label className="canvas-find">
+            <span>Search</span>
             <input type="search" aria-label="Find a session" value={filters.search}
               placeholder="Find a session" onChange={(event) => set({ search: event.target.value })} />
           </label>
@@ -154,6 +156,8 @@ function ToolbarComponent({
               </select>
             </label>
           </div>
+          {narrowed && matches > 0 && <button type="button" className="canvas-reset"
+            onClick={() => onFilters({...EMPTY_FILTERS,range:filters.range})}>Clear filters</button>}
           {waiting > 0 && <button
             type="button"
             className="canvas-attention"

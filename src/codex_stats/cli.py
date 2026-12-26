@@ -68,6 +68,7 @@ from .metrics import (
     yearly_activity,
 )
 from .models import (
+    CostSummary,
     DashboardData,
     DashboardScope,
     DashboardWindow,
@@ -797,6 +798,8 @@ def _build_scope(
     # "Use Codex" on the OpenCode tab is simply wrong, and Overview is every
     # tool combined, so no single tool name fits it.
     scope_phrase = label if key != "all" else "your agents"
+    # Every range shows the same day, week, rolling and calendar month spend.
+    costs = _scope_costs(details, pricing, now)
     windows = [
         _build_window(
             key="day",
@@ -813,6 +816,7 @@ def _build_scope(
             now=now,
             build_tool_breakdown=build_tool_breakdown,
             scope_phrase=scope_phrase,
+            costs=costs,
         ),
         _build_window(
             key="week",
@@ -829,6 +833,7 @@ def _build_scope(
             now=now,
             build_tool_breakdown=build_tool_breakdown,
             scope_phrase=scope_phrase,
+            costs=costs,
         ),
         _build_window(
             key="month",
@@ -845,6 +850,7 @@ def _build_scope(
             now=now,
             build_tool_breakdown=build_tool_breakdown,
             scope_phrase=scope_phrase,
+            costs=costs,
         ),
         _build_all_time_window(
             all_details=details,
@@ -853,6 +859,7 @@ def _build_scope(
             now=now,
             build_tool_breakdown=build_tool_breakdown,
             scope_phrase=scope_phrase,
+            costs=costs,
         ),
     ]
     return DashboardScope(
@@ -865,11 +872,11 @@ def _build_scope(
     )
 
 
-def _cost_summaries(
+def _scope_costs(
     all_details: list[SessionDetails],
     pricing: PricingConfig,
     now: datetime,
-) -> tuple:
+) -> CostSummary:
     """Today/week/rolling-month/calendar-month summaries for the cost panel.
 
     The previous code passed the active window's own summary three times, so every
@@ -895,7 +902,9 @@ def _cost_summaries(
     calendar = summarize_details(
         "this month", calendar_details, pricing, timezone=now.tzinfo
     )
-    return today, week, month, calendar
+    return summarize_costs_from_details(
+        all_details, pricing=pricing, today=today, week=week, month=month, calendar_month=calendar, now=now
+    )
 
 
 def _build_window(
@@ -914,6 +923,7 @@ def _build_window(
     now: datetime,
     build_tool_breakdown: bool = False,
     scope_phrase: str = "your agents",
+    costs: CostSummary | None = None,
 ) -> DashboardWindow:
     summary = summarize_details(current_label, current_details, pricing, timezone=now.tzinfo)
     comparison = summarize_compare_from_details(
@@ -926,18 +936,8 @@ def _build_window(
         timezone=now.tzinfo,
     )
     insights = summarize_insights_from_details(current_details, pricing=pricing, month=summary, now=now)
-    today_summary, week_summary, month_summary, calendar_summary = _cost_summaries(
-        all_details, pricing, now
-    )
-    costs = summarize_costs_from_details(
-        all_details,
-        pricing=pricing,
-        today=today_summary,
-        week=week_summary,
-        month=month_summary,
-        calendar_month=calendar_summary,
-        now=now,
-    )
+    if costs is None:
+        costs = _scope_costs(all_details, pricing, now)
     history_source = current_details if current_details else all_details
     daily_points = summarize_daily_from_details(current_details, days=max(trend_days, 1), now=now, pricing=pricing)
     activity_heatmap = summarize_activity_heatmap_from_details(current_details, timezone=now.tzinfo)
@@ -1030,6 +1030,7 @@ def _build_window(
 
 def _build_all_time_window(
     *,
+    costs: CostSummary,
     all_details: list[SessionDetails],
     pricing: PricingConfig,
     budget: BudgetConfig | None = None,
@@ -1047,18 +1048,6 @@ def _build_all_time_window(
         previous_label="prior 30 days",
         pricing=pricing,
         timezone=now.tzinfo,
-    )
-    today_summary, week_summary, month_summary, calendar_summary = _cost_summaries(
-        all_details, pricing, now
-    )
-    costs = summarize_costs_from_details(
-        all_details,
-        pricing=pricing,
-        today=today_summary,
-        week=week_summary,
-        month=month_summary,
-        calendar_month=calendar_summary,
-        now=now,
     )
     insights = summarize_insights_from_details(all_details, pricing=pricing, month=summary, now=now)
     trend_days = _all_time_trend_days(all_details, now)
