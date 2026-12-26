@@ -9,6 +9,13 @@ const ranges: Record<string,string> = {
 };
 
 interface ToolbarProps {
+  quiet: boolean;
+  toggleQuiet: () => void;
+  following: boolean;
+  toggleFollow: () => void;
+  isolated: boolean;
+  showAll: () => void;
+  reset: () => void;
   rows: CanvasSnapshot["sessions"];
   page: number;
   pageSize: number;
@@ -41,6 +48,7 @@ interface ToolbarProps {
 }
 
 function ToolbarComponent({
+  quiet, toggleQuiet, following, toggleFollow, isolated, showAll, reset,
   rows, page, pageSize, matches, onPage,
   filters,
   onFilters,
@@ -173,10 +181,18 @@ function ToolbarComponent({
         {snapshot.coverage_note && <p className="canvas-coverage">{snapshot.coverage_note}</p>}
       </div>
       <div className="canvas-toolbar-secondary">
+          {isolated && <button onClick={showAll}>Show all agents</button>}
+          <button onClick={toggleQuiet} title="Focus mode (F)" aria-keyshortcuts="F" aria-pressed={quiet}>
+            {quiet ? "Exit focus" : "Focus"}
+          </button>
           <button type="button" aria-label="Zoom out" title="Zoom out" onClick={onZoomOut}>−</button>
           <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
           <button type="button" aria-label="Zoom in" title="Zoom in" onClick={onZoomIn}>+</button>
           <button type="button" onClick={onFit}>Fit</button>
+          {snapshot.mode === "live" && <button aria-pressed={following} onClick={toggleFollow}
+            title="Follow the latest active agent">Follow</button>}
+          {!quiet && <>
+          <button type="button" onClick={reset}>Reset view</button>
           <button type="button" onClick={onAutoLayout}>Auto layout</button>
           {canUndo && <button type="button" onClick={onUndoLayout}>Undo layout</button>}
           <button className="canvas-map-toggle" type="button" aria-pressed={minimap} onClick={onMinimap}>Minimap</button>
@@ -195,6 +211,7 @@ function ToolbarComponent({
               </option>;
             })}
           </select>}
+          </>}
           {document.fullscreenEnabled && <button type="button" onClick={onFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title="Toggle full screen">⛶</button>}
       </div>
     </>

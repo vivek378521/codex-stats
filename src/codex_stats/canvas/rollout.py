@@ -9,7 +9,14 @@ from pathlib import Path
 from typing import Any
 
 from ..codex_dialogue import CodexDialogue
-from ..ingest import _TOOL_CALL_TYPES, _TOOL_OUTPUT_TYPES, _codex_call_status, _rollout_time, context_reading
+from ..ingest import (
+    _TOOL_CALL_TYPES,
+    _TOOL_OUTPUT_TYPES,
+    _codex_call_status,
+    _rollout_time,
+    codex_parent,
+    context_reading,
+)
 from ..models import CompactionEvent, SessionDetails, SessionRecord, ToolCall, make_session_title
 from ..repetition import CallStreak
 from ..tools import make_tool_call
@@ -59,12 +66,7 @@ class Rollout:
     def consume(self, data: dict[str, Any], kind: object, at: datetime | None) -> None:
         if kind == "session_meta":
             self.started = _rollout_time(data.get("timestamp")) or at
-            source = data.get("source")
-            agent = source.get("subagent") if isinstance(source, dict) else None
-            self.guardian_review = isinstance(agent, dict) and agent.get("other") == "guardian"
-            spawn = agent.get("thread_spawn") if isinstance(agent, dict) else None
-            parent = spawn.get("parent_thread_id") if isinstance(spawn, dict) else None
-            self.parent = parent if isinstance(parent, str) and parent.strip() else None
+            self.guardian_review, self.parent = codex_parent(data)
             return
 
         event = data.get("type")

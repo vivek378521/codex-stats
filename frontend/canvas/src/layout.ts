@@ -1,4 +1,5 @@
-import type { Edge, Node } from "@xyflow/react";
+import { foldBranches, type Fold } from "./branches";
+import { MarkerType, type Edge, type Node } from "@xyflow/react";
 import type { Preferences } from "./store";
 import type { CanvasSession } from "./types";
 
@@ -13,10 +14,15 @@ export interface ProjectNodeData extends Record<string, unknown> {
   done: number;
   total: number;
   collapsed: boolean;
+  fit: () => void;
   onToggle: (key: string) => void;
 }
 
 export interface SessionNodeData extends Record<string, unknown> {
+  fold?: Fold;
+  toggle: () => void;
+  focus: () => void;
+  focused: boolean;
   session: CanvasSession;
   hue: number;
   zoom: number;
@@ -31,12 +37,12 @@ export type SessionFlowNode = Node<SessionNodeData, "session">;
 export type CanvasFlowNode = ProjectFlowNode | SessionFlowNode;
 
 const COLUMN = 376;
-const ROW = 212;
+const ROW = 232;
 const HEADER = 86;
 const GAP = 64;
 const PAD = 24;
 const CARD_WIDTH = 310;
-const CARD_HEIGHT = 166;
+const CARD_HEIGHT = 190;
 const HUES = [173, 252, 204, 334, 272, 24, 149, 222, 307, 245];
 
 // Pick colors from workspace IDs before filtering, so a status change or a
@@ -168,6 +174,11 @@ export function buildGraph(
     columns: number;
     hues: Map<string, number>;
     selectedId: string | null;
+    isolated: string | null;
+    expanded: Map<string, boolean>;
+    onFold: (id: string, expand: boolean) => void;
+    onFocus: (id: string | null) => void;
+    onFitProject: (key: string) => void;
     plainAvatar: boolean;
     rooms?: import("./Comms").Room[];
     onInspect: (id: string) => void;
@@ -190,11 +201,12 @@ export function buildGraph(
   const nodes: CanvasFlowNode[] = [];
   const edges: Edge[] = [];
   const visible = new Set<string>();
-  const selected = options.selectedId && sessions.find(s => s.id === options.selectedId);
+
   // A short project can use the space alongside a taller one instead
   // of waiting for the tallest project in the row to finish.
   const lanes = Array<number>(options.columns).fill(0);
-  for (const [key, group] of grouped) {
+  for (const [key, all] of grouped) {
+    const {shown:group, folds} = foldBranches(all, options.expanded, options.selectedId);
     const room = options.rooms?.find((r) => "room:" + r.id === key);
     const hue = room ? HUES[options.rooms!.indexOf(room) % HUES.length] : options.hues.get(key) ?? HUES[0];
     const collapsed = preferences.collapsed.includes(key);
@@ -234,8 +246,9 @@ export function buildGraph(
         repeating: group.filter((session) => session.status.state === "repeating").length,
         working: group.filter((session) => session.status.state === "working").length,
         waiting: group.filter((session) => session.status.state === "waiting").length,
-        done: group.filter((session) => session.status.state === "done").length,
-        total: group.length,
+        done: all.filter((session) => session.status.state === "done").length,
+        total: all.length,
+        fit: () => options.onFitProject(key),
         collapsed,
         onToggle: options.onToggleProject,
       },
@@ -252,8 +265,7 @@ export function buildGraph(
       group.forEach((session, index) => {
         const id = `session:${session.id}`;
         visible.add(session.id);
-        const dimmed = selected && session.id !== selected.id &&
-          session.parent_id !== selected.id && session.id !== selected.parent_id;
+        const fold = folds.get(session.id);
         const node: SessionFlowNode = {
           id,
           type: "session",
@@ -262,6 +274,10 @@ export function buildGraph(
           data: {
             hue,
             session,
+            fold,
+            toggle: () => options.onFold(session.id, !fold?.expanded),
+            focused: options.isolated === session.id,
+            focus: () => options.onFocus(options.isolated === session.id ? null : session.id),
             vertical: options.columns === 1,
             zoom: options.zoom,
             selected: options.selectedId === session.id,
@@ -272,7 +288,7 @@ export function buildGraph(
           width: CARD_WIDTH,
           height: CARD_HEIGHT,
           zIndex: 1,
-          className: dimmed ? "canvas-session is-dimmed" : "canvas-session",
+          className: "canvas-session",
         };
         nodes.push(node);
       });
@@ -283,14 +299,18 @@ export function buildGraph(
     if (!session.parent_id || !visible.has(session.parent_id) || !visible.has(session.id)) continue;
     const source = `session:${session.parent_id}`;
     const target = `session:${session.id}`;
+    const guardian = session.relationship_evidence === "guardian_review";
     const edgeId = `edge:${session.parent_id}:${session.id}`;
+    const stroke = guardian ? "var(--guardian)" : `hsl(${options.hues.get(session.project_key)} 56% 56%)`;
     edges.push({
       id: edgeId,
       source,
       target,
       type: "default",
       className: "canvas-edge",
-      style: { stroke: `hsl(${options.hues.get(session.project_key)} 66% 60%)`, strokeWidth: 2 },
+      markerEnd: {type: MarkerType.ArrowClosed, width: 6, height: 6, color: stroke},
+      ariaLabel: guardian ? "Guardian review of parent session" : undefined,
+      style: { stroke, strokeWidth: 2, strokeDasharray: guardian ? "7 5" : undefined },
     });
   }
 

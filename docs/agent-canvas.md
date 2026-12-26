@@ -115,7 +115,7 @@ React Flow, React and TypeScript are bundled locally with Vite. The [build](../f
 
 | Harness | Live discovery and updates | Parent evidence | Inspector and state |
 | --- | --- | --- | --- |
-| Codex | Read `state_5.sqlite` threads, then tail their rollout JSONL. New threads require a database row. | `session_meta.source.subagent.thread_spawn.parent_thread_id` inside the payload | Dialogue, usage, tools, turn events, unresolved `request_user_input` and matching results. |
+| Codex | Read `state_5.sqlite` threads, then tail their rollout JSONL. New threads require a database row. | `session_meta.source.subagent.thread_spawn.parent_thread_id` inside the payload, or the payload’s top-level `parent_thread_id` for Guardian reviews (dashed purple lines) | Dialogue, usage, tools, turn events, unresolved `request_user_input` and matching results. |
 | Claude Code | Scan project JSONL and nested `<parent>/subagents/*.jsonl`. Reparse changed files. | Parent directory and scoped child filename | Dialogue, usage, tools, `AskUserQuestion` and `end_turn`. |
 | OpenCode | Check `opencode.db` and WAL for changes, then refresh the source. | Optional `session.parent_id` | Usage and recorded tool summaries. No conversation reader or inferred live state. |
 | Hermes | Check `state.db` and WAL for changes, then refresh the source. | No verified mapping | Session metrics. No conversation reader or inferred live state. |

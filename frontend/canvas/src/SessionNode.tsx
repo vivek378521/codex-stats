@@ -49,12 +49,16 @@ export function formatElapsed(duration: number | null, updatedAt: string | null)
 function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
   const { session, zoom, onInspect } = data;
   const state = session.status.state;
+  const context = session.context_limit && session.context_used != null
+    ? Math.min(100, Math.round(100 * session.context_used / session.context_limit)) : null;
+  const model = session.model || (session.openTerminal ? "Harness default" : "Model not recorded");
+  const guardian = session.relationship_evidence === "guardian_review";
   const action = session.latest_action === "Not recorded"
     ? session.requests + (session.requests === 1 ? " request" : " requests")
     : session.latest_action;
   return (
-    <article style={{ "--project-hue": data.hue } as CSSProperties} className={`session-card status-${state}${data.selected ? " is-selected" : ""}`}>
-      {session.revision > 1 && <span key={session.revision} className="session-flash" aria-hidden="true" />}
+    <article style={{ "--project-hue": data.hue } as CSSProperties} data-guardian={guardian} className={`session-card status-${state}${data.selected ? " is-selected" : ""}`}>
+      {state === "working" && session.revision > 1 && <span key={session.revision} className="session-flash" aria-hidden="true" />}
       <Handle type="target" position={data.vertical ? Position.Top : Position.Left} className="canvas-handle" />
       <div className="session-card-top">
         <Avatar id={session.id} plain={data.plainAvatar} label={session.agent_name} />
@@ -70,9 +74,15 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
           </span>
         </div>
       </div>
-      <h3 className="session-title" title={session.title}>{session.title}</h3>
+      <div className="card-task">
+        <h3 className="session-title" title={session.title}>{session.title}</h3>
+        <button className="nodrag focus-branch" title={data.focused ? "Show all agents" : "Focus on this agent and descendants"}
+          aria-label={`Focus on ${session.title}`} aria-pressed={data.focused}
+          onClick={e => { e.stopPropagation(); data.focus(); }}>◎</button>
+      </div>
       {zoom >= 0.5 && (
         <p className="session-action">
+          <span className="card-model" title={model}>{model}</span>
           {session.openTerminal ? (
             <button className="nodrag terminal-open" type="button"
               aria-label={`Open running terminal for ${session.project_name}`}
@@ -82,8 +92,15 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
           {action}{state === "repeating" && " ×" + session.status.evidence.count} · {formatElapsed(session.duration_seconds, session.updated_at)}</>}
         </p>
       )}
+      {data.fold && <button className="fold-agents nodrag" aria-expanded={data.fold.expanded}
+        title="Show or hide subagents whose last turn ended"
+        onClick={e => {e.stopPropagation();data.toggle();}}>
+        {data.fold.expanded ? "▾" : "▸"} {data.fold.count} {data.fold.count === 1 ? "subagent" : "subagents"} · ended
+      </button>}
+      {context !== null && <span className="card-context" title={context+"% of context used"}>
+        <meter aria-label="Context used" value={context} max={100}/> {context}%
+      </span>}
       <div className="session-meta">
-        <span title={session.model ?? undefined}>{session.model || (session.openTerminal ? "Harness default" : "Model not recorded")}</span>
         {session.pendingUsage ? <span>Waiting for usage</span> : <span>{formatCount(session.total_tokens)} tokens
           {session.cost_usd != null && " · $" + session.cost_usd.toFixed(2)}
           {session.treeCost && " · Tree " + session.treeCost}</span>}

@@ -182,6 +182,22 @@ def context_reading(info: dict[str, Any]) -> tuple[int | None, int | None]:
     return None, None
 
 
+def codex_parent(payload: dict[str, Any]) -> tuple[bool, str | None]:
+    """Read explicit Codex delegation and Guardian review links from session_meta."""
+    source = payload.get("source")
+    agent = source.get("subagent") if isinstance(source, dict) else None
+    if not isinstance(agent, dict):
+        return False, None
+    guardian = agent.get("other") == "guardian"
+    spawn = agent.get("thread_spawn")
+    candidates = (
+        spawn.get("parent_thread_id") if isinstance(spawn, dict) else None,
+        payload.get("parent_thread_id") if guardian else None,
+    )
+    parents = {value.strip() for value in candidates if isinstance(value, str) and value.strip()}
+    return guardian, parents.pop() if len(parents) == 1 else None
+
+
 def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[ToolCall]]:
     details: dict[str, Any] = {
         "request_count": 0,
@@ -226,13 +242,7 @@ def _read_rollout(path: Path) -> tuple[dict[str, Any], list[FileEdit], list[Tool
             if not isinstance(payload, dict):
                 payload = {}
             if event_type == "session_meta":
-                source = payload.get("source")
-                agent = source.get("subagent") if isinstance(source, dict) else None
-                details["guardian_review"] = isinstance(agent, dict) and agent.get("other") == "guardian"
-                spawn = agent.get("thread_spawn") if isinstance(agent, dict) else None
-                parent = spawn.get("parent_thread_id") if isinstance(spawn, dict) else None
-                if isinstance(parent, str) and parent.strip():
-                    details["parent_session_id"] = parent
+                details["guardian_review"], details["parent_session_id"] = codex_parent(payload)
                 timestamp = payload.get("timestamp")
                 if isinstance(timestamp, str):
                     details["started_at"] = timestamp

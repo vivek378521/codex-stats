@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 STATE_FILENAME = "last_snapshot.json"
 INGEST_CACHE_FILENAME = "ingest_cache.pkl"
-INGEST_CACHE_VERSION = 7
+INGEST_CACHE_VERSION = 8
 
 
 @dataclass(frozen=True)

@@ -23,6 +23,8 @@ function ProjectNodeComponent({ data }: NodeProps<ProjectFlowNode>) {
         <strong className="project-label" title={label}>
           {label}
         </strong>
+        {!data.room && <button type="button" className="project-fit nodrag" title="Fit project"
+          aria-label={`Fit project ${label}`} onClick={data.fit}>⛶</button>}
         <button
           type="button"
           className="project-toggle nodrag"

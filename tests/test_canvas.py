@@ -170,6 +170,24 @@ class CanvasSnapshotTest(unittest.TestCase):
                 self.assertTrue(node.is_subagent)
                 self.assertEqual(node.status.state, expected, event)
 
+    def test_guardian_parent_in_live_and_saved_reports(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "guardian.jsonl"
+            record = replace(session(session_id="review").session, rollout_path=path)
+            for value, expected in [("parent", "codex:parent"), ("  ", None), (42, None), (None, None)]:
+                payload = {"source": {"subagent": {"other": "guardian"}}, "parent_thread_id": value}
+                path.write_text(json.dumps({"type": "session_meta", "payload": payload}) + "\n")
+                live = Rollout()
+                live.consume(payload, "session_meta", NOW)
+                self.assertTrue(live.guardian_review)
+                self.assertEqual(live.parent, "parent" if expected else None)
+                review = get_session_details(Paths.discover(), record)
+                snapshot = build_canvas_snapshot([review, session(session_id="parent")], generated_at=NOW)
+                node = next(item for item in snapshot.sessions if item.id == "codex:review")
+                self.assertEqual(node.parent_id, expected)
+                self.assertEqual(node.relationship_evidence, "guardian_review" if expected else None)
+                self.assertTrue(node.is_subagent)
+
     def test_reject_cycles_and_duplicate_parents(self) -> None:
         left = replace(session(session_id="left"), parent_session_id="right")
         right = replace(session(session_id="right"), parent_session_id="left")

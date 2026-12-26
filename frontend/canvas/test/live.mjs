@@ -31,6 +31,10 @@ try {
   assert.equal(await page.locator("body").getAttribute("data-view"), "canvas");
   await page.locator(".mode-live").waitFor();
   await page.getByText("Watching for local activity").waitFor();
+  const follow = page.getByRole("button", {name:"Follow",exact:true});
+  await follow.click();
+  assert.equal(await follow.getAttribute("aria-pressed"),"true");
+  await follow.click();
   const parent = page.locator(".session-card").filter({ hasText: "Codex session parent" });
   await parent.locator(".status-working").waitFor();
   await parent.click({button:"right"});
@@ -164,6 +168,18 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
     db.execute("INSERT INTO threads SELECT 'new', created_at, updated_at, cwd, model, model_provider, 72, replace(rollout_path, 'parent.jsonl', 'new.jsonl'), git_branch, git_origin_url FROM threads WHERE id='parent'")
 `], {cwd:home}), () => page.locator(".session-card").filter({hasText:"Codex subagent new"}).waitFor());
   await page.locator(".react-flow__edge-path").nth(1).waitFor({state:"attached"});
+
+  writeFileSync(join(home, ".codex/review.jsonl"),
+    line({source:{subagent:{other:"guardian"}}, parent_thread_id:"parent"}, "session_meta"));
+  execFileSync(python, ["-c", `
+import sqlite3
+with sqlite3.connect(".codex/state_5.sqlite") as db:
+    db.execute("INSERT INTO threads SELECT 'review', created_at, updated_at, cwd, model, model_provider, 72, replace(rollout_path, 'parent.jsonl', 'review.jsonl'), git_branch, git_origin_url FROM threads WHERE id='parent'")
+`], {cwd:home});
+  const reviewEdge = page.locator('[data-id="edge:codex:parent:codex:review"] .react-flow__edge-path');
+  await reviewEdge.waitFor({state:"attached"});
+  assert(await reviewEdge.evaluate(path => path.getTotalLength() > 0 && getComputedStyle(path).strokeDasharray !== "none"));
+  assert.equal(await page.locator(".react-flow__edge-path").count(), 3);
 
   const dir = join(home, ".claude/projects/app");
   mkdirSync(dir, {recursive:true});

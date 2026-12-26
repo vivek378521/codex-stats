@@ -1,4 +1,5 @@
 .canvas-shell {
+  --guardian:#8652ce;
   --canvas-map-mask: #d2daf888;
   --canvas-grid-dot: #c1c9de;
   --canvas-line-strong: #8d98bf;
@@ -20,8 +21,9 @@ html[data-theme="dark"] .canvas-shell {
   --canvas-map-mask: #070f2677;
   --canvas-grid-dot: #414b63;
   --canvas-line-strong: #68739b;
-  --canvas-card: #1a233b;
-  --canvas-card-tint: #202b4a;
+  --guardian:#bf9bf6;
+  --canvas-card: #1c2333;
+  --canvas-card-tint: #222c40;
   --canvas-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
 }
 
@@ -185,8 +187,7 @@ html[data-theme="dark"] :is(.project-group, .session-card) {
   padding: 17px 23px;
   border: 1px solid color-mix(in srgb, var(--project-tint) 38%, var(--line));
   border-radius: 22px;
-  background: linear-gradient(180deg, hsl(var(--project-hue) 80% 58% / 12%), transparent 240px),
-    hsl(var(--project-hue) 70% 60% / 4%);
+  background:hsl(var(--project-hue) 65% 57% / 6%);
   color: var(--ink);
 }
 .canvas-project.is-related .project-group {
@@ -195,7 +196,7 @@ html[data-theme="dark"] :is(.project-group, .session-card) {
 }
 .project-group-head {
   display: grid;
-  grid-template-columns: 26px minmax(0,1fr) 28px;
+  grid-template-columns: 26px minmax(0,1fr) 28px 28px;
   gap: 4px 10px;
   align-items: center;
   white-space: nowrap;
@@ -234,7 +235,7 @@ html[data-theme="dark"] :is(.project-group, .session-card) {
 .session-card {
   position: relative;
   width: 310px;
-  height: 166px;
+  height: 190px;
   cursor: grab;
   padding: 14px;
   border: 1px solid var(--line);
@@ -250,12 +251,10 @@ html[data-theme="dark"] :is(.project-group, .session-card) {
   box-shadow: inset 0 3px var(--project-tint), 0 0 0 3px hsl(var(--project-hue) 70% 60% / 20%), var(--canvas-shadow);
 }
 
-.session-card.status-done {
-  background: linear-gradient(140deg, var(--canvas-card), var(--canvas-card-tint));
-}
+.canvas-shell .canvas-session .session-card[data-guardian=true] {--project-tint:var(--guardian);--project-color:var(--guardian)}
 
 .canvas-session.is-dimmed {
-  opacity: 0.34;
+  opacity: 0.49;
 }
 
 .session-card-top {
@@ -325,12 +324,13 @@ html[data-theme="dark"] :is(.project-group, .session-card) {
 
 html[data-theme="dark"] .status-pill.status-waiting { background: #4b371d; color: #ffcb85; }
 html[data-theme="dark"] .status-pill.status-failed { background: #4d2530; color: #ff9f9f; }
-html[data-theme="dark"] .status-pill.status-done { background: #1e4c3f; color: #9ce8c8; }
+html[data-theme="dark"] .status-pill.status-done {background:#2a3548;color:#c1cce0}
 
 .session-title {
-  margin: 10px 0 6px;
+  min-width:0;
+  margin:0;
   overflow: hidden;
-  font-size: 18px;
+  font-size: 17px;
   letter-spacing: -0.03em;
   line-height: 1.25;
   text-overflow: ellipsis;
@@ -346,6 +346,7 @@ html[data-theme="dark"] .status-pill.status-done { background: #1e4c3f; color: #
   white-space: nowrap;
 }
 
+.card-model {float:right;max-width:46%;overflow:hidden;text-overflow:ellipsis;margin-left:8px}
 .session-action-label {
   font-weight: 700;
 }
@@ -361,7 +362,9 @@ html[data-theme="dark"] .status-pill.status-done { background: #1e4c3f; color: #
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
-.session-meta span:first-child { overflow: hidden; text-overflow: ellipsis; }
+.session-meta span {overflow:hidden;text-overflow:ellipsis}
+.session-meta span:last-child {flex-shrink:0;max-width:100%}
+.session-meta {font:11px/1.5 ui-monospace,monospace;gap:6px}
 .session-inspect {
   position: absolute;
   bottom: 8px;
@@ -696,15 +699,7 @@ html[data-theme="dark"] .canvas-shell .is-repeating { color:#e2c0ff; }
 }
 .agent-dock button:hover {border-color:var(--canvas-line-strong);}
 .agent-dock .launch-button, .agent-launch .launch-button {background:#4746ce;color:white;font-weight:650;}
-.agent-dock .agent-red,.canvas-shell .status-pill.status-waiting,
-html[data-theme="dark"] .canvas-shell .status-pill.status-waiting {
-  color:#ad1026;background:#ffedf0;border-color:#ef4356;
-}
-.canvas-shell .session-card.status-waiting {border-color:#ef4356;}
-@media (prefers-reduced-motion:no-preference) {
-  .session-card.status-waiting {animation:agent-ring 2s ease-in-out infinite;}
-}
-@keyframes agent-ring {50%{box-shadow:0 0 0 4px #ed354432;}}
+.agent-dock .agent-red {color:#874410;background:#fff0d8;border-color:#eba847}
 .agent-layer {position:absolute;inset:69px 0 0;z-index:20;pointer-events:none;overflow:hidden;}
 .agent-launch,.agent-window {
   position:absolute;pointer-events:auto;background:var(--canvas-card);border:1px solid var(--line);
@@ -1084,3 +1079,57 @@ html[data-theme="dark"] .room-menu .room-danger {color:#ff939d}
 .catch-track .elapsed span {background:color-mix(in srgb,var(--accent) 50%,var(--panel))}
 .catch-track [aria-current] span {background:var(--accent)}
 @media(max-width:760px) {.canvas-toolbar .catch-up .catch-cost {display:none}}
+
+/* Canvas task hierarchy and navigation */
+.card-task {display:flex;align-items:center;justify-content:space-between;gap:6px;margin:8px 0 4px}
+.session-project-line {min-width:0;overflow:hidden}
+.session-project {display:block}
+.session-card .status-pill {font-size:10px;letter-spacing:.01em}
+.focus-branch,.project-fit,.fold-agents {
+  color:var(--muted);background:transparent;border:0;cursor:pointer;
+  padding:0;border-radius:6px;flex:none;font-size:17px;width:26px;height:26px;
+}
+.focus-branch:hover,.focus-branch[aria-pressed=true],.project-fit:hover,.fold-agents:hover {
+  color:var(--accent);background:var(--bg-deep)
+}
+.fold-agents {position:absolute;bottom:42px;left:10px;width:auto;
+  font:600 12px var(--font-data);padding:0 6px;color:var(--accent)}
+.card-context {position:absolute;bottom:47px;right:14px;display:flex;align-items:center;gap:6px;
+  color:var(--muted);font:11px ui-monospace,monospace}
+.card-context meter {width:54px;height:10px;accent-color:var(--accent)}
+.card-context meter::-webkit-meter-optimum-value {background:var(--accent)}
+.canvas-session,.canvas-edge {transition:opacity .16s ease}
+.canvas-edge {opacity:.78}
+.canvas-edge.highlighted {opacity:1}
+.canvas-edge.muted {opacity:.22}
+.canvas-edge.highlighted .react-flow__edge-path {stroke-width:3px!important}
+@media(prefers-reduced-motion:no-preference){
+  .canvas-edge .react-flow__edge-path {animation:edge-arrive .32s ease-out}
+  @keyframes edge-arrive {from{opacity:0}to{opacity:1}}
+}
+@media(prefers-reduced-motion:reduce){.canvas-session,.canvas-edge {transition:none}}
+.canvas-toolbar-secondary {
+  max-width:calc(100% - var(--reserved,0px) - 32px);overflow:auto;flex-wrap:nowrap;
+  scrollbar-width:thin;white-space:nowrap;
+}
+.canvas-toolbar-secondary > * {flex:none}
+.canvas-shell[data-quiet=true] :is(.canvas-toolbar,.agent-modes,.agent-dock,.canvas-status,.shared-warning),
+body[data-view=canvas]:has(.canvas-shell[data-quiet=true]) .mast {display:none}
+.canvas-shell[data-quiet=true] .agent-layer {top:0}
+.resize-inspector {display:none}
+@media(min-width:900px) {
+  .canvas-shell[data-inspecting=true] {--reserved:min(var(--side-width),44vw);padding-right:var(--reserved)}
+  .canvas-shell[data-inspecting=true] > .canvas-inspector {
+    width:var(--reserved);inset:0 0 0 auto;border-radius:0;border-width:0 0 0 1px;
+  }
+  .resize-inspector {display:block;position:absolute;inset:0 calc(var(--reserved) - 5px) 0 auto;
+    z-index:9;cursor:col-resize;touch-action:none;width:10px}
+  .resize-inspector:hover,.resize-inspector:focus-visible {
+    background:linear-gradient(90deg,transparent 40%,var(--accent) 40% 60%,transparent 60%)
+  }
+  .canvas-shell[data-inspecting=true] .canvas-toolbar {max-height:48vh;overflow:auto}
+  .canvas-shell[data-inspecting=true] .canvas-filters.is-open {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .canvas-shell[data-inspecting=true] .catch-up {flex-wrap:wrap}
+  .canvas-shell[data-inspecting=true] .catch-cost {display:none}
+  .canvas-shell[data-inspecting=true] .agent-layer {right:var(--reserved)}
+}

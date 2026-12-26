@@ -117,9 +117,11 @@ def _session_snapshot(
         recent_tools=tuple((call.name[:48], call.status) for call in detail.tool_calls[-100:]),
         is_subagent=bool(parent_id) or detail.guardian_review,
         parent_id=parent_id,
-        relationship_evidence={"codex": "thread_spawn", "claude": "subagents_directory", "opencode": "parent_id"}.get(
-            source
-        )
+        relationship_evidence={
+            "codex": "guardian_review" if detail.guardian_review else "thread_spawn",
+            "claude": "subagents_directory",
+            "opencode": "parent_id",
+        }.get(source)
         if parent_id
         else None,
     )

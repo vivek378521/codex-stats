@@ -52,7 +52,13 @@ The summary covers all matching sessions, including those on other pages. Costs 
 
 **Catch up** shows up to 30 recent session starts and latest updates in recorded order. Play, scrub, or select a timeline bar, then open the session for details. Live Agents saves a timestamp in browser storage when you leave the view or hide the tab. When matching events fall between that timestamp and your return, **While you were away** limits playback to that interval. Changing browsers or local server ports can reset this marker. The replay uses the available snapshot and can miss intermediate changes. Select **Tools** in a session for detailed call history.
 
-Search and time stay visible. Open **Filters** to select a harness, project, status or individual session.
+Press **F** in Canvas to hide navigation, filters, summary and minimap. Use **Exit focus** or press F again to bring them back. **◎** on a card isolates that agent and its recorded descendants across your indexed sessions. **Show all agents** restores your filters. Escape closes the inspector first, then exits the branch and focus views.
+
+Hover over a session to highlight its tree. Arrows point from parent to child. Dashed purple links identify Guardian reviews. When at least two subagents in a branch have ended their turns, Canvas groups them under their parent. Select the subagent count to expand or collapse them. Working, waiting, repeating, failed and unknown sessions stay visible along with their ancestors. Grouping only applies within the current project or room on the displayed page.
+
+Use the frame icon beside a project name to fit that project. **Follow** pans to active sessions in live Canvas. On wide screens, resize the inspector by dragging its left edge or focusing the separator and pressing the left or right arrow key. **Reset view** restores today's unfiltered layout and clears manual placement. **Auto layout** keeps your filters.
+
+In the standard view, search and time stay visible. Open **Filters** to select a harness, project, status or individual session.
 
 In Agents, use List for project groups, Board for status columns or Canvas for the relationship graph. Completed sessions start collapsed in List and appear in the Turn ended column on Board. On narrow screens, Canvas stacks sessions vertically and keeps desktop positions saved. These views share filters and paging. Time filters use last activity, falling back to creation time. Yesterday, This week and Last week use local calendar days with Monday as the first day of the week. The Analytics comparison dialog has the same calendar presets based on session start.
 

@@ -1,3 +1,4 @@
+import { branch } from "./branches";
 import { matchesSession, searchTerms } from "./search";
 import { AgentRows } from "./SessionRows";
 import { Workspace, useSaved } from "./Workspace";
@@ -98,6 +99,12 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   const [queueOpen, setQueueOpen] = useState(false);
   const [minimap, setMinimap] = useState(preferences.minimap ?? true);
   const [plainAvatar, setPlainAvatar] = useState(preferences.plainAvatar ?? false);
+  const [quiet, setQuiet] = useState(false);
+  const [following, setFollowing] = useState(false);
+  const [isolated, isolate] = useState<string | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [expanded, expand] = useState(new Map<string, boolean>());
+  const [panelWidth, resizePanel] = useState(360);
   const [fullscreen, setFullscreen] = useState(false);
   const [undoStack, setUndoStack] = useState<Preferences[]>([]);
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -126,23 +133,34 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   }, [snapshot.generated_at]);
   const bounds = useMemo(() => rangeBounds(filters.range, referenceTime), [filters.range, referenceTime]);
   const terms = useMemo(() => searchTerms(filters.search), [filters.search]);
+  const focusIds = useMemo(() => isolated && sessions.some(s => s.id === isolated)
+    ? branch(sessions, isolated) : null, [isolated, sessions]);
   const filtered = useMemo(
     () =>
       sessions.filter(
         (session) =>
+          focusIds ? focusIds.has(session.id) :
           (filters.source === "all" || session.source === filters.source) &&
           (filters.project === "all" || session.project_key === filters.project) &&
           (filters.status === "all" || session.status.state === filters.status) &&
           inRange(session, bounds) &&
           matchesSession(session, terms),
       ),
-    [sessions, filters, bounds, terms],
+    [sessions, filters, bounds, terms, focusIds],
   );
 
   // Search and attention span the whole history. Bound graph, minimap and
   // native option counts even when All Time contains tens of thousands of rows.
   const [page, setPage] = useState(0);
   const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / PAGE_SIZE) - 1));
+  const beforeInspector = useRef<ReturnType<typeof flow.getViewport> | null>(null);
+  const focusBranch = useCallback((id: string | null) => {
+    beforeInspector.current = null;
+    setPage(0);
+    setHover(null);
+    setSelectedId(null);
+    isolate(id);
+  }, []);
   const costs = useMemo(() => treeCosts(sessions), [sessions]);
   const visible = useMemo(
     () =>
@@ -153,9 +171,10 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   );
   const inspectDetails = useCallback((id: string) => {
     if (!lastInvokerRef.current) lastInvokerRef.current = document.activeElement as HTMLElement | null;
+    if (!beforeInspector.current && flow.viewportInitialized) beforeInspector.current = flow.getViewport();
     setSelectedId(id);
     setQueueOpen(false);
-  }, []);
+  }, [flow]);
   const inspect = useCallback(
     (id: string) => {
       const terminal = cards.find((card) => card.id === id);
@@ -189,11 +208,20 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   );
   const hues = useMemo(() => projectHues(sessions), [sessions]);
   const showEmpty = !filtered.length && (mode !== "Canvas" || !rooms.some((r) => !r.members.length));
+  const fitProject = useCallback((key: string) => {
+    const frame = flow.getNode("project:" + key);
+    if (frame) void flow.fitBounds({...frame.position, width:Number(frame.style?.width),
+      height:Number(frame.style?.height)}, {padding:0.12});
+  }, [flow]);
+  const toggleBranch = useCallback((id: string, open: boolean) => {
+    expand(old => new Map(old).set(id, open));
+  }, []);
   const graphSelection = visible.some((item) => item.id === selectedId) ? selectedId : null;
   useLayoutEffect(() => {
     if (mode !== "Canvas") return;
     const graph = buildGraph(visible, graphPreferences, {
-      rooms,
+      rooms: isolated ? rooms.filter(r => r.members.length) : rooms,
+      expanded, isolated, onFold:toggleBranch, onFocus:focusBranch, onFitProject:fitProject,
       zoom: detailZoom,
       hues,
       columns,
@@ -209,7 +237,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     setEdges(graph.edges);
   }, [
     mode,
-    rooms,
+    rooms, expanded, isolated, toggleBranch, focusBranch, fitProject,
     visible,
     hues,
     graphPreferences,
@@ -222,6 +250,15 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     setNodes,
     setEdges,
   ]);
+
+  const highlight = hover && visible.some(s => s.id === hover) ? hover : graphSelection;
+  const related = useMemo(() => highlight ? branch(visible,highlight,true) : null,[visible,highlight]);
+  const paintedNodes = useMemo(() => related ? nodes.map(n =>
+    n.type === "session" && !related.has(n.data.session.id) ? {...n,className:"canvas-session is-dimmed"} : n
+  ) : nodes,[related,nodes]);
+  const paintedEdges = useMemo(() => related ? edges.map(edge => ({...edge,
+    className: related.has(edge.target.slice("session:".length)) ? "canvas-edge highlighted" : "canvas-edge muted"
+  })) : edges,[related,edges]);
 
   // Start at a readable scale even if the history spans hundreds of screens.
   // Restore the user's viewport once. Reframe after explicit filters or a resize.
@@ -236,6 +273,16 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         void flow.setViewport(saved);
         return;
       }
+      if (graphSelection) return;
+      if (beforeInspector.current) {
+        void flow.setViewport(beforeInspector.current);
+        beforeInspector.current = null;
+        return;
+      }
+      if (isolated) {
+        void flow.fitView({padding:0.16,maxZoom:1});
+        return;
+      }
       const projects = flow.getNodes().filter((n) => n.type === "project");
       const span = Math.min(
         boardWidth(columns),
@@ -245,7 +292,31 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
       void flow.setViewport({ x: (width - span * scale) / 2, y: 30, zoom: scale });
     });
     return () => cancelAnimationFrame(frame);
-  }, [mode, width, columns, filters, currentPage, layoutVersion, flow]);
+  }, [mode, width, columns, filters, currentPage, layoutVersion, flow, isolated, graphSelection]);
+
+  // Pan only as far as necessary. Incoming usage updates never reset the zoom.
+  const activeId = useMemo(() => {
+    if (!following) return null;
+    const active = visible.filter(s => ["working","waiting","repeating"].includes(s.status.state));
+    return active.find(s => s.id === snapshot.latest)?.id ?? active[0]?.id;
+  }, [following, snapshot.latest, visible]);
+  const target = graphSelection || activeId;
+  useEffect(() => {
+    if (!target || mode !== "Canvas" || !width) return;
+    const frame = requestAnimationFrame(() => {
+      const pane = flowRef.current;
+      const node = flow.getNode("session:"+target);
+      if (!pane || !node) return;
+      const {x,y,zoom} = flow.getViewport();
+      const box = flow.getNodesBounds([node]);
+      const shift = (start:number, size:number, end:number) =>
+        start < 16 ? 16-start : Math.min(0,end-16-start-size);
+      const dx = shift(x + box.x*zoom,box.width*zoom,pane.clientWidth);
+      const dy = shift(y + box.y*zoom,box.height*zoom,pane.clientHeight-56);
+      if (dx || dy) void flow.setViewport({x:x+dx,y:y+dy,zoom});
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [flow, target, mode, width, quiet, columns]);
 
   useEffect(() => {
     const onFullscreenChange = () => setFullscreen(Boolean(document.fullscreenElement));
@@ -264,7 +335,15 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   useEffect(() => {
     if (!bridge.active) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || document.querySelector("dialog[open]")) return;
+      if (document.querySelector("dialog[open]") || event.defaultPrevented) return;
+      if (mode === "Canvas" && event.key.toLowerCase() === "f" && !event.repeat &&
+          !event.metaKey && !event.ctrlKey && !event.altKey &&
+          !(event.target as HTMLElement)?.closest?.("input, textarea, select, [contenteditable], .agent-window")) {
+        event.preventDefault();
+        setQuiet(value => !value);
+        return;
+      }
+      if (event.key !== "Escape") return;
       if (comms.panel !== null) {
         event.preventDefault();
         comms.open(null);
@@ -275,6 +354,8 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         closeInspector();
         return;
       }
+      if (isolated) { focusBranch(null); return; }
+      if (quiet) { setQuiet(false); return; }
       if (document.fullscreenElement) {
         event.preventDefault();
         void document.exitFullscreen();
@@ -282,7 +363,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [bridge.active, selectedId, queueOpen, closeInspector, comms.panel, comms.open]);
+  }, [bridge.active, selectedId, queueOpen, closeInspector, comms.panel, comms.open, quiet, isolated, mode, focusBranch]);
 
   const waiting = useMemo(
     () =>
@@ -314,6 +395,8 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   const selected = sessions.find((session) => session.id === selectedId) ?? null;
 
   const onFilters = useCallback((next: Filters) => {
+    isolate(null);
+    beforeInspector.current = null;
     setSelectedId(null);
     setQueueOpen(false);
     setPage(0);
@@ -346,7 +429,9 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
   const sessionOptions = useMemo(() => visible.map((s) => ({ id: s.id, label: s.title })), [visible]);
 
   return (
-    <div className="canvas-shell" data-mode={mode} ref={containerRef}>
+    <div className="canvas-shell" data-mode={mode} ref={containerRef}
+      data-quiet={quiet && mode==="Canvas"} data-inspecting={!!selected}
+      style={{"--side-width":panelWidth+"px"} as React.CSSProperties}>
       {live && (
         <Terminals rooms={rooms} sessions={snapshot.sessions} onCards={setCards} />
       )}
@@ -356,7 +441,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
       )}
       <div className="agent-modes" role="group" aria-label="Agent views">
         {["List", "Board", "Canvas"].map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>
+          <button key={m} aria-pressed={mode === m} onClick={() => {focusBranch(null);setQuiet(false);setMode(m);}}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
               <path d={m === "List" ? "M3 5h3m3 0h12M3 12h3m3 0h12M3 19h3m3 0h12" : m === "Board" ? "M3 4h7v16H3zM14 4h7v11h-7z" : "M3 4h7v6H3zM14 14h7v6h-7zM6 10v7h8"}/>
             </svg>{m}
@@ -397,6 +482,19 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         onZoomIn={() => void flow.zoomIn()}
         onZoomOut={() => void flow.zoomOut()}
         onFit={() => void flow.fitView({ padding: 0.2 })}
+        quiet={quiet}
+        toggleQuiet={() => setQuiet(!quiet)}
+        following={following}
+        toggleFollow={() => setFollowing(!following)}
+        isolated={!!isolated}
+        showAll={() => focusBranch(null)}
+        reset={() => {
+          setFollowing(false);
+          expand(new Map());
+          onFilters(EMPTY_FILTERS);
+          onAutoLayout();
+          setPreferences(prev => ({...prev,collapsed:[],viewport:null}));
+        }}
         onAutoLayout={onAutoLayout}
         onUndoLayout={onUndoLayout}
         canUndo={undoStack.length > 0}
@@ -424,8 +522,10 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
       {mode !== "Canvas" && !showEmpty && <AgentRows rows={visible} board={mode === "Board"} inspect={inspect} />}
       <div className="canvas-flow" hidden={mode !== "Canvas" && !showEmpty} ref={flowRef}>
         {mode === "Canvas" && <ReactFlow<CanvasFlowNode, Edge>
-          nodes={nodes}
-          edges={edges}
+          nodes={paintedNodes}
+          edges={paintedEdges}
+          onNodeMouseEnter={(_,node) => setHover(node.type === "session" ? node.data.session.id : null)}
+          onNodeMouseLeave={() => setHover(null)}
           nodeTypes={nodeTypes}
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
@@ -494,7 +594,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           edgesFocusable={false}
         >
           <Background variant={BackgroundVariant.Dots} gap={24} size={1} color="var(--canvas-grid-dot)" />
-          {minimap && width >= 680 && (
+          {!quiet && !selected && !following && minimap && width >= 680 && (
             <MiniMap
               pannable
               zoomable
@@ -528,6 +628,21 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         )}
       </div>
       {selected ? (
+        <>
+        <div role="separator" aria-label="Resize inspector" aria-orientation="vertical"
+          aria-valuemin={320} aria-valuemax={600} aria-valuenow={panelWidth} tabIndex={0}
+          className="resize-inspector"
+          onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+          onPointerMove={e => {
+            if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+            const right = containerRef.current!.getBoundingClientRect().right;
+            resizePanel(Math.min(600,Math.max(320,right-e.clientX)));
+          }}
+          onKeyDown={e => {
+            if (!["ArrowLeft","ArrowRight"].includes(e.key)) return;
+            e.preventDefault();
+            resizePanel(Math.min(600,Math.max(320,panelWidth+(e.key==="ArrowLeft"?24:-24))));
+          }}/>
         <Inspector
           treeCost={costs.get(selected.id)}
           session={selected}
@@ -535,6 +650,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           onClose={closeInspector}
           onInspect={inspect}
         />
+        </>
       ) : (
         <p className="canvas-status" role="status" hidden={mode !== "Canvas" || showEmpty}>
           {sessions.length === 0

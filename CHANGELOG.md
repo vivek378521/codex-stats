@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.38.0] - 2026-12-26
+
+- Connect Guardian reviewers to their recorded parent sessions with dashed purple arrows. Group subagents whose turns ended under their parent, regardless of agent type.
+- Hover to highlight an agent tree, isolate a branch, or press F for Focus mode. Fit a project, follow active sessions and resize the Canvas inspector on wide screens.
+
 ## [1.37.1] - 2026-12-26
 
 - Fixed overlapping session cards in Agent Canvas. When a saved position conflicts with another card, Canvas finds an open slot and expands the project frame as needed. Existing layouts are repaired automatically.

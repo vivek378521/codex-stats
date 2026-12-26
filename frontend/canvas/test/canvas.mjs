@@ -356,6 +356,52 @@ try {
   await restored.locator('[data-id="session:codex:parent"] .session-inspect').click();
   await restored.locator(".canvas-inspector").waitFor();
   await noOverlap();
+  const resize = restored.getByRole("separator", { name:"Resize inspector" });
+  await resize.press("ArrowLeft");
+  await restored.waitForFunction(() => document.querySelector(".canvas-inspector").clientWidth > 375);
+  const graph = await restored.locator(".canvas-flow").boundingBox();
+  assert(graph.x + graph.width <= (await restored.locator(".canvas-inspector").boundingBox()).x + 1);
+  await restored.keyboard.press("Escape");
+  await restored.getByRole("button",{name:"Reset view"}).click();
+
+  const mixed = state => restored.evaluate(state => {
+    const sessions = ["Parent","Guardian review","Code review","Test runner","Other"].map((title,i) => ({
+      id:"codex:"+i, source:"codex", source_label:"Codex", agent_name:"Codex", title,
+      project_name:"app", project_key:"app", total_tokens:100, requests:1,
+      updated_at:new Date().toISOString(), context_limit:1000, context_used:400,
+      parent_id:i && i<4 ? "codex:0" : null, is_subagent:i>0 && i<4,
+      relationship_evidence:i===1 ? "guardian_review" : null,
+      status:{state:["working",state,"done","waiting","working"][i], evidence:{}},
+    }));
+    window.__codexStatsCanvasApi.updateSnapshot({mode:"snapshot",generated_at:new Date().toISOString(),sessions,sources:[]});
+  }, state);
+  await mixed("done");
+  const fold = restored.locator('[data-id="session:codex:0"] .fold-agents');
+  await fold.waitFor();
+  const countCards = n => restored.waitForFunction(n => document.querySelectorAll(".session-card").length === n,n);
+  await countCards(3);
+  assert.equal(await restored.locator(".session-card.status-waiting").count(),1);
+  await fold.click();
+  await countCards(5);
+  const treeRoot = restored.locator('[data-id="session:codex:0"]');
+  await treeRoot.hover();
+  await restored.locator('[data-id="session:codex:4"].is-dimmed').waitFor();
+  assert.equal(await restored.locator(".canvas-session.is-dimmed").count(),1);
+  await restored.keyboard.press("f");
+  await restored.locator(".mast").waitFor({state:"hidden"});
+  assert(!await restored.locator(".canvas-toolbar").isVisible());
+  await treeRoot.locator(".focus-branch").click();
+  await countCards(4);
+  await restored.keyboard.press("Escape");
+  await countCards(5);
+  await restored.keyboard.press("Escape");
+  await restored.locator(".mast").waitFor();
+  await fold.click();
+  await countCards(3);
+  await mixed("waiting");
+  await countCards(4);
+  assert.equal(await restored.locator(".session-card.status-waiting").count(),2);
+  await restored.getByRole("button",{name:"Fit project app"}).click();
   await restored.close();
   assert.deepEqual(errors, []);
   console.log("Canvas CLI → Chromium checks passed (desktop, mobile, offline, privacy, interaction and persistence).");
