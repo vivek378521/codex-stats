@@ -1,3 +1,116 @@
+// Keep the exported canvas untouched while the count settles into its final position.
+let wrappedFrame = 0;
+let wrappedScene;
+let wrappedFade;
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+const wrappedOverlay = wrappedDialog.querySelector(".wrapped-motion");
+
+function stopWrappedMotion() {
+  cancelAnimationFrame(wrappedFrame);
+  if (wrappedFade) {
+    wrappedFade.onfinish = null;
+    wrappedFade.cancel();
+    wrappedFade = null;
+  }
+  wrappedOverlay.hidden = true;
+}
+
+// Fade the previous design over the newly rendered one, including rapid switches.
+function switchWrappedPoster(update) {
+  const ctx = wrappedOverlay.getContext("2d");
+  const fade = ctx && !reducedMotion.matches && wrappedOverlay.animate;
+  if (fade && wrappedOverlay.hidden) {
+    ctx.drawImage(wrappedDialog.querySelector(".wrapped-poster"), 0, 0);
+  }
+  stopWrappedMotion();
+  update();
+  if (!fade) return;
+  wrappedOverlay.hidden = false;
+  wrappedFade = wrappedOverlay.animate([{opacity: 1}, {opacity: 0}], {duration: 260, easing: "ease-out"});
+  wrappedFade.onfinish = () => { wrappedOverlay.hidden = true; };
+}
+
+function animateWrappedPoster(replay) {
+  stopWrappedMotion();
+  if (reducedMotion.matches || !wrappedScene) return;
+  const { art, ink, accent, paper, total, x, y, font } = wrappedScene;
+  const ctx = wrappedOverlay.getContext("2d");
+  if (!ctx) return;
+  // Count in the final unit so boundaries like 999K to 1M don't reflow the digits.
+  const suffix = wrappedCompact.formatToParts(wrappedData.totalTokens).find(part => part.type === "compact")?.value || "";
+  const target = Number(total.replace(suffix, "").replaceAll(",", ""));
+  const precision = total.includes(".") ? 1 : 0;
+  const digits = suffix && target < 10 ? 2 : suffix && target < 50 ? 1 : precision;
+  const glow = ctx.createRadialGradient(600, 370, 0, 600, 370, 570);
+  glow.addColorStop(0, accent + "22");
+  glow.addColorStop(1, accent + "00");
+  const caption = wrappedData.demo ? "FICTIONAL TOKENS / ALL TIME" : "ALL-TIME TOKENS";
+  const smooth = value => {
+    const t = Math.max(0, Math.min(1, value));
+    return t * t * (3 - 2 * t);
+  };
+  const start = performance.now();
+  const countMs = replay ? 900 : 1250;
+  const easeOut = t => 1 - (1 - t) ** 2;
+  const startDelay = replay ? 100 : 240;
+  wrappedOverlay.hidden = false;
+  if (replay && wrappedOverlay.animate) {
+    wrappedFade = wrappedOverlay.animate([{opacity: 0}, {opacity: 1}], {duration: 200});
+  }
+  function draw(now) {
+    const elapsed = Math.max(0, now - start - startDelay);
+    const progress = Math.min(1, elapsed / countMs);
+    const landing = elapsed - countMs - 180;
+    const move = smooth(landing / 600);
+    const reveal = smooth((landing - 420) / 400);
+    if (reveal === 1 || reducedMotion.matches) {
+      stopWrappedMotion();
+      return;
+    }
+    // Delay the captions until the moving number has cleared their position.
+    ctx.fillStyle = ink;
+    ctx.fillRect(0, 0, 1200, 720);
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, 1200, 720);
+    if (reveal > 0) {
+      ctx.globalAlpha = reveal;
+      ctx.drawImage(art, 0, 0);
+    }
+    ctx.globalAlpha = 1 - smooth(move * 3);
+    ctx.font = "700 30px Menlo, Consolas, monospace";
+    ctx.fillStyle = accent;
+    ctx.textAlign = "center";
+    ctx.fillText(caption, 600, 488);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = "left";
+    ctx.font = font;
+    ctx.fillStyle = paper;
+    const current = target * easeOut(progress);
+    const value = current.toFixed(digits);
+    const settled = progress === 1 && digits > precision ? smooth((elapsed - countMs) / 180) : 0;
+    if (digits > precision && settled < 1) {
+      // Retract temporary decimal places without snapping the unit sideways.
+      const split = value.length - (digits - precision) - (precision ? 0 : 1);
+      const main = value.slice(0, split);
+      const tail = value.slice(split);
+      const extra = ctx.measureText(tail).width * (1 - settled);
+      const left = 600 - (ctx.measureText(main + suffix).width + extra) / 2;
+      const decimal = left + ctx.measureText(main).width;
+      ctx.fillText(main, left, 403);
+      ctx.globalAlpha = 1 - settled;
+      if (extra > 0) ctx.fillText(tail, decimal, 403, extra);
+      ctx.globalAlpha = 1;
+      ctx.fillText(suffix, decimal + extra, 403);
+    } else {
+      const text = progress === 1 ? total : value + suffix;
+      const width = ctx.measureText(text).width;
+      ctx.fillText(text, (600 - width / 2) * (1 - move) + x * move, 403 + (y - 403) * move);
+    }
+    wrappedFrame = requestAnimationFrame(draw);
+  }
+  draw(start);
+}
+
 function renderWrappedCard() {
   return new Promise((resolve) => {
     const canvas = wrappedDialog.querySelector(".wrapped-poster");
@@ -81,6 +194,7 @@ function renderWrappedCard() {
     const insight = measured
       ? Math.round(100 * byPeriod[busiest] / measured) + "% of tokens from " + periods[busiest]
       : wrappedNumber.format(wrappedData.totalTokens) + " tokens";
+    let totalPosition;
     function drawSkyline() {
       const sky = context.createLinearGradient(0, 0, 0, 490);
       sky.addColorStop(0, ink);
@@ -163,7 +277,7 @@ function renderWrappedCard() {
       header();
       context.font = "900 166px " + wrappedFont;
       const size = Math.min(166, 165 * 570 / context.measureText(total).width);
-      label(total, 34, 213, 580, size, paper, 900);
+      totalPosition = { x: 34, y: 213, font: "900 " + size + "px " + wrappedFont };
       label(wrappedData.demo ? "FICTIONAL TOKENS / ALL TIME" : "TOKENS / ALL TIME", 48, 258, 565, 28, accent, 700, mono);
 
       // Each tower represents one hour, from midnight through 11 PM.
@@ -253,7 +367,7 @@ function renderWrappedCard() {
       pixelTitle(330, 119, 574, cool);
       context.font = "900 178px " + wrappedFont;
       const size = Math.min(178, 177 * 584 / context.measureText(total).width);
-      label(total, 36, 337, 584, size, paper, 900);
+      totalPosition = { x: 36, y: 337, font: "900 " + size + "px " + wrappedFont };
       label(wrappedData.demo ? "FICTIONAL TOKENS / ALL TIME" : "TOKENS / ALL TIME", 50, 391, 570, 28, accent, 700, mono);
       label(insight, 49, 483, 590, 31, paper, 600);
     }
@@ -300,7 +414,15 @@ function renderWrappedCard() {
       const size = Math.min(55, 54 * width / context.measureText(value).width);
       label(value, x, 668, width, Math.max(26, size), i === 2 ? accent : paper, 800);
     });
-    canvas.setAttribute("aria-label", total + " all-time tokens. " + posterTitle + ". " +
+    const art = document.createElement("canvas");
+    art.width = canvas.width;
+    art.height = canvas.height;
+    art.getContext("2d").drawImage(canvas, 0, 0);
+    wrappedScene = { art, ink, accent, paper, total, ...totalPosition };
+    context.font = totalPosition.font;
+    context.fillStyle = paper;
+    context.fillText(total, totalPosition.x, totalPosition.y);
+    canvas.setAttribute("aria-label", wrappedNumber.format(wrappedData.totalTokens) + " all-time tokens. " + posterTitle + ". " +
       stats.map(pair => pair.join(" ")).join(", ") +
       (high ? ". Peak token use at " + peakLabel : "") + (layoutIndex === 1 ? ". " + insight : ""));
     canvas.hidden = false;

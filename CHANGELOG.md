@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.39.1] - 2026-12-27
+
+- Token Wrapped now counts up inside the poster and moves the total into place as the artwork appears. The dialog stays steady during the reveal.
+- Crossfade between layouts and palettes, replay the reveal, or skip the animation with reduced motion. Downloads and copied images always use the finished poster.
+
 ## [1.39.0] - 2026-12-27
 
 - Share Token Wrapped as a pixel-art skyline or a 24-hour clock in three color themes. The preview matches the exported PNG. Project names and spending stay in the local details.

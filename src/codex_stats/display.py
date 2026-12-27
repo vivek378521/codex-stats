@@ -2715,7 +2715,6 @@ def _format_wrapped_css() -> str:
     }
     .wrapped-intro[hidden],
     .wrapped-stage[hidden],
-    .wrapped-reveal[hidden],
     .wrapped-empty[hidden] {
       display: none !important;
     }
@@ -2812,81 +2811,21 @@ def _format_wrapped_css() -> str:
       font-size: 0.92rem;
       line-height: 1.5;
     }
-    .wrapped-orbit {
-      position: absolute;
-      inset: 0;
-      overflow: hidden;
-      pointer-events: none;
-    }
-    .wrapped-orbit span {
-      position: absolute;
-      width: 360px;
-      height: 360px;
-      border-radius: 999px;
-      filter: blur(14px);
-      opacity: 0.26;
-      animation: wrapped-drift 13s ease-in-out infinite alternate;
-    }
-    .wrapped-orbit span:nth-child(1) {
-      left: -140px;
-      top: -120px;
-      background: radial-gradient(circle, rgba(80, 93, 240, 0.55), rgba(80, 93, 240, 0));
-    }
-    .wrapped-orbit span:nth-child(2) {
-      right: -120px;
-      top: 8%;
-      background: radial-gradient(circle, rgba(212, 106, 38, 0.42), rgba(212, 106, 38, 0));
-      animation-delay: -4s;
-    }
-    .wrapped-orbit span:nth-child(3) {
-      left: 32%;
-      bottom: -200px;
-      background: radial-gradient(circle, rgba(80, 93, 240, 0.22), rgba(80, 93, 240, 0));
-      animation-delay: -8s;
-    }
-    .wrapped-counter {
-      position: relative;
-      z-index: 1;
-      margin-top: 4px;
-      max-width: 100%;
-      font-size: clamp(3rem, 11vw, 6.8rem);
-      line-height: 0.95;
-      font-weight: 800;
-      letter-spacing: -0.06em;
-      font-variant-numeric: tabular-nums;
-      overflow-wrap: anywhere;
-      transform-origin: left center;
-      will-change: transform, filter, background-position;
-      background: linear-gradient(90deg, var(--accent), #1a9d90 52%, var(--accent-2));
-      background-size: 200% 100%;
-      background-position: 0% 50%;
-      -webkit-background-clip: text;
-      background-clip: text;
-      color: transparent;
-      filter: drop-shadow(0 8px 20px rgba(80, 93, 240, 0.12));
-    }
-    .wrapped-stage.is-counting .wrapped-counter {
-      animation: wrapped-counter-pulse 1.7s ease-in-out infinite;
-    }
-    .wrapped-stage.is-settled .wrapped-counter {
-      animation: wrapped-counter-settle 720ms cubic-bezier(0.2, 0.9, 0.2, 1) both;
-    }
-    .wrapped-counter-caption {
-      position: relative;
-      z-index: 1;
-      margin: 16px 0 0;
-      color: var(--muted);
-      font-size: 0.94rem;
-    }
-    .wrapped-stage.is-settled {
+    .wrapped-stage:not([hidden]) {
       justify-content: flex-start;
       padding: 52px clamp(12px, 3vw, 32px) 28px;
     }
-    .wrapped-stage.is-settled > :is(.wrapped-counter, .wrapped-counter-caption, .wrapped-kicker, .wrapped-orbit) {
-      display: none;
+    .wrapped-picture { position:relative; overflow:hidden; border-radius:16px; }
+    .wrapped-picture canvas:not([hidden]) { display:block; width:100%; }
+    .wrapped-motion { position:absolute; inset:0; pointer-events:none; }
+    @media (prefers-reduced-motion: no-preference) {
+      .wrapped-reveal.is-visible .wrapped-picture {
+        animation: wrapped-reveal-in 440ms ease-out both;
+      }
+      .wrapped-reveal.is-visible > :not(.wrapped-picture, .wrapped-layouts) {
+        animation: wrapped-reveal-in 380ms 380ms ease-out backwards;
+      }
     }
-    .wrapped-stage.is-settled .wrapped-reveal { margin: 0; }
-    .wrapped-poster:not([hidden]) { display: block; width: 100%; border-radius: 16px; }
     .wrapped-layouts { display:flex; gap:4px; position:absolute; top:-44px; left:0; }
     .wrapped-layouts button {
       font:600 14px system-ui; border:0; cursor:pointer; padding:7px 16px;
@@ -2917,10 +2856,6 @@ def _format_wrapped_css() -> str:
     .wrapped-reveal {
       position: relative;
       z-index: 1;
-      margin-top: 30px;
-    }
-    .wrapped-reveal.is-visible {
-      animation: wrapped-reveal-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
     }
     .wrapped-headline {
       margin: 0;
@@ -3030,24 +2965,6 @@ def _format_wrapped_css() -> str:
       cursor: wait;
       opacity: 0.66;
     }
-    .wrapped-confetti {
-      position: absolute;
-      inset: 0;
-      z-index: 4;
-      overflow: hidden;
-      pointer-events: none;
-    }
-    .wrapped-confetti span {
-      position: absolute;
-      top: -14px;
-      left: var(--x);
-      width: 7px;
-      height: 13px;
-      border-radius: 2px;
-      background: var(--color);
-      opacity: 0;
-      animation: wrapped-confetti-drop var(--duration) var(--delay) cubic-bezier(0.2, 0.7, 0.3, 1) both;
-    }
     .wrapped-footnote {
       margin: 18px 0 0;
       color: var(--muted);
@@ -3068,44 +2985,8 @@ def _format_wrapped_css() -> str:
       from { opacity: 0; transform: translateY(12px) scale(0.98); }
       to { opacity: 1; transform: translateY(0) scale(1); }
     }
-    @keyframes wrapped-counter-pulse {
-      0%, 100% {
-        filter: drop-shadow(0 8px 18px rgba(80, 93, 240, 0.12));
-        transform: scale(0.995);
-      }
-      50% {
-        filter: drop-shadow(0 12px 28px rgba(212, 106, 38, 0.18));
-        transform: scale(1.006);
-      }
-    }
-    @keyframes wrapped-counter-settle {
-      0% {
-        transform: scale(0.972);
-        background-position: 0% 50%;
-        filter: drop-shadow(0 8px 18px rgba(80, 93, 240, 0.14));
-      }
-      42% {
-        transform: scale(1.03);
-        background-position: 72% 50%;
-        filter: drop-shadow(0 14px 30px rgba(212, 106, 38, 0.2));
-      }
-      100% {
-        transform: scale(1);
-        background-position: 100% 50%;
-        filter: drop-shadow(0 8px 20px rgba(80, 93, 240, 0.12));
-      }
-    }
-    @keyframes wrapped-confetti-drop {
-      0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0deg) scale(0.8); }
-      10% { opacity: 1; }
-      100% {
-        opacity: 0;
-        transform: translate3d(var(--drift), 520px, 0) rotate(var(--spin)) scale(1);
-      }
-    }
-    @keyframes wrapped-drift {
-      from { transform: translate3d(0, 0, 0) scale(1); }
-      to { transform: translate3d(22px, -18px, 0) scale(1.08); }
+    @media (prefers-reduced-motion: reduce) {
+      .wrapped-dialog[open], .wrapped-stat { animation: none; }
     }
     @media (max-width: 720px) {
       .wrapped-intro,
@@ -3151,13 +3032,11 @@ def _format_wrapped_dialog(*, demo: bool = False) -> str:
     </div>
     <div class="wrapped-stage" data-wrapped-stage hidden>
       <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">×</button>
-      <div class="wrapped-confetti" data-wrapped-confetti aria-hidden="true"></div>
-      <div class="wrapped-orbit" aria-hidden="true"><span></span><span></span><span></span></div>
-      <p class="wrapped-kicker">All-time tokens{' · Fictional data' if demo else ''}</p>
-      <div class="wrapped-counter" data-wrapped-counter>0</div>
-      <p class="wrapped-counter-caption" data-wrapped-caption>Counting every request, cache read, and reply…</p>
-      <div class="wrapped-reveal" data-wrapped-reveal hidden>
-        <canvas class="wrapped-poster" width="1200" height="720" role="img" hidden></canvas>
+      <div class="wrapped-reveal" data-wrapped-reveal>
+        <div class="wrapped-picture">
+          <canvas class="wrapped-poster" width="1200" height="720" role="img" hidden></canvas>
+          <canvas class="wrapped-motion" width="1200" height="720" aria-hidden="true" hidden></canvas>
+        </div>
         <div class="wrapped-layouts" role="group" aria-label="Poster design">
           <button type="button" aria-pressed="true">Skyline</button>
           <button type="button" aria-pressed="false">Clock</button>
@@ -3203,8 +3082,6 @@ def _format_wrapped_script(payload_json: str) -> str:
       const wrappedIntro = wrappedDialog.querySelector("[data-wrapped-intro]");
       const wrappedStage = wrappedDialog.querySelector("[data-wrapped-stage]");
       const wrappedGo = wrappedDialog.querySelector("[data-wrapped-go]");
-      const wrappedCounter = wrappedDialog.querySelector("[data-wrapped-counter]");
-      const wrappedCaption = wrappedDialog.querySelector("[data-wrapped-caption]");
       const wrappedReveal = wrappedDialog.querySelector("[data-wrapped-reveal]");
       const wrappedHeadline = wrappedDialog.querySelector("[data-wrapped-headline]");
       const wrappedStats = wrappedDialog.querySelector("[data-wrapped-stats]");
@@ -3212,7 +3089,6 @@ def _format_wrapped_script(payload_json: str) -> str:
       const wrappedEmpty = wrappedDialog.querySelector("[data-wrapped-empty]");
       const wrappedShareStatus = wrappedDialog.querySelector("[data-wrapped-share-status]");
       const wrappedShareLinks = wrappedDialog.querySelector("[data-wrapped-share-links]");
-      const wrappedConfetti = wrappedDialog.querySelector("[data-wrapped-confetti]");
       const wrappedNumber = new Intl.NumberFormat("en-US");
       const wrappedCompact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
       const wrappedHasData = Number(wrappedData.totalTokens) > 0;
@@ -3232,7 +3108,6 @@ def _format_wrapped_script(payload_json: str) -> str:
         if (percent >= 99.5 && percent < 100) return ">99%";
         return Math.round(percent) + "%";
       }
-      let wrappedAnimation = 0;
       const palettes = [
         ["#100e24", "#ceff63", "#b8a6ff", "#ff6190", "#ffb747"],
         ["#031c22", "#fff39a", "#64efd4", "#3381fa", "#a6a0ff"],
@@ -3266,6 +3141,7 @@ def _format_wrapped_script(payload_json: str) -> str:
         const requests = Number(wrappedData.requests) || 0;
         const streak = Number(wrappedData.longestStreakDays) || 0;
         const peak = [wrappedData.peakDay, wrappedData.peakHour].filter(Boolean).join(" · ");
+        addWrappedStat("All-time tokens", wrappedNumber.format(wrappedData.totalTokens), "exact total");
         addWrappedStat("Sessions", wrappedNumber.format(sessions), wrappedNumber.format(requests) + " requests");
         addWrappedStat("Estimated spend", "$" + (Number(wrappedData.estimatedCost) || 0).toFixed(2), "from local rates");
         addWrappedStat("Top model", wrappedData.topModel || "Not recorded", "most used");
@@ -3367,24 +3243,6 @@ def _format_wrapped_script(payload_json: str) -> str:
         }, 1800);
       }
 
-      function burstWrappedConfetti() {
-        if (!wrappedConfetti) return;
-        if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-        wrappedConfetti.replaceChildren();
-        const colors = ["#505df0", "#d46a26", "#f0a868", "#7be0ce", "#f6d9a2"];
-        for (let index = 0; index < 24; index += 1) {
-          const piece = document.createElement("span");
-          piece.style.setProperty("--x", (4 + Math.random() * 92).toFixed(2) + "%");
-          piece.style.setProperty("--drift", (Math.random() * 120 - 60).toFixed(0) + "px");
-          piece.style.setProperty("--spin", (Math.random() * 620 - 310).toFixed(0) + "deg");
-          piece.style.setProperty("--delay", (Math.random() * 0.28).toFixed(2) + "s");
-          piece.style.setProperty("--duration", (1.25 + Math.random() * 0.65).toFixed(2) + "s");
-          piece.style.setProperty("--color", colors[index % colors.length]);
-          wrappedConfetti.appendChild(piece);
-        }
-        setTimeout(() => wrappedConfetti.replaceChildren(), 2400);
-      }
-
       function wrappedRoundRect(context, x, y, width, height, radius) {
         const r = Math.min(radius, width / 2, height / 2);
         context.beginPath();
@@ -3420,10 +3278,12 @@ def _format_wrapped_script(payload_json: str) -> str:
         buttons.forEach((button, index) => {
           button.addEventListener("click", () => {
             if (button.getAttribute("aria-pressed") === "true") return;
-            select(index);
-            buttons.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
-            wrappedSharePromise = null;
-            getWrappedShareBlob();
+            switchWrappedPoster(() => {
+              select(index);
+              buttons.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+              wrappedSharePromise = null;
+              getWrappedShareBlob();
+            });
             setWrappedShareStatus("");
           });
         });
@@ -3538,86 +3398,42 @@ def _format_wrapped_script(payload_json: str) -> str:
       }
 
       function resetWrapped() {
-        wrappedAnimation += 1;
-        if (wrappedIntro) wrappedIntro.hidden = false;
-        if (wrappedStage) {
-          wrappedStage.hidden = true;
-          wrappedStage.classList.remove("is-counting", "is-settled");
-        }
-        if (wrappedReveal) {
-          wrappedReveal.hidden = true;
-          wrappedReveal.classList.remove("is-visible");
-        }
-        if (wrappedCounter) wrappedCounter.textContent = "0";
-        if (wrappedCaption) wrappedCaption.textContent = "Counting every request, cache read, and reply…";
+        stopWrappedMotion();
+        wrappedIntro.hidden = false;
+        wrappedStage.hidden = true;
+        wrappedReveal.classList.remove("is-visible");
         if (wrappedGo) {
           wrappedGo.disabled = !wrappedHasData;
           wrappedGo.textContent = wrappedHasData ? "Show my wrap" : "Nothing to wrap yet";
         }
         if (wrappedEmpty) wrappedEmpty.hidden = wrappedHasData;
-        if (wrappedConfetti) wrappedConfetti.replaceChildren();
         setWrappedShareStatus("");
-      }
-
-      function revealWrapped() {
-        if (wrappedStage) {
-          wrappedStage.classList.remove("is-counting");
-          wrappedStage.classList.add("is-settled");
-        }
-        if (wrappedCaption) wrappedCaption.textContent = "All-time total";
-        if (wrappedReveal) {
-          wrappedReveal.hidden = false;
-          wrappedReveal.classList.add("is-visible");
-        }
-        burstWrappedConfetti();
       }
 
       function startWrapped() {
         if (!wrappedHasData) return;
+        const replay = !wrappedStage.hidden;
+        const before = wrappedDialog.offsetHeight;
         buildWrappedContent();
         getWrappedShareBlob();
-        const token = ++wrappedAnimation;
-        const target = Number(wrappedData.totalTokens) || 0;
-        if (wrappedIntro) wrappedIntro.hidden = true;
-        if (wrappedStage) {
-          wrappedStage.hidden = false;
-          wrappedStage.scrollTop = 0;
-          wrappedStage.querySelector(".wrapped-details").open = false;
-          wrappedStage.classList.remove("is-settled");
-          wrappedStage.classList.add("is-counting");
-        }
-        if (wrappedReveal) {
-          wrappedReveal.hidden = true;
-          wrappedReveal.classList.remove("is-visible");
-        }
-        if (wrappedCounter) wrappedCounter.textContent = "0";
-        if (wrappedCaption) wrappedCaption.textContent = "Counting every request, cache read, and reply…";
+        wrappedIntro.hidden = true;
+        wrappedStage.hidden = false;
+        wrappedStage.scrollTop = 0;
+        wrappedStage.querySelector(".wrapped-details").open = false;
+        wrappedReveal.classList.add("is-visible");
+        setWrappedShareStatus("");
         if (wrappedHeadline) {
           wrappedHeadline.textContent = posterTitle;
           wrappedDialog.querySelector("[data-wrapped-reason]").textContent = wrappedData.personality.reason +
             " Daily and hourly charts group tokens by session start. Each heatmap square represents one day, with the newest at bottom right.";
         }
-        const duration = Math.min(3600, Math.max(1800, 1400 + String(Math.trunc(target)).length * 220));
-        const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-        if (reduced) {
-          if (wrappedCounter) wrappedCounter.textContent = wrappedNumber.format(target);
-          revealWrapped();
-          return;
+        if (!replay && !reducedMotion.matches && wrappedDialog.animate) {
+          wrappedDialog.animate(
+            [{height: before + "px"}, {height: wrappedDialog.offsetHeight + "px"}],
+            {duration: 420, easing: "cubic-bezier(.22, .8, .25, 1)"}
+          );
         }
-        const started = performance.now();
-        function frame(now) {
-          if (token !== wrappedAnimation) return;
-          const progress = Math.min(1, (now - started) / duration);
-          const eased = 1 - Math.pow(1 - progress, 4);
-          if (wrappedCounter) wrappedCounter.textContent = wrappedNumber.format(Math.round(target * eased));
-          if (progress < 1) {
-            requestAnimationFrame(frame);
-          } else {
-            if (wrappedCounter) wrappedCounter.textContent = wrappedNumber.format(target);
-            revealWrapped();
-          }
-        }
-        requestAnimationFrame(frame);
+        animateWrappedPoster(replay);
       }
 
       document.querySelector('[data-action="open-wrapped"]')?.addEventListener("click", () => {
