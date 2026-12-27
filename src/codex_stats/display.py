@@ -51,6 +51,7 @@ def _wrapped_payload(dashboard: DashboardData) -> dict[str, Any]:
     if all_time is None:
         return {
             "personality": None,
+            "hourlyTokens": [0] * 24,
             "totalTokens": 0,
             "sessions": 0,
             "requests": 0,
@@ -65,6 +66,9 @@ def _wrapped_payload(dashboard: DashboardData) -> dict[str, Any]:
             "pypiUrl": WRAPPED_PYPI_URL,
             "generatedAt": dashboard.generated_at.isoformat(),
         }
+    hourly_tokens = [0] * 24
+    for cell in all_time.activity_heatmap:
+        hourly_tokens[cell.hour] += cell.total_tokens
     summary = all_time.summary
     top_project = all_time.projects[0] if all_time.projects else None
     tools = [
@@ -74,6 +78,8 @@ def _wrapped_payload(dashboard: DashboardData) -> dict[str, Any]:
     ][:5]
     return {
         "personality": personality(all_time),
+        "hourlyTokens": hourly_tokens,
+        "records": all_time.wrapped_records,
         "totalTokens": summary.total_tokens,
         "sessions": summary.sessions,
         "requests": summary.requests,
@@ -2872,6 +2878,42 @@ def _format_wrapped_css() -> str:
       color: var(--muted);
       font-size: 0.94rem;
     }
+    .wrapped-stage.is-settled {
+      justify-content: flex-start;
+      padding: 52px clamp(12px, 3vw, 32px) 28px;
+    }
+    .wrapped-stage.is-settled > :is(.wrapped-counter, .wrapped-counter-caption, .wrapped-kicker, .wrapped-orbit) {
+      display: none;
+    }
+    .wrapped-stage.is-settled .wrapped-reveal { margin: 0; }
+    .wrapped-poster:not([hidden]) { display: block; width: 100%; border-radius: 16px; }
+    .wrapped-layouts { display:flex; gap:4px; position:absolute; top:-44px; left:0; }
+    .wrapped-layouts button {
+      font:600 14px system-ui; border:0; cursor:pointer; padding:7px 16px;
+      border-radius:18px; background:transparent; color:inherit;
+    }
+    .wrapped-layouts button[aria-pressed="true"] { color:white; background:#19172a; }
+    .wrapped-palettes { display:flex; gap:6px; justify-content:center; margin-top:14px; }
+    .wrapped-palettes button {
+      border:1px solid transparent; background:transparent; color:inherit;
+      padding:7px 10px; font:600 13px system-ui; cursor:pointer; border-radius:24px;
+    }
+    .wrapped-palettes button::before {
+      content:""; display:inline-block; width:13px; height:13px; margin-right:6px;
+      vertical-align:-2px; background:var(--swatch); border-radius:50%;
+    }
+    .wrapped-palettes button[aria-pressed="true"] { border-color:currentColor; }
+    .wrapped-actions { justify-content:center; }
+    .wrapped-days {
+      display: grid;
+      grid-template-rows: repeat(7, 1fr);
+      grid-auto-flow: column;
+      gap: 2px;
+      max-width: 156px;
+    }
+    .wrapped-days span { background: currentColor; aspect-ratio: 1; border-radius: 2px; }
+    .wrapped-details { margin-top: 20px; }
+    .wrapped-details summary { cursor: pointer; font-weight: 600; margin-bottom: 16px; }
     .wrapped-reveal {
       position: relative;
       z-index: 1;
@@ -3082,7 +3124,9 @@ def _format_wrapped_css() -> str:
         grid-template-columns: 1fr;
       }
       .wrapped-actions > * {
-        flex: 1 1 100%;
+        flex: 1 1 44%;
+        font-size: 13px;
+        padding-inline: 5px;
       }
     }
 """
@@ -3113,12 +3157,18 @@ def _format_wrapped_dialog(*, demo: bool = False) -> str:
       <div class="wrapped-counter" data-wrapped-counter>0</div>
       <p class="wrapped-counter-caption" data-wrapped-caption>Counting every request, cache read, and reply…</p>
       <div class="wrapped-reveal" data-wrapped-reveal hidden>
-        <p class="wrapped-headline" data-wrapped-headline></p>
-        <p class="wrapped-reason" data-wrapped-reason></p>
-        <div class="wrapped-stats" data-wrapped-stats></div>
-        <div class="wrapped-tools" data-wrapped-tools></div>
+        <canvas class="wrapped-poster" width="1200" height="720" role="img" hidden></canvas>
+        <div class="wrapped-layouts" role="group" aria-label="Poster design">
+          <button type="button" aria-pressed="true">Skyline</button>
+          <button type="button" aria-pressed="false">Clock</button>
+        </div>
+        <div class="wrapped-palettes" role="group" aria-label="Poster colors">
+          <button type="button" aria-pressed="true">Solar</button>
+          <button type="button" aria-pressed="false">Aurora</button>
+          <button type="button" aria-pressed="false">Ember</button>
+        </div>
         <div class="wrapped-actions">
-          <button class="wrapped-primary" type="button" data-wrapped-copy>Copy wrapped image</button>
+          <button class="wrapped-primary" type="button" data-wrapped-copy aria-label="Copy wrapped image">Copy image</button>
           <button class="wrapped-secondary" type="button" data-wrapped-share="x">Share on X</button>
           <button class="wrapped-secondary" type="button" data-wrapped-share="linkedin">Share on LinkedIn</button>
           <button class="wrapped-ghost" type="button" data-wrapped-download>Save image</button>
@@ -3131,12 +3181,21 @@ def _format_wrapped_dialog(*, demo: bool = False) -> str:
           <a href="#" target="_blank" rel="noreferrer" data-wrapped-open="linkedin">Open LinkedIn</a>
         </div>
         <p class="wrapped-footnote">Built with <a href="https://pypi.org/project/codex-stats/" target="_blank" rel="noreferrer">codex-stats on PyPI</a>. Your dashboard, your data.</p>
+        <details class="wrapped-details">
+          <summary>More stats and private details</summary>
+        <p class="wrapped-headline" data-wrapped-headline></p>
+        <p class="wrapped-reason" data-wrapped-reason></p>
+        <div class="wrapped-stats" data-wrapped-stats></div>
+        <div class="wrapped-tools" data-wrapped-tools></div>
+        </details>
       </div>
     </div>
   </dialog>"""
 
 
 def _format_wrapped_script(payload_json: str) -> str:
+    poster = Path(__file__).with_name("wrapped-icons.js").read_text(encoding="utf-8")
+    poster += Path(__file__).with_name("wrapped.js").read_text(encoding="utf-8")
     return """
     const wrappedData = __WRAPPED_DATA__;
     const wrappedDialog = document.querySelector("[data-wrapped-dialog]");
@@ -3158,9 +3217,29 @@ def _format_wrapped_script(payload_json: str) -> str:
       const wrappedCompact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
       const wrappedHasData = Number(wrappedData.totalTokens) > 0;
       const wrappedFont = 'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-      const wrappedSerif = 'Georgia, "Iowan Old Style", "Palatino Linotype", serif';
+
+      const records = wrappedData.records || {};
+      const peakHour = wrappedData.hourlyTokens.indexOf(Math.max(...wrappedData.hourlyTokens));
+      const personalityName = wrappedData.personality?.name || "Code explorer";
+      const timeOfDay = ["Midnight", "Morning", "Afternoon", "Evening"][Math.floor(peakHour / 6)];
+      const posterTitle = wrappedData.sessions >= 3 && wrappedData.hourlyTokens[peakHour]
+        ? personalityName.replace(/^The /, "The " + timeOfDay + " ")
+        : personalityName;
+      const families = records.families || [];
+      function tokenShare(family) {
+        const percent = 100 * family.tokens / wrappedData.totalTokens;
+        if (percent < 0.5) return "<1%";
+        if (percent >= 99.5 && percent < 100) return ">99%";
+        return Math.round(percent) + "%";
+      }
       let wrappedAnimation = 0;
-      let wrappedShareBlob = null;
+      const palettes = [
+        ["#100e24", "#ceff63", "#b8a6ff", "#ff6190", "#ffb747"],
+        ["#031c22", "#fff39a", "#64efd4", "#3381fa", "#a6a0ff"],
+        ["#240f17", "#fff5bf", "#ff9952", "#fa3352", "#ffcb73"]
+      ];
+      let paletteIndex = 0;
+      let layoutIndex = 0;
       let wrappedSharePromise = null;
 
       function addWrappedStat(label, value, hint) {
@@ -3203,6 +3282,33 @@ def _format_wrapped_script(payload_json: str) -> str:
           "in a row"
         );
         addWrappedStat("Peak time", peak || "Still learning", "your busiest window");
+        if (records.bestDay) {
+          const grid = document.createElement("div");
+          grid.className = "wrapped-days";
+          grid.setAttribute("role", "img");
+          grid.setAttribute("aria-label", "Daily token use over the last 12 weeks");
+          const maxDay = Math.max(1, ...records.recentDays);
+          records.recentDays.forEach(tokens => {
+            const cell = document.createElement("span");
+            cell.style.opacity = String(.1 + .9 * Math.sqrt(tokens / maxDay));
+            cell.title = wrappedNumber.format(tokens) + " tokens";
+            grid.appendChild(cell);
+          });
+          addWrappedStat("Last 12 weeks", "", "Daily tokens");
+          wrappedStats.lastElementChild.querySelector("strong").appendChild(grid);
+          families.forEach(family => addWrappedStat("Model family", family.name, tokenShare(family) + " of tokens"));
+          if (records.t3Linked) addWrappedStat("T3 Code", wrappedNumber.format(records.t3Linked), "linked sessions, including imports");
+          addWrappedStat("Biggest day", wrappedCompact.format(records.bestDayTokens) + " tokens", records.bestDay);
+          addWrappedStat("Active days", wrappedNumber.format(records.activeDays), "days with session starts");
+          addWrappedStat("Projects", wrappedNumber.format(records.projects), "distinct workspaces");
+          if (records.maxRequests) addWrappedStat("Longest thread", wrappedNumber.format(records.maxRequests), "requests in one session");
+          if (records.requestsPerHour) {
+            addWrappedStat("Busiest 60 minutes", wrappedNumber.format(records.requestsPerHour), "timestamped requests");
+          }
+          if (records.favoriteModel) addWrappedStat("Model loyalty", records.favoritePercent + "%", "of sessions with a known model used " + records.favoriteModel);
+          const night = wrappedData.hourlyTokens.slice(0, 6).reduce((a, b) => a + b, 0);
+          addWrappedStat("Midnight to 6 AM", Math.round(100 * night / wrappedData.totalTokens) + "%", "of tokens by session start");
+        }
         const tools = Array.isArray(wrappedData.tools)
           ? wrappedData.tools.filter((tool) => tool && Number(tool.tokens) > 0)
           : [];
@@ -3227,10 +3333,10 @@ def _format_wrapped_script(payload_json: str) -> str:
         const parts = [
           wrappedData.demo ? "codex-stats demo · " + total + " fictional tokens." : "I've moved " + total + " tokens with AI coding agents.",
           wrappedNumber.format(Number(wrappedData.sessions) || 0) + " sessions · " +
-            wrappedNumber.format(Number(wrappedData.requests) || 0) + " requests · $" +
-            (Number(wrappedData.estimatedCost) || 0).toFixed(2) + " estimated spend."
+            wrappedNumber.format(Number(wrappedData.requests) || 0) + " requests."
         ];
-        if (wrappedData.personality) parts.push("Coding style · " + wrappedData.personality.name + ".");
+        if (families.length) parts.push("Token mix · " + families.slice(0, 3).map(f => f.name + " " + tokenShare(f)).join(", ") + ".");
+        if (wrappedData.personality) parts.push("Coding style · " + posterTitle + ".");
         parts.push("Track yours with codex-stats:");
         return parts.join(" ");
       }
@@ -3303,202 +3409,34 @@ def _format_wrapped_script(payload_json: str) -> str:
         return value;
       }
 
-      const wrappedQrRows = [
-        "11111110000111111011001111111",
-        "10000010100100111001101000001",
-        "10111010001100011000001011101",
-        "10111010000111011011001011101",
-        "10111010111000110001001011101",
-        "10000010010011010111001000001",
-        "11111110101010101010101111111",
-        "00000000011101011100000000000",
-        "10101010011000100111100010010",
-        "10100001101010001000111101001",
-        "01110011011101000100010110111",
-        "01011000000100010110111110010",
-        "01110111000110001101111001011",
-        "11100000011001001100111001001",
-        "00011011011010101110110011011",
-        "11000000000001111110001101010",
-        "00011011011110100100011101011",
-        "00101100011000101000101001101",
-        "10000110001011000100101110011",
-        "01010000111010000111011111010",
-        "10101110101010000100111110000",
-        "00000000101111001100100010111",
-        "11111110011000100001101011011",
-        "10000010011001111100100011000",
-        "10111010101110111100111110011",
-        "10111010010000100100100010111",
-        "10111010101000001001000111001",
-        "10000010010101010111100100010",
-        "11111110101110110100110011011",
-      ];
-
-      function renderWrappedCard() {
-        return new Promise((resolve) => {
-          const canvas = document.createElement("canvas");
-          canvas.width = 1200;
-          canvas.height = 630;
-          const context = canvas.getContext("2d");
-          if (!context) {
-            resolve(null);
-            return;
-          }
-          const background = context.createLinearGradient(0, 0, 1200, 630);
-          background.addColorStop(0, "#f9faff");
-          background.addColorStop(0.54, "#eef1ff");
-          background.addColorStop(1, "#dbdfff");
-          context.fillStyle = background;
-          context.fillRect(0, 0, 1200, 630);
-          function orb(x, y, radius, color) {
-            const glow = context.createRadialGradient(x, y, 0, x, y, radius);
-            glow.addColorStop(0, color);
-            glow.addColorStop(1, "rgba(246, 239, 227, 0)");
-            context.fillStyle = glow;
-            context.fillRect(x - radius, y - radius, radius * 2, radius * 2);
-          }
-          orb(140, 70, 360, "rgba(80, 93, 240, 0.16)");
-          orb(1080, 40, 320, "rgba(18, 198, 176, 0.14)");
-          orb(840, 700, 380, "rgba(80, 93, 240, 0.1)");
-
-          context.fillStyle = "#3944c9";
-          context.font = "800 23px " + wrappedFont;
-          context.fillText(wrappedData.demo ? "CODEX STATS WRAPPED · DEMO" : "CODEX STATS WRAPPED", 72, 88);
-          const generated = wrappedData.generatedAt ? new Date(wrappedData.generatedAt) : null;
-          const snapshot = generated && !Number.isNaN(generated.getTime())
-            ? "All-time snapshot · " + generated.toLocaleDateString("en-US", {
-              month: "short",
-              day: "numeric",
-              year: "numeric",
-            })
-            : "All-time snapshot";
-          context.textAlign = "right";
-          context.fillStyle = "rgba(57, 69, 102, 0.8)";
-          context.font = "700 18px " + wrappedFont;
-          context.fillText(snapshot.toUpperCase(), 1128, 88);
-          context.textAlign = "left";
-
-          const total = Number(wrappedData.totalTokens) || 0;
-          const totalText = fitWrappedText(context, wrappedCompact.format(total), 590, 148, "800", wrappedFont);
-          const totalFill = context.createLinearGradient(72, 120, 980, 250);
-          totalFill.addColorStop(0, "#3944c9");
-          totalFill.addColorStop(0.52, "#505df0");
-          totalFill.addColorStop(1, "#3944c9");
-          context.fillStyle = totalFill;
-          context.font = "800 148px " + wrappedFont;
-          context.fillText(totalText, 68, 238, 590);
-          context.textAlign = "right";
-          context.fillStyle = "#505df0";
-          context.font = "700 20px " + wrappedFont;
-          context.fillText("CODING STYLE", 1128, 170);
-          context.fillStyle = "#10152e";
-          context.font = "800 48px " + wrappedFont;
-          context.fillText(wrappedData.personality.name, 1128, 234, 464);
-          context.textAlign = "left";
-          context.fillStyle = "rgba(57, 69, 102, 0.82)";
-          context.font = "600 27px " + wrappedFont;
-          context.fillText(wrappedNumber.format(total) + " all-time tokens", 72, 286);
-
-          const sessions = Number(wrappedData.sessions) || 0;
-          const requests = Number(wrappedData.requests) || 0;
-          const cost = Number(wrappedData.estimatedCost) || 0;
-          const stats = [
-            ["SESSIONS", wrappedNumber.format(sessions)],
-            ["REQUESTS", wrappedNumber.format(requests)],
-            ["EST. SPEND", "$" + cost.toFixed(2)],
-            ["TOP MODEL", wrappedData.topModel || "Not recorded"],
-          ];
-          const gap = 18;
-          const cardWidth = (1056 - gap * 3) / 4;
-          stats.forEach(([label, value], index) => {
-            const x = 72 + index * (cardWidth + gap);
-            const y = 330;
-            wrappedRoundRect(context, x, y, cardWidth, 118, 20);
-            context.fillStyle = "rgba(255, 255, 255, 0.82)";
-            context.fill();
-            context.strokeStyle = "rgba(72, 53, 36, 0.12)";
-            context.lineWidth = 1.5;
-            context.stroke();
-            context.fillStyle = "rgba(57, 69, 102, 0.84)";
-            context.font = "800 16px " + wrappedFont;
-            context.fillText(label, x + 18, y + 34);
-            context.fillStyle = "#10152e";
-            const fitted = fitWrappedText(context, value, cardWidth - 36, 32, "800", wrappedFont);
-            context.font = "800 32px " + wrappedFont;
-            context.fillText(fitted, x + 18, y + 82);
-          });
-
-          const qrCell = 4;
-          const qrPad = 12;
-          const qrSize = wrappedQrRows.length * qrCell;
-          const qrBox = qrSize + qrPad * 2;
-          const qrX = 1128 - qrBox;
-          const qrY = 462;
-          wrappedRoundRect(context, qrX, qrY, qrBox, qrBox, 16);
-          context.fillStyle = "#fffaf2";
-          context.fill();
-          context.strokeStyle = "rgba(72, 53, 36, 0.12)";
-          context.lineWidth = 1.5;
-          context.stroke();
-          context.fillStyle = "#1f1a17";
-          wrappedQrRows.forEach((row, rowIndex) => {
-            for (let column = 0; column < row.length; column += 1) {
-              if (row[column] === "1") {
-                context.fillRect(
-                  qrX + qrPad + column * qrCell,
-                  qrY + qrPad + rowIndex * qrCell,
-                  qrCell,
-                  qrCell
-                );
-              }
-            }
-          });
-
-          const streak = Number(wrappedData.longestStreakDays) || 0;
-          const peak = [wrappedData.peakDay, wrappedData.peakHour].filter(Boolean).join(" · ");
-          const highlightParts = [];
-          if (streak > 0) highlightParts.push(wrappedNumber.format(streak) + "-day streak");
-          if (peak) highlightParts.push("Peak " + peak);
-          const tools = Array.isArray(wrappedData.tools)
-            ? wrappedData.tools.filter((tool) => tool && Number(tool.tokens) > 0)
-            : [];
-          const totalToolTokens = tools.reduce((sum, tool) => sum + (Number(tool.tokens) || 0), 0);
-          const toolText = tools.map((tool) => {
-            const share = totalToolTokens ? Math.round(((Number(tool.tokens) || 0) / totalToolTokens) * 100) : 0;
-            return (tool.label || "Tool") + " " + share + "%";
-          }).join(" · ");
-          context.fillStyle = "rgba(31, 26, 23, 0.82)";
-          context.font = "600 23px " + wrappedFont;
-          const highlights = fitWrappedText(context, highlightParts.join(" · "), 860, 23, "600", wrappedFont);
-          context.fillText(highlights, 72, 504);
-          if (toolText) {
-            context.fillStyle = "rgba(108, 98, 88, 0.9)";
-            context.font = "600 21px " + wrappedFont;
-            context.fillText(fitWrappedText(context, "Tool mix · " + toolText, 860, 21, "600", wrappedFont), 72, 540);
-          }
-          context.fillStyle = "#505df0";
-          context.font = "800 21px " + wrappedFont;
-          context.fillText("codex-stats on PyPI", 72, 592);
-          context.fillStyle = "rgba(108, 98, 88, 0.82)";
-          context.font = "600 20px " + wrappedFont;
-          context.fillText("pypi.org/project/codex-stats", 304, 592);
-          canvas.toBlob((blob) => resolve(blob), "image/png");
-        });
-      }
-
+      __WRAPPED_POSTER__
       function getWrappedShareBlob() {
-        if (wrappedShareBlob) return Promise.resolve(wrappedShareBlob);
-        if (!wrappedSharePromise) {
-          wrappedSharePromise = renderWrappedCard()
-            .then((blob) => {
-              wrappedShareBlob = blob;
-              return blob;
-            })
-            .catch(() => null);
-        }
+        if (!wrappedSharePromise) wrappedSharePromise = renderWrappedCard().catch(() => null);
         return wrappedSharePromise;
       }
+
+      function wirePosterOptions(selector, select) {
+        const buttons = wrappedDialog.querySelectorAll(selector);
+        buttons.forEach((button, index) => {
+          button.addEventListener("click", () => {
+            if (button.getAttribute("aria-pressed") === "true") return;
+            select(index);
+            buttons.forEach(item => item.setAttribute("aria-pressed", String(item === button)));
+            wrappedSharePromise = null;
+            getWrappedShareBlob();
+            setWrappedShareStatus("");
+          });
+        });
+        return buttons;
+      }
+      wirePosterOptions(".wrapped-layouts button", index => { layoutIndex = index; });
+      if (!wrappedData.hourlyTokens.some(Boolean)) {
+        wrappedDialog.querySelector(".wrapped-layouts").style.display = "none";
+      }
+      const colorButtons = wirePosterOptions(".wrapped-palettes button", index => { paletteIndex = index; });
+      colorButtons.forEach((button, index) => {
+        button.style.setProperty("--swatch", "linear-gradient(135deg," + palettes[index].slice(2).join(",") + ")");
+      });
 
       function downloadWrappedImage(blob) {
         const url = URL.createObjectURL(blob);
@@ -3643,6 +3581,8 @@ def _format_wrapped_script(payload_json: str) -> str:
         if (wrappedIntro) wrappedIntro.hidden = true;
         if (wrappedStage) {
           wrappedStage.hidden = false;
+          wrappedStage.scrollTop = 0;
+          wrappedStage.querySelector(".wrapped-details").open = false;
           wrappedStage.classList.remove("is-settled");
           wrappedStage.classList.add("is-counting");
         }
@@ -3653,8 +3593,9 @@ def _format_wrapped_script(payload_json: str) -> str:
         if (wrappedCounter) wrappedCounter.textContent = "0";
         if (wrappedCaption) wrappedCaption.textContent = "Counting every request, cache read, and reply…";
         if (wrappedHeadline) {
-          wrappedHeadline.textContent = wrappedData.personality.name;
-          wrappedDialog.querySelector("[data-wrapped-reason]").textContent = wrappedData.personality.reason;
+          wrappedHeadline.textContent = posterTitle;
+          wrappedDialog.querySelector("[data-wrapped-reason]").textContent = wrappedData.personality.reason +
+            " Daily and hourly charts group tokens by session start. Each heatmap square represents one day, with the newest at bottom right.";
         }
         const duration = Math.min(3600, Math.max(1800, 1400 + String(Math.trunc(target)).length * 220));
         const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
@@ -3721,7 +3662,7 @@ def _format_wrapped_script(payload_json: str) -> str:
         startWrapped();
       }
     }
-""".replace("__WRAPPED_DATA__", payload_json)
+""".replace("__WRAPPED_POSTER__", poster).replace("__WRAPPED_DATA__", payload_json)
 
 
 def format_dashboard_svg_assets(window: DashboardWindow, *, scope_label: str = "Codex") -> dict[str, str]:

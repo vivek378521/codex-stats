@@ -181,6 +181,7 @@ SOURCE_LABELS: dict[str, str] = {
     SOURCE_CLAUDE: "Claude Code",
     SOURCE_HERMES: "Hermes",
     SOURCE_DSH: "DeepSeek Harness",
+    "t3": "T3 Code",
 }
 
 # The sources whose transcripts name the files a session edited. OpenCode and

@@ -683,12 +683,58 @@ class WrappedTest(unittest.TestCase):
             )
         )
         self.assertEqual(payload["totalTokens"], 30_000)
+        self.assertEqual(len(payload["hourlyTokens"]), 24)
+        self.assertEqual(sum(payload["hourlyTokens"]), 30_000)
         self.assertEqual(payload["sessions"], 2)
         self.assertEqual(payload["requests"], 8)
         self.assertEqual(payload["topModel"], "gpt-5.4")
         self.assertIn(payload["topProject"], {"alpha", "beta"})
         self.assertEqual(payload["pypiUrl"], WRAPPED_PYPI_URL)
         self.assertEqual(payload["generatedAt"], NOW.isoformat())
+
+    def test_wrapped_records_include_old_sessions_and_use_rolling_hours(self) -> None:
+        first = replace(detail(days_ago=120, total_tokens=90_000), request_times=(60, 61, 62, None))
+        second = replace(detail(session_id="b", project="beta"), request_count=3, request_times=(119, 3659, 3660))
+        records = _wrapped_payload(self._dashboard([first, second]))["records"]
+        self.assertEqual(records["bestDayTokens"], 90_000)
+        self.assertEqual(records["bestDay"], (NOW.date() - timedelta(days=120)).isoformat())
+        self.assertEqual(records["activeDays"], 2)
+        self.assertEqual(records["projects"], 2)
+        self.assertEqual(records["recentDays"], [0] * 83 + [10_000])
+        self.assertEqual(records["maxRequests"], 4)
+        self.assertNotIn("sessionsPerMinute", records)
+        self.assertEqual(records["requestsPerHour"], 5)
+
+    def test_wrapped_groups_models_across_tools_without_guessing_aliases(self) -> None:
+        records = _wrapped_payload(self._dashboard([
+            detail(session_id="a", model="deepseek-v3", source="opencode", model_provider="opencode", total_tokens=30_000),
+            detail(session_id="b", model="anthropic/claude-opus-4", source="claude", total_tokens=20_000),
+            detail(session_id="c"),
+            detail(session_id="d", source="opencode", model_provider="opencode", model="alias", total_tokens=500),
+        ]))["records"]
+        self.assertEqual(records["families"], [
+            {"name": "DeepSeek", "tokens": 30_000},
+            {"name": "Claude", "tokens": 20_000},
+            {"name": "OpenAI GPT", "tokens": 10_000},
+            {"name": "Unknown", "tokens": 500},
+        ])
+
+    def test_model_families_do_not_depend_on_harness(self) -> None:
+        records = _wrapped_payload(self._dashboard([
+            detail(model="deepseek-r1-distill-llama", source="new-wrapper"),
+            detail(session_id="b", model="router/deepseek-v3", source="codex"),
+            detail(session_id="c", model="opaque-alias", model_provider="openai"),
+        ]))["records"]
+        self.assertEqual(records["families"], [
+            {"name": "DeepSeek", "tokens": 20_000},
+            {"name": "Unknown", "tokens": 10_000},
+        ])
+
+    def test_wrapped_records_without_request_times(self) -> None:
+        records = _wrapped_payload(self._dashboard([detail(), detail(session_id="b")]))["records"]
+        self.assertEqual(records["requestsPerHour"], 0)
+        self.assertEqual(records["activeDays"], 1)
+        self.assertEqual(records["bestDayTokens"], 20_000)
 
     def test_wrapped_uses_all_time_even_when_week_is_last(self) -> None:
         recent = detail(total_tokens=10_000)
@@ -715,7 +761,8 @@ class WrappedTest(unittest.TestCase):
         self.assertIn("data-wrapped-download", html)
         self.assertIn("data-wrapped-share-status", html)
         self.assertIn("renderWrappedCard", html)
-        self.assertIn("wrappedQrRows", html)
+        self.assertNotIn("sessions prompted", html)
+        self.assertIn("wrapped-days", html)
         self.assertIn("wrapped-confetti", html)
         self.assertIn("wrapped-share-links", html)
         self.assertIn("navigator.share", html)

@@ -9,6 +9,7 @@ from .metrics import summarize_details
 from .models import SessionDetails
 from .sources import iter_sources
 from .state import IngestCache, ingest_fingerprint
+from .t3 import merge_t3
 
 
 def compute_total_stats(paths: Paths | None = None) -> LocalStats:
@@ -21,7 +22,9 @@ def compute_total_stats(paths: Paths | None = None) -> LocalStats:
     if warning:
         print(f"Using built-in pricing: {warning}")
 
-    for source in iter_sources(resolved):
+    sources = list(iter_sources(resolved))
+    rows: dict[str, list[SessionDetails]] = {}
+    for source in sources:
         fingerprint = ingest_fingerprint(source.path_hint, max_sessions)
         details = cache.get(source.key, fingerprint)
         if details is None:
@@ -31,7 +34,10 @@ def compute_total_stats(paths: Paths | None = None) -> LocalStats:
                 details = []
             else:
                 cache.put(source.key, fingerprint, details)
-        by_source[source.key] = sum(detail.effective_total_tokens() for detail in details)
+        rows[source.key] = details
+    merge_t3(sources, rows, [])
+    for key, details in rows.items():
+        by_source[key] = sum(detail.effective_total_tokens() for detail in details)
         all_details.extend(details)
 
     cache.save()

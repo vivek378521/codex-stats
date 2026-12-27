@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.39.0] - 2026-12-27
+
+- Share Token Wrapped as a pixel-art skyline or a 24-hour clock in three color themes. The preview matches the exported PNG. Project names and spending stay in the local details.
+- See your top model families across coding tools, plus a 12-week heatmap and personal records in the expanded view.
+- Detect T3 Code links locally. Matching native sessions count once. For unmatched V2 sessions with native IDs, import complete main-agent turn usage.
+
 ## [1.38.0] - 2026-12-26
 
 - Connect Guardian reviewers to their recorded parent sessions with dashed purple arrows. Group subagents whose turns ended under their parent, regardless of agent type.

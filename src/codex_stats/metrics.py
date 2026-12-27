@@ -358,26 +358,45 @@ def summarize_projects_from_details(
     ]
 
 
-# Matched against the bare model name, as a prefix or as a hyphen-delimited segment,
-# so "gpt-5.1-codex-mini" and "anthropic/claude-opus-4.6" both resolve. No entry is a
-# prefix of another, so the order does not decide anything.
-_VENDOR_MODEL_PREFIXES: tuple[tuple[str, str], ...] = (
-    ("gpt-", "OpenAI"),
-    ("chatgpt", "OpenAI"),
-    ("codex", "OpenAI"),
-    ("o1-", "OpenAI"),
-    ("o3-", "OpenAI"),
-    ("o4-", "OpenAI"),
-    ("claude", "Anthropic"),
-    ("gemini", "Google"),
-    ("gemma", "Google"),
-    ("llama", "Meta"),
-    ("mistral", "Mistral"),
-    ("mixtral", "Mistral"),
-    ("deepseek", "DeepSeek"),
-    ("qwen", "Alibaba"),
-    ("grok", "xAI"),
+# One model registry for every source. A leading match wins over a suffix
+# (for example, deepseek-r1-distill-llama is a DeepSeek model).
+_MODEL_PREFIXES = (
+    ("gpt-", "OpenAI", "OpenAI GPT"),
+    ("chatgpt", "OpenAI", "OpenAI GPT"),
+    ("codex", "OpenAI", "OpenAI Codex"),
+    ("o1-", "OpenAI", "OpenAI o-series"),
+    ("o3-", "OpenAI", "OpenAI o-series"),
+    ("o4-", "OpenAI", "OpenAI o-series"),
+    ("claude", "Anthropic", "Claude"),
+    ("gemini", "Google", "Gemini"),
+    ("gemma", "Google", "Gemma"),
+    ("llama", "Meta", "Llama"),
+    ("mistral", "Mistral", "Mistral"),
+    ("mixtral", "Mistral", "Mixtral"),
+    ("deepseek", "DeepSeek", "DeepSeek"),
+    ("qwen", "Alibaba", "Qwen"),
+    ("grok", "xAI", "Grok"),
 )
+
+
+def _model_identity(model: str | None) -> tuple[str, str] | None:
+    if not model:
+        return None
+    bare = model.rsplit("/", 1)[-1].strip().lower()
+    for prefix, vendor, family in _MODEL_PREFIXES:
+        if bare.startswith(prefix) or bare == prefix.removesuffix("-"):
+            return vendor, family
+    for prefix, vendor, family in _MODEL_PREFIXES:
+        if f"-{prefix}" in bare:
+            return vendor, family
+    return None
+
+
+def model_family(model: str | None) -> str:
+    """A provider or a router alone cannot establish which model ran."""
+    identity = _model_identity(model)
+    return identity[1] if identity else "Unknown"
+
 
 _UNIDENTIFIED_VENDOR = "Unidentified"
 
@@ -419,11 +438,9 @@ def model_vendor(model: str | None, provider: str | None = None) -> str:
     that. Those land in "Unidentified" rather than being guessed at, which is the
     same honest bucket the pricing fallback already uses for those sessions.
     """
-    if model:
-        bare = model.rsplit("/", 1)[-1].lower()
-        for prefix, vendor in _VENDOR_MODEL_PREFIXES:
-            if bare.startswith(prefix) or f"-{prefix}" in bare:
-                return vendor
+    identity = _model_identity(model)
+    if identity:
+        return identity[0]
     if provider:
         # A router or CLI name is not a vendor, so it is only used when it already
         # looks like one; otherwise the model name remains the honest answer.
@@ -972,6 +989,47 @@ def summarize_insights_from_details(
         anomalies=anomalies,
         recommendations=recommendations,
     )
+
+
+def summarize_wrapped_records(details: list[SessionDetails], now: datetime) -> dict[str, Any]:
+    """Use the complete history, independent of the dashboard trend horizon."""
+    daily: Counter[date] = Counter()
+    families: Counter[str] = Counter()
+    timestamps: list[int] = []
+    models: Counter[str] = Counter()
+    for detail in details:
+        day = local_date(detail.session.created_at, now.tzinfo)
+        tokens = detail.effective_total_tokens()
+        daily[day] += tokens
+        if tokens > 0:
+            for model, count in detail.model_tokens or ((detail.session.model, tokens),):
+                if count > 0:
+                    families[model_family(model)] += count
+        if detail.session.model:
+            models[detail.session.model] += 1
+        timestamps.extend(stamp for stamp in detail.request_times if stamp is not None)
+
+    timestamps.sort()
+    left = busiest = 0
+    for right, stamp in enumerate(timestamps):
+        while stamp - timestamps[left] >= 3600:
+            left += 1
+        busiest = max(busiest, right - left + 1)
+
+    best = max(daily, key=lambda day: (daily[day], day), default=None)
+    return {
+        "families": [{"name": name, "tokens": count} for name, count in families.most_common()],
+        "t3Linked": sum(d.t3_linked for d in details),
+        "bestDay": best.isoformat() if best else "",
+        "bestDayTokens": daily[best] if best else 0,
+        "activeDays": len(daily),
+        "recentDays": [daily[now.date() - timedelta(days=i)] for i in range(83, -1, -1)],
+        "maxRequests": max((d.request_count for d in details), default=0),
+        "requestsPerHour": busiest,
+        "projects": len({d.session.project_key for d in details}),
+        "favoriteModel": models.most_common(1)[0][0] if models else "",
+        "favoritePercent": round(100 * max(models.values()) / sum(models.values())) if models else 0,
+    }
 
 
 def summarize_activity_heatmap_from_details(

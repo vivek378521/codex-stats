@@ -65,6 +65,7 @@ from .metrics import (
     summarize_top_sessions_from_details,
     summarize_waste_from_details,
     summarize_work_rhythm,
+    summarize_wrapped_records,
     yearly_activity,
 )
 from .models import (
@@ -85,6 +86,7 @@ from .policy import (
 from .protocol import install_protocol_handler, protocol_action
 from .sources import Source, iter_sources
 from .state import IngestCache, Snapshot, StateStore, ingest_fingerprint
+from .t3 import merge_t3
 from .telemetry import build_telemetry_report, write_telemetry_report
 from .totals import compute_total_stats
 
@@ -427,6 +429,7 @@ def _ingest_sources(paths: Paths) -> tuple[list[Source], dict[str, list[SessionD
             )
         )
     cache.save()
+    merge_t3(selected_sources, source_details, source_health)
     return selected_sources, source_details, source_health
 
 
@@ -954,6 +957,7 @@ def _build_window(
         idle_days=DEFAULT_IDLE_BRANCH_DAYS,
     )
     return DashboardWindow(
+        wrapped_records=summarize_wrapped_records(current_details, now) if key == "all" else {},
         key=key,
         label=label,
         description=description,
@@ -1068,6 +1072,7 @@ def _build_all_time_window(
     )
     return DashboardWindow(
         key="all",
+        wrapped_records=summarize_wrapped_records(all_details, now),
         label="All Time",
         description=f"All recorded sessions. Trend charts cover the last {trend_days} days so the page stays readable.",
         comparison_label="recent 30 days vs prior 30 days",

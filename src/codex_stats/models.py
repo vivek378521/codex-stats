@@ -299,6 +299,9 @@ class SessionDetails:
     context_used: int | None = None
     context_limit: int | None = None
 
+    t3_linked: bool = False
+    model_tokens: tuple[tuple[str | None, int], ...] = ()
+
     def fresh_input_tokens(self) -> int:
         raw = self.input_tokens or 0
         if self.token_accounting == CACHED_WITHIN_INPUT:
@@ -995,6 +998,9 @@ class DashboardWindow:
     waste: "WasteSummary | None" = None
     project_cost_change: ProjectCostChange | None = None
     project_comparison: list[dict[str, Any]] = field(default_factory=list)
+
+    # Aggregate-only data for the local Wrapped poster.
+    wrapped_records: dict[str, Any] = field(default_factory=dict, repr=False)
 
     def to_dict(self) -> dict[str, Any]:
         return {
