@@ -994,6 +994,7 @@ def summarize_insights_from_details(
 def summarize_wrapped_records(details: list[SessionDetails], now: datetime) -> dict[str, Any]:
     """Use the complete history, independent of the dashboard trend horizon."""
     daily: Counter[date] = Counter()
+    agents: Counter[str] = Counter()
     families: Counter[str] = Counter()
     timestamps: list[int] = []
     models: Counter[str] = Counter()
@@ -1002,6 +1003,7 @@ def summarize_wrapped_records(details: list[SessionDetails], now: datetime) -> d
         tokens = detail.effective_total_tokens()
         daily[day] += tokens
         if tokens > 0:
+            agents[source_label(detail.session.source)] += tokens
             for model, count in detail.model_tokens or ((detail.session.model, tokens),):
                 if count > 0:
                     families[model_family(model)] += count
@@ -1018,6 +1020,10 @@ def summarize_wrapped_records(details: list[SessionDetails], now: datetime) -> d
 
     best = max(daily, key=lambda day: (daily[day], day), default=None)
     return {
+        "agents": [
+            {"label": label, "tokens": tokens}
+            for label, tokens in sorted(agents.items(), key=lambda item: (-item[1], item[0]))
+        ],
         "families": [{"name": name, "tokens": count} for name, count in families.most_common()],
         "t3Linked": sum(d.t3_linked for d in details),
         "bestDay": best.isoformat() if best else "",

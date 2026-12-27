@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.39.2] - 2026-12-27
+
+- Open Token Wrapped directly from the sparkle button beside Insights or from Share.
+- Both poster layouts and share captions now show Agent Mix. Each session counts toward its coding tool even when the model is missing or uses an alias. The top three shares use all recorded tokens as the denominator. Expand the details for every agent and recognized model families.
+
 ## [1.39.1] - 2026-12-27
 
 - Token Wrapped now counts up inside the poster and moves the total into place as the artwork appears. The dialog stays steady during the reveal.

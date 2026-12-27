@@ -71,11 +71,11 @@ def _wrapped_payload(dashboard: DashboardData) -> dict[str, Any]:
         hourly_tokens[cell.hour] += cell.total_tokens
     summary = all_time.summary
     top_project = all_time.projects[0] if all_time.projects else None
-    tools = [
+    tools = all_time.wrapped_records.get("agents") or [
         {"label": entry.name, "tokens": entry.total_tokens}
         for entry in (all_time.tool_breakdown or [])
         if entry.total_tokens > 0
-    ][:5]
+    ]
     return {
         "personality": personality(all_time),
         "hourlyTokens": hourly_tokens,
@@ -1761,10 +1761,14 @@ def format_dashboard_html(
   <header class="mast">
     <div class="mast-inner">
       <div class="wordmark"><span aria-hidden="true"></span>codex-stats</div>
-            <div class="view-tabs" role="group" aria-label="View mode">
+            <div class="view-tabs" role="group" aria-label="Dashboard">
               <button class="view-button" type="button" data-view-button="canvas" aria-pressed="false" aria-keyshortcuts="C">{icon("Canvas")}Agents</button>
               <button class="view-button" type="button" data-view-button="projects" aria-pressed="false" aria-keyshortcuts="P">{icon("Folder")}Projects</button>
               <button class="view-button is-active" type="button" data-view-button="summary" aria-pressed="true" aria-keyshortcuts="H">{icon("Summary")}Insights</button>
+              <button class="action-button wrapped-magic" type="button" data-action="open-wrapped"
+                      aria-label="Token Wrapped" aria-haspopup="dialog" title="Open Token Wrapped">
+                {icon("Wrapped")}<span><span>Token </span>Wrapped</span>
+              </button>
             </div>
         <div class="actions">
           <div class="action-group">
@@ -3101,13 +3105,15 @@ def _format_wrapped_script(payload_json: str) -> str:
       const posterTitle = wrappedData.sessions >= 3 && wrappedData.hourlyTokens[peakHour]
         ? personalityName.replace(/^The /, "The " + timeOfDay + " ")
         : personalityName;
-      const families = records.families || [];
-      function tokenShare(family) {
-        const percent = 100 * family.tokens / wrappedData.totalTokens;
-        if (percent < 0.5) return "<1%";
-        if (percent >= 99.5 && percent < 100) return ">99%";
-        return Math.round(percent) + "%";
+      const agents = wrappedData.tools;
+      const featuredAgents = agents.slice(0, 3);
+      function tokenShare(entry) {
+        const percent = 100 * entry.tokens / wrappedData.totalTokens;
+        if (percent < 0.05) return "<0.1%";
+        if (percent >= 99.95 && percent < 100) return ">99.9%";
+        return Number(percent.toFixed(1)) + "%";
       }
+      const agentLabel = agent => agent.label + " " + tokenShare(agent);
       const palettes = [
         ["#100e24", "#ceff63", "#b8a6ff", "#ff6190", "#ffb747"],
         ["#031c22", "#fff39a", "#64efd4", "#3381fa", "#a6a0ff"],
@@ -3172,7 +3178,9 @@ def _format_wrapped_script(payload_json: str) -> str:
           });
           addWrappedStat("Last 12 weeks", "", "Daily tokens");
           wrappedStats.lastElementChild.querySelector("strong").appendChild(grid);
-          families.forEach(family => addWrappedStat("Model family", family.name, tokenShare(family) + " of tokens"));
+          for (const family of records.families || []) {
+            if (family.name !== "Unknown") addWrappedStat("Model family", family.name, tokenShare(family) + " of tokens");
+          }
           if (records.t3Linked) addWrappedStat("T3 Code", wrappedNumber.format(records.t3Linked), "linked sessions, including imports");
           addWrappedStat("Biggest day", wrappedCompact.format(records.bestDayTokens) + " tokens", records.bestDay);
           addWrappedStat("Active days", wrappedNumber.format(records.activeDays), "days with session starts");
@@ -3185,20 +3193,15 @@ def _format_wrapped_script(payload_json: str) -> str:
           const night = wrappedData.hourlyTokens.slice(0, 6).reduce((a, b) => a + b, 0);
           addWrappedStat("Midnight to 6 AM", Math.round(100 * night / wrappedData.totalTokens) + "%", "of tokens by session start");
         }
-        const tools = Array.isArray(wrappedData.tools)
-          ? wrappedData.tools.filter((tool) => tool && Number(tool.tokens) > 0)
-          : [];
-        const totalToolTokens = tools.reduce((sum, tool) => sum + (Number(tool.tokens) || 0), 0);
-        if (wrappedTools && tools.length) {
+        if (wrappedTools && agents.length) {
           const toolsLabel = document.createElement("span");
           toolsLabel.className = "wrapped-tools-label";
-          toolsLabel.textContent = "Tool mix";
+          toolsLabel.textContent = "Agent mix";
           wrappedTools.appendChild(toolsLabel);
-          tools.forEach((tool) => {
+          agents.forEach((agent) => {
             const chip = document.createElement("span");
             chip.className = "wrapped-tool";
-            const share = totalToolTokens ? Math.round(((Number(tool.tokens) || 0) / totalToolTokens) * 100) : 0;
-            chip.textContent = (tool.label || "Tool") + " " + share + "%";
+            chip.textContent = agentLabel(agent);
             wrappedTools.appendChild(chip);
           });
         }
@@ -3211,7 +3214,7 @@ def _format_wrapped_script(payload_json: str) -> str:
           wrappedNumber.format(Number(wrappedData.sessions) || 0) + " sessions · " +
             wrappedNumber.format(Number(wrappedData.requests) || 0) + " requests."
         ];
-        if (families.length) parts.push("Token mix · " + families.slice(0, 3).map(f => f.name + " " + tokenShare(f)).join(", ") + ".");
+        if (agents.length) parts.push("Agent mix · " + featuredAgents.map(agentLabel).join(", ") + ".");
         if (wrappedData.personality) parts.push("Coding style · " + posterTitle + ".");
         parts.push("Track yours with codex-stats:");
         return parts.join(" ");
@@ -3436,11 +3439,14 @@ def _format_wrapped_script(payload_json: str) -> str:
         animateWrappedPoster(replay);
       }
 
-      document.querySelector('[data-action="open-wrapped"]')?.addEventListener("click", () => {
+      function openWrapped() {
         resetWrapped();
         buildWrappedContent();
         if (wrappedHasData) getWrappedShareBlob();
         wrappedDialog.showModal();
+      }
+      document.querySelectorAll('[data-action="open-wrapped"]').forEach(button => {
+        button.addEventListener("click", openWrapped);
       });
       wrappedDialog.querySelectorAll("[data-wrapped-close]").forEach((button) => {
         button.addEventListener("click", () => wrappedDialog.close());

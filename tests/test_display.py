@@ -705,6 +705,28 @@ class WrappedTest(unittest.TestCase):
         self.assertNotIn("sessionsPerMinute", records)
         self.assertEqual(records["requestsPerHour"], 5)
 
+    def test_wrapped_agent_mix_counts_each_session_once_even_with_missing_or_aliased_models(self) -> None:
+        data = self._dashboard([
+            detail(session_id="a", source="opencode", model="big-pickle", total_tokens=700),
+            detail(session_id="b", source="opencode", model="gpt-5", total_tokens=10),
+            detail(session_id="c", source="claude", model="stealth", total_tokens=50),
+            detail(session_id="d", source="codex", model="", total_tokens=200),
+            detail(session_id="e", source="dsh", total_tokens=30),
+            detail(session_id="f", source="hermes", total_tokens=8),
+            replace(detail(session_id="g", source="t3", total_tokens=2), model_tokens=(("a", 1), ("b", 1))),
+        ])
+        payload = _wrapped_payload(data)
+        self.assertEqual(payload["totalTokens"], 1000)
+        self.assertEqual(payload["tools"], [
+            {"label": "OpenCode", "tokens": 710},
+            {"label": "Codex", "tokens": 200},
+            {"label": "Claude Code", "tokens": 50},
+            {"label": "DeepSeek Harness", "tokens": 30},
+            {"label": "Hermes", "tokens": 8},
+            {"label": "T3 Code", "tokens": 2},
+        ])
+        self.assertIn("AGENT MIX", format_dashboard_html(data))
+
     def test_wrapped_groups_models_across_tools_without_guessing_aliases(self) -> None:
         records = _wrapped_payload(self._dashboard([
             detail(session_id="a", model="deepseek-v3", source="opencode", model_provider="opencode", total_tokens=30_000),
@@ -751,6 +773,9 @@ class WrappedTest(unittest.TestCase):
         html = format_dashboard_html(self._dashboard([detail()]))
         self.assertIn("data-wrapped-dialog", html)
         self.assertIn("Token Wrapped", html)
+        toolbar, share_menu = html.split('<dialog class="export-menu"', 1)
+        self.assertIn('data-action="open-wrapped"', toolbar.split('<div class="view-tabs"', 1)[1])
+        self.assertIn('data-action="open-wrapped"', share_menu.split("</dialog>", 1)[0])
         self.assertIn("Show my wrap", html)
         self.assertIn('data-wrapped-share="x"', html)
         self.assertIn('data-wrapped-share="linkedin"', html)

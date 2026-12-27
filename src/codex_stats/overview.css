@@ -238,6 +238,21 @@ body:not([data-view="visual"]) [data-insights] { display:none; }
 .mast .view-button { position:relative; padding:0 13px; min-height:38px }
 .mast .view-button.is-active { background:#2b355d }
 .mast .view-button.is-active:after { content:""; position:absolute; left:12px; right:12px; bottom:-14px; height:3px; background:#8c9cff; border-radius:4px }
+.mast .view-tabs .wrapped-magic {
+  flex:none; white-space:nowrap; margin-left:8px; padding:0 12px;
+  color:#fff; background:linear-gradient(110deg,#49338b,#5539ad);
+  border:1px solid #9079e6; box-shadow:inset 0 1px 0 #ffffff20;
+}
+.mast .wrapped-magic svg { color:#ffe397; transition:transform .24s ease-out }
+.mast .view-tabs .wrapped-magic:hover { background:#674aca; border-color:#c1adff }
+.mast .wrapped-magic:is(:hover,:focus-visible) svg { transform:rotate(14deg) scale(1.12) }
+@media(max-width:1050px) {
+  .mast .wrapped-magic span span { display:none }
+  .mast .view-tabs .wrapped-magic { margin-left:0; padding:0 7px; gap:4px }
+}
+@media(max-width:850px) {
+  .mast .view-tabs .wrapped-magic { font-size:clamp(11px,3.3vw,13px) }
+}
 .mast .action-group { gap:6px }
 .mast #find-anything { padding:0 8px 0 10px; background:#ffffff0a; color:#d8def4 }
 #find-anything kbd { border:1px solid #465070; padding:2px 5px; border-radius:4px; font:500 11px var(--font-data); margin-left:12px }

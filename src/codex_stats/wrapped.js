@@ -180,7 +180,7 @@ function renderWrappedCard() {
     const peakLabel = (peak % 12 || 12) + (peak < 12 ? " AM" : " PM");
     const streak = wrappedData.longestStreakDays;
     const stats = [
-      ["MODEL MIX", families.slice(0, 3).map(f => f.name + " " + tokenShare(f)).join(", ") || "—"],
+      ["AGENT MIX", featuredAgents.map(agentLabel).join(", ") || "—"],
       ["REQUESTS", wrappedNumber.format(wrappedData.requests)],
       ["BEST STREAK", streak ? streak + (streak === 1 ? " day" : " days") : "—"]
     ];
@@ -384,24 +384,24 @@ function renderWrappedCard() {
       const width = i === 0 ? 493 : 246;
       if (i) box(x - 36, 583, 2, 102, cool + "60");
       label(title, x, 599, width, 23, cool, 700, mono);
-      if (i === 0 && families.length) {
-        const [first, ...rest] = families.slice(0, 3);
-        const top = first.name + " " + tokenShare(first);
-        const offset = wrappedIcons[first.name] ? 58 : 0;
+      if (i === 0 && featuredAgents.length) {
+        const [first, ...rest] = featuredAgents;
+        const top = agentLabel(first);
+        const offset = wrappedIcons[first.label] ? 58 : 0;
         const baseline = rest.length ? 648 : 668;
-        mark(first.name, x, baseline - 37, 43, paper);
+        mark(first.label, x, baseline - 37, 43, paper);
         context.font = "800 44px " + wrappedFont;
         const size = Math.min(44, 43 * (width - offset) / context.measureText(top).width);
         label(top, x + offset, baseline, width - offset, size, paper, 800);
         if (rest.length) {
           context.font = "600 25px " + wrappedFont;
-          const rows = rest.map(f => f.name + " " + tokenShare(f));
+          const rows = rest.map(agentLabel);
           const length = rows.reduce((sum, text) => sum + context.measureText(text).width, 0);
           const fontSize = Math.min(25, 24 * (width - 90) / length);
           let left = x;
-          rest.forEach((f, index) => {
-            if (wrappedIcons[f.name]) {
-              mark(f.name, left, 668, 24, index ? cool : warm);
+          rest.forEach((agent, index) => {
+            if (wrappedIcons[agent.label]) {
+              mark(agent.label, left, 668, 24, index ? cool : warm);
               left += 31;
             }
             label(rows[index], left, 688, width, fontSize, paper, 600);
