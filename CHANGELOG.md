@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.39.3] - 2026-12-27
+
+- The live Agents toolbar shows a running count and lets you open active agents across pages and filters. Pulsing dots mark activity and respect reduced motion.
+- Embedded terminals now show when an agent resumes work while the saved session still shows a previous result.
+
 ## [1.39.2] - 2026-12-27
 
 - Open Token Wrapped directly from the sparkle button beside Insights or from Share.

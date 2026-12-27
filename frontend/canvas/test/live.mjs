@@ -37,6 +37,9 @@ try {
   await follow.click();
   const parent = page.locator(".session-card").filter({ hasText: "Codex session parent" });
   await parent.locator(".status-working").waitFor();
+  const running = page.getByLabel("Running agents", {exact:true});
+  await running.waitFor();
+  assert.match(await running.textContent(), /Codex session parent/);
   await parent.click({button:"right"});
   await page.getByLabel("Room name").fill("API team");
   await page.getByRole("button",{name:"Create Comms"}).click();

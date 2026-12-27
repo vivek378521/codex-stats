@@ -1,3 +1,4 @@
+import { running } from "./SessionRows";
 import { memo, useState } from "react";
 import { CatchUp } from "./CatchUp";
 import { activity } from "./activity";
@@ -16,6 +17,7 @@ interface ToolbarProps {
   isolated: boolean;
   showAll: () => void;
   reset: () => void;
+  sessions: CanvasSnapshot["sessions"];
   rows: CanvasSnapshot["sessions"];
   page: number;
   pageSize: number;
@@ -49,6 +51,7 @@ interface ToolbarProps {
 
 function ToolbarComponent({
   quiet, toggleQuiet, following, toggleFollow, isolated, showAll, reset,
+  sessions,
   rows, page, pageSize, matches, onPage,
   filters,
   onFilters,
@@ -91,6 +94,7 @@ function ToolbarComponent({
   const narrowed = filters.source !== "all" || filters.project !== "all" || filters.status !== "all" || !!filters.search;
   const modeLabel = snapshot.mode[0].toUpperCase() + snapshot.mode.slice(1);
   const latest = snapshot.sessions.find(s => s.id === snapshot.latest);
+  const active = sessions.filter(running);
   const stale = ["offline", "reconnecting"].includes(snapshot.mode);
   return (
     <>
@@ -99,6 +103,14 @@ function ToolbarComponent({
           inspect={onSelectSession} waiting={waiting} onAttention={onAttention} range={ranges[filters.range]}/>
         <div className="canvas-toolbar-row">
           <span className={`canvas-mode mode-${snapshot.mode}`} role="status" title={new Date(snapshot.generated_at).toLocaleString()}>{modeLabel}</span>
+          {snapshot.mode === "live" && active.length > 0 && (
+            <label className="running-agents">
+              <select aria-label="Running agents" value="" onChange={event => onSelectSession(event.target.value)}>
+                <option value="" disabled>{active.length} running</option>
+                {active.map(s => <option key={s.id} value={s.id}>{s.project_name} · {s.title}</option>)}
+              </select>
+            </label>
+          )}
           <label className="canvas-find">
             <span>Search</span>
             <input type="search" aria-label="Find a session" value={filters.search}

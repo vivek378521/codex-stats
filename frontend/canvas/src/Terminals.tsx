@@ -493,7 +493,7 @@ function terminalCard(row: Row, state: State, openTerminal: () => void): CanvasS
         : state.label === "Completed"
         ? "done"
         : "unknown",
-      reason: waiting ? "input_requested" : "terminal",
+      reason: waiting ? "input_requested" : state.label === "Working" ? "terminal_working" : "terminal",
       at: row.started,
       evidence: {},
     },

@@ -85,7 +85,10 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
       return {
         ...recorded,
         openTerminal: card.openTerminal,
-        status: card.status.state === "waiting" ? card.status : recorded.status,
+        status: card.status.state === "waiting" ||
+          (card.status.state === "working" && card.status.reason === "terminal_working" &&
+            ["unknown", "done", "failed"].includes(recorded.status.state))
+          ? card.status : recorded.status,
       };
     });
     return [...live, ...history.values()];
@@ -459,6 +462,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         </button>}
       <Toolbar
         rows={filtered}
+        sessions={sessions}
         page={currentPage}
         pageSize={PAGE_SIZE}
         matches={filtered.length}

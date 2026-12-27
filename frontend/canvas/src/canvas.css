@@ -1133,3 +1133,22 @@ body[data-view=canvas]:has(.canvas-shell[data-quiet=true]) .mast {display:none}
   .canvas-shell[data-inspecting=true] .catch-cost {display:none}
   .canvas-shell[data-inspecting=true] .agent-layer {right:var(--reserved)}
 }
+
+.canvas-toolbar .running-agents { position: relative; flex: none; }
+.canvas-toolbar .running-agents select { padding-left: 24px; color: var(--good); width: auto; }
+.running-agents::before, .ws-working::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #27b88d;
+  margin-right: 6px;
+}
+.running-agents::before { position: absolute; left: 10px; top: calc(50% - 3.5px); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .running-agents::before, .ws-working::before, .status-pill.status-working > span {
+    animation: running-pulse 1.5s ease-in-out infinite alternate;
+  }
+  @keyframes running-pulse { from { opacity: .45 } to { opacity: 1 } }
+}
