@@ -259,7 +259,20 @@ class Rooms:
             )
         elif method == "tools/list":
             terminal.connected = True
-            result = dict(tools=TOOLS)
+            extra = (
+                [
+                    tool(
+                        "task_handoff",
+                        "Finish your assigned task role once. Lead must supply assignments as a JSON array encoded in a string, one per worker in order. Summary up to 1400 characters.",
+                        ["summary"],
+                        summary="string",
+                        assignments="string",
+                    )
+                ]
+                if terminal.info.get("task")
+                else []
+            )
+            result = dict(tools=TOOLS + extra)
         elif method == "ping":
             result = {}
         elif method == "tools/call":
@@ -272,7 +285,11 @@ class Rooms:
                 args = params.get("arguments", {})
                 name = params["name"]
                 data = {"ok": True}
-                if name == "comms_send":
+                if name == "task_handoff" and terminal.info.get("task"):
+                    from . import teams
+
+                    data = teams.update(self.registry, args, terminal)
+                elif name == "comms_send":
                     self.send(room, mid, args)
                 elif name == "comms_status":
                     room["members"][mid].update(
@@ -297,8 +314,10 @@ class Rooms:
                     data["messages"] = [{k: v for k, v in m.items() if k != "retrieved"} for m in visible]
                 else:
                     raise ValueError("Unknown tool")
+                if room.get("task") and name != "task_handoff":
+                    self.registry.remember_room(room)
                 result = dict(content=[dict(type="text", text=json.dumps(data))])
-            except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            except (KeyError, ValueError, TypeError, AttributeError, OSError) as exc:
                 result = dict(isError=True, content=[dict(type="text", text=str(exc))])
         else:
             return {**reply, "error": dict(code=-32601, message="Method not found")}

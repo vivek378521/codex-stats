@@ -21,7 +21,7 @@ interface MessagePage {
   before: number | null;
 }
 
-function Conversation({ session }: { session: CanvasSession }) {
+export function Conversation({ session }: { session: CanvasSession }) {
   const [page, setPage] = useState<MessagePage | null>(null);
   const [before, setBefore] = useState<number | null>(null);
   const [error, setError] = useState(false);
@@ -59,7 +59,7 @@ function Conversation({ session }: { session: CanvasSession }) {
       {before !== null && <button className="inspector-parent" onClick={() => { follow.current=true; setBefore(null); }}>Latest messages</button>}
       {!page.messages.length && <p>No readable messages yet. Canvas will check again as the session updates.</p>}
       {page.messages.map((message, i) => (
-        <div key={i} className="inspector-message">
+        <div key={i} className="inspector-message" data-role={message.role}>
           <strong>{message.role === "user" ? "You" : session.agent_name}</strong>
           <p>{message.text}</p>
         </div>
@@ -141,7 +141,7 @@ function Replay({session}: {session: CanvasSession}) {
 function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }: InspectorProps) {
   const [tab, setTab] = useState<Tab>("usage");
   const tabs: Tab[] = ["usage", "tools"];
-  if (snapshot.mode === "live" && ["codex", "claude", "dsh"].includes(session.source)) tabs.push("conversation");
+  if (snapshot.mode === "live" && ["codex", "claude", "dsh", "opencode", "hermes"].includes(session.source)) tabs.push("conversation");
   const active = tabs.includes(tab) ? tab : "usage";
   const parent = snapshot.sessions.find(item => item.id === session.parent_id);
   const children = snapshot.sessions.filter(item => item.parent_id === session.id);

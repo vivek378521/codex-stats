@@ -57,7 +57,7 @@ The sketch below is the original design target with fictional tasks. Current car
 | `codex-stats` or normal desktop launch | Agents | Saves the report, starts the local worker and connects to its event stream in the background. |
 | `codex-stats --snapshot` or opening the saved HTML | Summary | The embedded graph, tools and usage work offline. No Canvas worker or conversation requests. |
 
-The usual report path is `~/.cache/codex-stats/dashboard.html`. Summary, Graphs and Stats reflect the report timestamp in every mode. Rerun the command to update them. If the worker cannot start, the CLI reports the problem and opens the saved HTML. Existing leaderboard submission is separate and retains its own opt-out.
+The usual report path is `~/.cache/codex-stats/dashboard.html`. Summary, Graphs and Stats reflect the report timestamp in every mode. Use Refresh to update them. If the worker cannot start, the CLI reports the problem and opens the saved HTML. Existing leaderboard submission is separate and retains its own opt-out.
 
 ### Visual direction
 
@@ -117,8 +117,8 @@ React Flow, React and TypeScript are bundled locally with Vite. The [build](../f
 | --- | --- | --- | --- |
 | Codex | Read `state_5.sqlite` threads, then tail their rollout JSONL. New threads require a database row. | `session_meta.source.subagent.thread_spawn.parent_thread_id` inside the payload, or the payload’s top-level `parent_thread_id` for Guardian reviews (dashed purple lines) | Dialogue, usage, tools, turn events, unresolved `request_user_input` and matching results. |
 | Claude Code | Scan project JSONL and nested `<parent>/subagents/*.jsonl`. Reparse changed files. | Parent directory and scoped child filename | Dialogue, usage, tools, `AskUserQuestion` and `end_turn`. |
-| OpenCode | Check `opencode.db` and WAL for changes, then refresh the source. | Optional `session.parent_id` | Usage and recorded tool summaries. No conversation reader or inferred live state. |
-| Hermes | Check `state.db` and WAL for changes, then refresh the source. | No verified mapping | Session metrics. No conversation reader or inferred live state. |
+| OpenCode | Check `opencode.db` and WAL for changes, then refresh the source. | Optional `session.parent_id` | Latest message role, completion and error metadata, plus the session archive timestamp when available. |
+| Hermes | Check `state.db` and WAL for changes, then refresh the source. | No verified mapping | Latest message role, tool calls and finish reason when available. An explicit session end takes priority. |
 | DeepSeek Harness | Reparse changed latest-generation logs, including zstd when a decoder is available. | No verified mapping | Dialogue, usage, tools and recorded turn-end reasons. |
 
 See [source locations and overrides](usage.md#data-sources). Neither similar prompts nor timestamps prove parentage. Unknown formats, unavailable files and locks can delay or prevent updates. Only supported, readable records can appear.
@@ -162,7 +162,7 @@ Use UTC timestamps on the wire and local dates for display. Duration runs from t
 
 ### Status inference
 
-Status refers to the latest evidenced turn. The internal `done` state appears as **Turn ended**. Connection status is shown independently in the inspector. **Working** needs a signal less than two minutes old and **Needs you** expires after 24 hours. The live index reevaluates expiry during idle polls. The saved snapshot never asserts Working, Repeating or Needs you.
+The [Board follow-up window](usage.md#task-workspace) controls card placement separately from execution status. Status refers to the latest evidenced turn. The internal `done` state appears as **Turn ended**. Connection status is shown independently in the inspector. **Working** needs a signal less than two minutes old and **Needs you** expires after 24 hours. The live index reevaluates expiry during idle polls. The saved snapshot never asserts Working, Repeating or Needs you.
 
 | State | Sufficient evidence | Guard against |
 | --- | --- | --- |
@@ -183,8 +183,8 @@ New turns supersede earlier outcomes. Codex tracks turn IDs, pending calls and m
 
 ### Process lifecycle
 
-1. Write the self-contained report. Start a detached Python worker, or the packaged executable with `--canvas-worker`. The parent waits up to eight seconds for a private temporary readiness file.
-2. Bind only to `127.0.0.1` on an OS-selected port. Open a one-use URL in the default browser. The worker holds the generated HTML in memory and injects the live mount and preferences only for authenticated requests.
+1. On macOS and Linux, check for an existing worker through a Unix socket in a user-only directory scoped to the dashboard path. Reopening requests a fresh one-use URL from that worker and retains its report and running terminals. For a new workspace, write the self-contained report. Start a detached Python worker, or the packaged executable with `--canvas-worker`. The parent waits up to eight seconds for a private temporary readiness file.
+2. Bind only to `127.0.0.1` on an OS-selected port. Open a one-use URL in a desktop window or the browser with `--browser`. Unused keys expire after 60 seconds. The worker holds the generated HTML in memory and injects the live mount and preferences only for authenticated requests.
 3. The browser connects with EventSource. It keeps the subscription while switching tabs within the dashboard. Green **Live** means the browser is connected. Indexing or degraded messages describe source readiness separately.
 4. When the stream drops, keep the last graph and show **Reconnecting**, then **Offline** after seven seconds. EventSource retries. A new connection receives a fresh per-source view. If the worker exited, rerun the CLI.
 5. The worker shuts down after about 60 seconds without an active stream, authenticated reads or running Canvas terminals.

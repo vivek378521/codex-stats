@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.40.0] - 2026-12-28
+
+- Run `codex-stats` to open a desktop workspace. Use `--browser` for a browser tab or `--snapshot` for an offline report.
+- Start tasks from the Board, save a backlog and review repository changes alongside conversations. Launch Codex, Claude Code or OpenCode on macOS and Linux.
+- Save agent teams, coordinate roles in Comms and isolate work on a separate Git worktree.
+- Reopen the workspace on macOS or Linux to reconnect to running terminals. Use **End session** to stop a process.
+- Follow conversations across five harnesses. The Board distinguishes working agents from completed turns and keeps related follow-ups together for a configurable interval.
+
 ## [1.39.3] - 2026-12-27
 
 - The live Agents toolbar shows a running count and lets you open active agents across pages and filters. Pulsing dots mark activity and respect reduced motion.

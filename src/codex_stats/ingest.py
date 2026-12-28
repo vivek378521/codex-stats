@@ -96,6 +96,8 @@ def iter_sessions(paths: Paths, *, live: bool = False) -> Iterable[SessionRecord
     connection = _connect_sqlite(paths.state_db)
     try:
         try:
+            if live and any(col[1] == "archived" for col in connection.execute("PRAGMA table_info(threads)")):
+                query = query.replace("git_origin_url", "git_origin_url, archived")
             rows = connection.execute(query).fetchall()
         except sqlite3.Error:
             if live:
@@ -121,6 +123,7 @@ def iter_sessions(paths: Paths, *, live: bool = False) -> Iterable[SessionRecord
                 git_branch=row["git_branch"],
                 git_origin_url=row["git_origin_url"],
                 source="codex",
+                archived="archived" in row.keys() and bool(row["archived"]),
             )
         )
     return sessions

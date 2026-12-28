@@ -16,8 +16,9 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from codex_stats.canvas import service
 from codex_stats.canvas.comms import launch_config
-from codex_stats.canvas.inspector import messages
+from codex_stats.canvas.inspector import database_messages, messages
 from codex_stats.canvas.monitor import LiveIndex, SourceWatcher
 from codex_stats.canvas.rollout import Rollout
 from codex_stats.canvas.server import CanvasServer, _layout
@@ -59,6 +60,52 @@ class LiveTests(unittest.TestCase):
         db.execute("PRAGMA journal_mode=WAL")
         return db
 
+    def test_database_conversation_filters_and_pagination(self):
+        path = self.home / "opencode.db"
+        db = self.database(path)
+        db.execute("CREATE TABLE message(id,session_id,data,time_created)")
+        db.execute("CREATE TABLE part(id,session_id,message_id,data,time_created)")
+        db.execute("INSERT INTO message VALUES (1,'a',?,1)", (json.dumps({"role": "assistant"}),))
+        for session, kind, synthetic in [
+            ("a", "text", False),
+            ("a", "reasoning", False),
+            ("a", "text", True),
+            ("b", "text", False),
+        ]:
+            data = json.dumps(dict(type=kind, synthetic=synthetic, text="hello"))
+            db.execute("INSERT INTO part VALUES (1,?,1,?,1)", (session, data))
+        db.execute("CREATE TABLE messages(id,session_id,role,content,timestamp)")
+        db.executemany("INSERT INTO messages VALUES (?,'a','user',?,1)", [(i, str(i)) for i in range(32)])
+        db.execute("INSERT INTO messages VALUES (33,'a','tool','hidden',1)")
+        db.commit()
+        self.assertEqual(database_messages("opencode", path, "a")["messages"], [{"role": "assistant", "text": "hello"}])
+        page = database_messages("hermes", path, "a")
+        self.assertEqual(page["before"], 2)
+        self.assertEqual(page["messages"][-1]["text"], "31")
+        older = database_messages("hermes", path, "a", page["before"])
+        self.assertEqual([m["text"] for m in older["messages"]], ["0", "1"])
+
+    @unittest.skipUnless(os.name == "posix", "Unix socket")
+    def test_workspace_reconnection(self):
+        server = CanvasServer(self.paths, "workspace", canvas_first=True)
+        self.addCleanup(server.server_close)
+        with service.listener(self.paths) as listener:
+            thread = threading.Thread(target=server.run, args=(0.8, listener), daemon=True)
+            thread.start()
+            first, second = service.reconnect(self.paths), service.reconnect(self.paths)
+            self.assertNotEqual(first, second)
+            for url, status in [(first, 200), (first, 403), (second, 200)]:
+                self.assertTrue(url.startswith(server.origin + "/#"))
+                conn = HTTPConnection("127.0.0.1", server.server_port, timeout=3)
+                try:
+                    conn.request("POST", "/session", url.split("#")[1], {"Origin": server.origin})
+                    self.assertEqual(conn.getresponse().status, status)
+                finally:
+                    conn.close()
+            thread.join(5)
+            self.assertFalse(thread.is_alive())
+        self.assertIsNone(service.reconnect(self.paths))
+
     def test_sqlite_wal_discovery_and_updates(self):
         db = self.database(self.home / "opencode.db")
         db.execute("""CREATE TABLE session(id, directory, model, cost, tokens_input, tokens_output,
@@ -79,6 +126,24 @@ class LiveTests(unittest.TestCase):
         db.execute("INSERT INTO message VALUES ('b', ?)", (json.dumps({"role": "user"}),))
         db.commit()
         self.assertEqual(watcher.poll()["opencode:b"]["requests"], 1)
+        db.execute("ALTER TABLE message ADD COLUMN id")
+        db.execute("ALTER TABLE message ADD COLUMN time_created")
+        db.execute("ALTER TABLE session ADD COLUMN time_archived")
+        stamp = int(self.now.timestamp() * 1000)
+        db.execute("INSERT INTO message VALUES ('a', ?, '1', ?)", (json.dumps({"role": "assistant"}), stamp))
+        db.commit()
+        self.assertEqual(watcher.poll()["opencode:a"]["status"]["state"], "working")
+        for finish, expected in [("tool-calls", "working"), ("stop", "done")]:
+            payload = dict(role="assistant", finish=finish, time={"completed": stamp})
+            db.execute("UPDATE message SET data=? WHERE id='1'", (json.dumps(payload),))
+            db.commit()
+            self.assertEqual(watcher.poll()["opencode:a"]["status"]["state"], expected)
+        db.execute("INSERT INTO message VALUES ('a', ?, '2', ?)", (json.dumps({"role": "user"}), stamp + 1))
+        db.commit()
+        self.assertEqual(watcher.poll()["opencode:a"]["status"]["reason"], "user_message")
+        db.execute("UPDATE session SET time_archived=? WHERE id='a'", (stamp + 2,))
+        db.commit()
+        self.assertIsNotNone(watcher.poll()["opencode:a"]["ended_at"])
         db.execute("DELETE FROM session WHERE id = 'b'")
         db.commit()
         self.assertNotIn("opencode:b", watcher.poll())
@@ -95,6 +160,16 @@ class LiveTests(unittest.TestCase):
         db.execute("UPDATE sessions SET input_tokens=120")
         db.commit()
         self.assertEqual(watcher.poll()["hermes:c"]["total_tokens"], 120)
+        db.execute("CREATE TABLE messages(id, session_id, timestamp, role, tool_calls, finish_reason)")
+        db.execute("INSERT INTO messages VALUES (1,'c',?,'assistant','[{}]','tool_calls')", (self.now.timestamp(),))
+        db.commit()
+        self.assertEqual(watcher.poll()["hermes:c"]["status"]["state"], "working")
+        db.execute("INSERT INTO messages VALUES (2,'c',?,'assistant',NULL,'stop')", (self.now.timestamp(),))
+        db.commit()
+        self.assertEqual(watcher.poll()["hermes:c"]["status"]["reason"], "turn_completed")
+        db.execute("UPDATE sessions SET ended_at=?", (self.now.timestamp(),))
+        db.commit()
+        self.assertEqual(watcher.poll()["hermes:c"]["status"]["reason"], "session_ended")
 
     def test_claude_nested_child_question_and_reply(self):
         folder = self.home / "claude/app/main/subagents"
@@ -174,6 +249,13 @@ class LiveTests(unittest.TestCase):
         watcher = self.watcher("codex")
         event = {"timestamp": self.now.isoformat(), "type": "event_msg", "payload": {"type": "task_started"}}
         path.write_text("broken\n" + json.dumps(event) + "\n")
+        self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "working")
+        db.execute("ALTER TABLE threads ADD COLUMN archived INTEGER DEFAULT 0")
+        db.execute("UPDATE threads SET archived=1")
+        db.commit()
+        self.assertEqual(watcher.poll()["codex:abc"]["status"]["reason"], "session_ended")
+        db.execute("UPDATE threads SET archived=0")
+        db.commit()
         self.assertEqual(watcher.poll()["codex:abc"]["status"]["state"], "working")
         detail = watcher.records["abc"]
         status = infer_canvas_status(detail, activity_at=None, live_at=self.now + timedelta(minutes=3))
@@ -306,6 +388,116 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(data["upsert"], [{"id": "new"}])
         self.assertEqual(index.changes({}, -1)[2]["reset"], ["codex"])
 
+    def test_task_team_handoffs_room_storage_and_review(self):
+        registry = Terminals(LiveIndex(self.paths))
+        request = registry.request
+        key = request(dict(action="task-save", brief="Build task"))["id"]
+        config = [
+            dict(agent="claude", role="API"),
+            dict(agent="opencode", role="UI"),
+            dict(agent="codex", role="Check"),
+        ]
+        prompts = []
+
+        def spawn(agent, directory, *args, brief, **kwargs):
+            number = str(len(prompts))
+            prompts.append(brief)
+            terminal = Mock(token=number, session=None, connected=True)
+            terminal.process.poll.return_value = None
+            terminal.info = dict(id=number, name=agent, label=agent, directory=directory, project="test")
+            return terminal
+
+        def handoff(token, **args):
+            return registry.rooms.rpc(
+                token, dict(method="tools/call", params=dict(name="task_handoff", arguments=args))
+            )["result"]
+
+        with patch("codex_stats.canvas.terminals.Terminal", side_effect=spawn):
+            request(
+                dict(
+                    action="start",
+                    task=key,
+                    brief="Build task",
+                    name="codex",
+                    directory=str(self.home),
+                    model="",
+                    team=config,
+                )
+            )
+            room = request(dict(action="tasks"))[0]["team"]["room"]
+            self.assertEqual(len(prompts), 1)
+            self.assertTrue(handoff("0", summary="Missing assignment")["isError"])
+            request(dict(action="comms", op="pause", room=room))
+            self.assertTrue(handoff("0", summary="Plan", assignments='["a","b"]')["isError"])
+            request(dict(action="comms", op="pause", room=room))
+            self.assertNotIn("isError", handoff("0", summary="Plan", assignments='["Write API","Write UI"]'))
+            self.assertIn("Write API", prompts[1])
+            self.assertIn("Write UI", prompts[2])
+            self.assertTrue(handoff("0", summary="Duplicate")["isError"])
+            self.assertNotIn("isError", handoff("1", summary="API finished"))
+            self.assertEqual(len(prompts), 3)
+            self.assertNotIn("isError", handoff("2", summary="UI finished"))
+            self.assertIn("API finished", prompts[3])
+            self.assertIn("UI finished", prompts[3])
+            self.assertNotIn("isError", handoff("3", summary="Approved"))
+            self.assertTrue(all(s["state"] == "complete" for s in request(dict(action="tasks"))[0]["team"]["slots"]))
+            self.assertEqual(len(prompts), 4)
+            with patch("codex_stats.canvas.terminals.Terminal", side_effect=ValueError("Unavailable")):
+                request(dict(action="task-add", id=key, role="Docs", agent="claude"))
+            self.assertEqual(request(dict(action="tasks"))[0]["team"]["slots"][-1]["error"], "Unavailable")
+            request(dict(action="task-retry", id=key))
+            request(dict(action="task-retry", id=key))
+            self.assertEqual(len(prompts), 5)
+            self.assertIn("Approved", prompts[-1])
+            for terminal in registry.items.values():
+                terminal.info["started"] = self.now.isoformat()
+            registry.index.rows["codex"] = {
+                name: dict(id=name, project_key="test", is_subagent=False, created_at=self.now.isoformat(), title=title)
+                for name, title in (("codex:lead", prompts[0]), ("codex:review", prompts[3]), ("codex:other", "Other"))
+            }
+            registry.link_sessions()
+            self.assertEqual(registry.items["0"].session, "codex:lead")
+            self.assertEqual(registry.items["3"].session, "codex:review")
+            request(dict(action="comms", op="send", room=room, text="Hello team"))
+        restored = Terminals(LiveIndex(self.paths))
+        self.assertEqual(restored.rooms.rooms[room]["messages"][-1]["text"], "Hello team")
+        self.assertFalse(restored.items)
+
+    def test_workspace_backlog_launch_and_archive(self):
+        registry = Terminals(LiveIndex(self.paths))
+        request = registry.request
+        for brief in ("   ", "a" * 8001, "bad\0text"):
+            with self.assertRaises(ValueError):
+                request(dict(action="task-save", brief=brief))
+        key = request(dict(action="task-save", brief="Initial"))["id"]
+        request(dict(action="task-save", id=key, brief="Updated"))
+        start = dict(action="start", task=key, name="codex", directory=str(self.home), model="", brief="Initial")
+        with patch("codex_stats.canvas.terminals.Terminal") as launch:
+            with self.assertRaises(ValueError):
+                request(start)
+            launch.assert_not_called()
+            start["brief"] = "Updated"
+            launch.side_effect = ValueError("Offline")
+            with self.assertRaises(ValueError):
+                request(start)
+            self.assertIsNone(request(dict(action="tasks"))[0]["terminal"])
+            launch.side_effect = None
+            launch.return_value.info = dict(id="term", directory=str(self.home), project="project")
+            launch.return_value.session = "codex:fixture"
+            request(start)
+            self.assertEqual(launch.call_args.kwargs["brief"], "Updated")
+            with self.assertRaises(ValueError):
+                request(start)
+            self.assertEqual(launch.call_count, 2)
+        with self.assertRaises(ValueError):
+            request(dict(action="task-delete", id=key))
+        request(dict(action="task-done", id=key, done=True))
+        saved = Terminals(LiveIndex(self.paths)).request(dict(action="tasks"))[0]
+        self.assertEqual(saved["session"], "codex:fixture")
+        self.assertTrue(saved["done"])
+        request(dict(action="task-delete", id=key))
+        self.assertEqual(request(dict(action="tasks")), [])
+
     @unittest.skipUnless(os.name == "posix", "PTY terminals require POSIX")
     def test_terminal_lifecycle_and_session_binding(self):
         index = LiveIndex(self.paths)
@@ -337,6 +529,9 @@ class LiveTests(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(current["session"], "codex:live")
         self.assertEqual(current["cols"], 80)
+        for text, cursor in [("bad\rinput", current["cursor"]), ("late", current["cursor"] + 1)]:
+            with self.assertRaises(ValueError):
+                terminals.request(dict(action="follow-up", id=info["id"], text=text, cursor=cursor))
         terminals.request(dict(action="end", id=info["id"]))
         self.assertEqual(terminals.request(poll), [])
 

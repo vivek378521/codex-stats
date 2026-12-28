@@ -1063,6 +1063,8 @@ def _ingest_hermes(state_db: Path, *, live: bool = False) -> list[SessionDetails
                 tool_calls=tuple(tool_calls.get(row["id"], ())),
                 compression_ineffective_count=_as_int(row["compression_ineffective_count"]) or None,
                 title=row["title"] or row["display_name"] or first_titles.get(row["id"]),
+                last_turn_event="session_ended" if live and row["ended_at"] else None,
+                last_turn_at=ended if live and row["ended_at"] else None,
             )
         )
     return details

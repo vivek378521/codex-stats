@@ -29,6 +29,8 @@ try {
   await page.waitForURL("**/dashboard-*/", {waitUntil:"domcontentloaded"});
   assert(!page.url().includes("#"));
   assert.equal(await page.locator("body").getAttribute("data-view"), "canvas");
+  await page.locator(".task-board").waitFor();
+  await page.locator(".agent-modes").getByText("Canvas").click();
   await page.locator(".mode-live").waitFor();
   await page.getByText("Watching for local activity").waitFor();
   const follow = page.getByRole("button", {name:"Follow",exact:true});
@@ -162,6 +164,31 @@ try {
   await page.keyboard.press("End");
   assert.equal(await slider.inputValue(),await slider.getAttribute("max"));
   await page.keyboard.press("Escape");
+  await page.locator(".agent-modes").getByText("Board").click();
+  const workingLane = page.locator(".task-columns section").nth(1);
+  const thread = workingLane.locator(".board-conversation").filter({hasText:"Codex session parent"});
+  const recentThread = page.locator(".task-columns section").nth(4).locator(".board-conversation").filter({hasText:"Codex session parent"});
+  await thread.locator(".conversation-state").filter({hasText:"Ready for follow-up"}).waitFor();
+  assert.equal(await thread.getAttribute("data-active"), "false");
+  await thread.getByText("1 subagent").waitFor();
+  await thread.getByText("Mark done").click();
+  await thread.waitFor({state:"detached"});
+  await page.getByText("Done · 1").waitFor();
+  await measure("follow-up", () => appendFileSync(path, line({type:"task_started",turn_id:"second"}) +
+    line({type:"user_message",message:"Please keep going",turn_id:"second"})),
+    () => thread.locator(".conversation-state").filter({hasText:"Working"}).waitFor());
+  assert.equal(await thread.count(),1);
+  appendFileSync(path, line({type:"task_complete",turn_id:"second"}));
+  await thread.locator(".conversation-state").filter({hasText:"Ready for follow-up"}).waitFor();
+  assert.equal(await recentThread.count(),0);
+  const timeout = page.getByLabel("Follow-up window");
+  await timeout.selectOption("0");
+  await recentThread.locator(".conversation-state").filter({hasText:"Turn complete"}).waitFor();
+  assert.equal(await thread.count(),0);
+  await page.getByText("Done · 0").waitFor();
+  await timeout.selectOption("10");
+  await thread.locator(".conversation-state").filter({hasText:"Ready for follow-up"}).waitFor();
+  await page.locator(".agent-modes").getByText("Canvas").click();
   const newLog = join(home, ".codex/new.jsonl");
   writeFileSync(newLog, line({source:{subagent:{thread_spawn:{parent_thread_id:"parent"}}}}, "session_meta")
     + line({type:"task_started", turn_id:"new"}));
@@ -202,11 +229,27 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   await page.locator("#findings table").waitFor();
   const directHome = join(home, "direct");
   mkdirSync(directHome);
+  const git = (...args) => execFileSync("git",args,{cwd:directHome});
+  git("init","-q");
+  writeFileSync(join(directHome,"sample.txt"),"before\n");
+  git("add","sample.txt");
+  git("-c","user.name=Fixture","-c","user.email=fixture@example.invalid","-c","commit.gpgSign=false","commit","-qm","Fixture");
+  writeFileSync(join(directHome,"sample.txt"),"after\n");
   const bin = join(directHome, ".local/bin");
   mkdirSync(bin, {recursive:true});
   writeFileSync(join(bin, "codex"), `#!/bin/sh
 if [ "$1" = login ]; then exit 0; fi
+case "$*" in
+  *"Quick fixture"*)
+    echo "Task completed"
+    read answer
+    echo "$answer" > quick-answer
+    echo "Permission requested [y/n]"
+    read finish
+    exit 0;;
+esac
 test -t 0 && test -t 1 && test "$2" = sample-model || exit 1
+if [ "$3" = "--" ] && [ "$4" != "Check the build" ]; then exit 3; fi
 /bin/stty size < /dev/tty || exit 2
 echo "Permission requested [y/n]"
 read answer
@@ -215,13 +258,55 @@ if [ "$answer" = y ]; then echo "Task completed"; fi
 read finish
 `, {mode:0o755});
   const direct = execFileSync(python, [fixture], { cwd: directHome, encoding: "utf8" }).trim().split("\n").at(-1);
-  const canvas = await browser.newPage();
+  const context = await browser.newContext();
+  let canvas = await context.newPage();
   canvas.on("pageerror", error => errors.push(error.message));
   await canvas.goto(direct, {waitUntil: "domcontentloaded"});
-  await canvas.locator(".mode-live").waitFor({ timeout: 6000 });
+  await canvas.locator(".task-board").waitFor({ timeout: 6000 });
   assert.equal(await canvas.locator("body").getAttribute("data-view"), "canvas");
   canvas.setDefaultTimeout(8000);
-  await canvas.getByText("＋ New agent").click();
+  await canvas.getByLabel("Quick harness").selectOption("codex");
+  await canvas.getByLabel("Quick project directory").fill(directHome);
+  await canvas.getByLabel("Quick task",{exact:true}).fill("Quick fixture");
+  await canvas.getByLabel("Quick task",{exact:true}).press("Enter");
+  await canvas.locator(".task-workspace").getByText("Quick fixture",{exact:true}).first().waitFor();
+  await canvas.getByLabel("Follow-up",{exact:true}).fill("Check again");
+  await canvas.getByText("Send ↵",{exact:true}).click();
+  await canvas.getByText("Open terminal to respond ↗").waitFor();
+  assert.equal(readFileSync(join(directHome,"quick-answer"),"utf8").trim(),"Check again");
+  await canvas.locator(".task-workspace").getByText("Terminal ↗",{exact:true}).click();
+  await canvas.locator(".agent-window:visible").waitFor();
+  const firstTerm = await canvas.getByLabel("Find terminal").locator("option").last().getAttribute("value");
+  await canvas.close();
+  const again = execFileSync(python,["-c",`
+from unittest.mock import patch
+import os,sys
+from pathlib import Path
+sys.path.insert(0,str(Path(sys.argv[1]).resolve().parents[3]/"src"))
+from codex_stats.cli import main
+with patch.dict(os.environ, {"HOME":os.getcwd(),"CODEX_STATS_DISABLE_LEADERBOARD":"1"},clear=True),patch("webbrowser.open",return_value=True) as browser:
+    assert main(["--browser"])==0
+    print(browser.call_args.args[0])
+`,fixture],{cwd:directHome,encoding:"utf8"}).trim().split("\n").at(-1);
+  assert.equal(new URL(again).origin,new URL(direct).origin);
+  assert.notEqual(again,direct);
+  canvas=await context.newPage();
+  canvas.setDefaultTimeout(8000);
+  canvas.on("pageerror", error=>errors.push(error.message));
+  await canvas.goto(again,{waitUntil:"domcontentloaded"});
+  await canvas.locator(".agent-window:visible").waitFor();
+  assert.equal(await canvas.getByLabel("Find terminal").locator("option").last().getAttribute("value"),firstTerm);
+  await canvas.locator(".task-workspace").waitFor();
+  canvas.once("dialog",d=>d.accept());
+  await canvas.getByText("End session",{exact:true}).click();
+  await canvas.locator(".agent-window:visible").waitFor({state:"detached"});
+  await canvas.getByText("← Board").click();
+  await canvas.getByText("＋ New task").click();
+  await canvas.getByLabel("Task instructions").fill("Check the build");
+  await canvas.getByText("Add to backlog").click();
+  await canvas.locator(".task-title").getByText("Check the build").waitFor();
+  await canvas.reload();
+  await canvas.getByText("Start ↗").click();
   await canvas.getByText("Browse folders").click();
   await canvas.getByText("Use this folder").click();
   await canvas.getByLabel("Model ID").fill("sample-model");
@@ -229,6 +314,18 @@ read finish
   await canvas.getByText("Launch agent ↗").click();
   await canvas.locator(".agent-screen .xterm").waitFor();
   await canvas.getByTitle("Minimize to card").click();
+  await canvas.locator(".task-columns section").filter({hasText:"Needs me"}).getByText("Check the build").waitFor();
+  await canvas.locator(".task-title").getByText("Check the build").click();
+  await canvas.locator(".workspace-content .added").filter({hasText:"+after"}).waitFor();
+  await canvas.getByText("Task details",{exact:true}).click();
+  await canvas.locator("dialog .added").filter({hasText:"+after"}).waitFor();
+  await canvas.getByText("Mark done").click();
+  await canvas.getByText("Done · 1").click();
+  await canvas.locator(".task-title").getByText("Check the build").click();
+  await canvas.getByText("Task details",{exact:true}).click();
+  await canvas.getByText("Reopen",{exact:true}).click();
+  await canvas.getByText("Back to board").click();
+  await canvas.locator(".agent-modes").getByText("Canvas").click();
   await canvas.locator(".session-card.status-waiting .terminal-open").waitFor();
   const play = canvas.getByRole("button", {name:"Open running terminal for direct"});
   await canvas.locator(".session-card").filter({has:play}).locator(".session-inspect").click();
@@ -286,6 +383,31 @@ with sqlite3.connect(".codex/state_5.sqlite") as db:
   await canvas.locator(".agent-window:visible").getByTitle("Minimize to card").click();
   await canvas.locator(".comms-frame").getByText(/2 members/).click();
   await canvas.locator(".comms-log").getByText("Split the fixture review").waitFor();
+  assert.deepEqual(errors, []);
+  await canvas.keyboard.press("Escape");
+  await canvas.locator(".agent-modes").getByText("Board").click();
+  await canvas.getByText("＋ New task").click();
+  await canvas.getByLabel("Task instructions").fill("Implement team fixture");
+  await canvas.getByText("Save & launch ↗").click();
+  await canvas.getByLabel("Model ID").fill("sample-model");
+  await canvas.locator(".team-switch").getByText("Team").click();
+  await canvas.locator(".team-setup").getByText("Debug",{exact:true}).click();
+  assert(await canvas.getByLabel("Create Git worktree").isChecked());
+  await canvas.getByText("Launch lead ↗").click();
+  await canvas.locator(".agent-window:visible").getByTitle("Minimize to card").click();
+  await canvas.locator(".task-title").getByText("Implement team fixture").click();
+  await canvas.getByText("Clean working tree").waitFor();
+  await canvas.locator(".workspace-side").getByText("Team",{exact:true}).click();
+  await canvas.getByText(/Isolated branch/).waitFor();
+  await canvas.getByLabel("Message team").fill("Fixture team check");
+  await canvas.locator(".task-team").getByText("Send",{exact:true}).click();
+  await canvas.locator(".task-log").getByText(/Fixture team check/).waitFor();
+  await canvas.getByText("Manual handoff").click();
+  await canvas.getByLabel("Handoff summary").fill("Plan ready");
+  await canvas.getByLabel("Investigate and fix assignment").fill("Find the defect");
+  await canvas.getByLabel("Regression tests assignment").fill("Test coverage");
+  await canvas.getByText("Complete role").click();
+  await canvas.locator(".task-team").getByText("Find the defect",{exact:true}).waitFor();
   assert.deepEqual(errors, []);
   console.log("Measured live updates (ms)", latencies);
 } finally {

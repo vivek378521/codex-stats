@@ -23,6 +23,23 @@ from codex_stats.protocol import protocol_action
 
 
 class CliTestCase(unittest.TestCase):
+    def test_windows_bundle_launch_without_stdin(self):
+        from codex_stats.desktop import launch_window
+
+        def spawn(args, **options):
+            self.assertNotIn(target, args)
+            self.assertEqual(options["env"]["CODEX_STATS_WINDOW_TARGET"], target)
+            Path(options["env"]["CODEX_STATS_WINDOW_READY"]).touch()
+            return mock.Mock(stdin=None)
+
+        target = "http://127.0.0.1:1234/#private"
+        with (
+            mock.patch.object(sys, "platform", "win32"),
+            mock.patch.object(sys, "frozen", True, create=True),
+            mock.patch("codex_stats.desktop.subprocess.Popen", side_effect=spawn),
+        ):
+            launch_window(target)
+
     def test_parser_exposes_helper_options(self) -> None:
         parser = build_parser()
         self.assertEqual(
@@ -161,6 +178,32 @@ class CliTestCase(unittest.TestCase):
             _open_report_in_browser(Path("/tmp/dashboard.html"))
         open_mock.assert_called_once()
 
+    def test_default_opens_detached_workspace_without_browser(self) -> None:
+        url = "http://127.0.0.1:3333/#one-time"
+        with (
+            mock.patch("codex_stats.cli.Paths.discover"),
+            mock.patch("codex_stats.cli._build_dashboard"),
+            mock.patch("codex_stats.cli._start_leaderboard", return_value=None),
+            mock.patch("codex_stats.cli.format_dashboard_html", return_value=""),
+            mock.patch("codex_stats.cli._write_dashboard_output", return_value=Path("/tmp/dashboard.html")),
+            mock.patch("codex_stats.canvas.server.launch", return_value=url),
+            mock.patch("codex_stats.cli.launch_window") as window,
+            mock.patch("codex_stats.cli.webbrowser.open") as browser,
+            contextlib.redirect_stdout(io.StringIO()) as stdout,
+        ):
+            self.assertEqual(main([]), 0)
+            window.assert_called_once_with(url)
+            self.assertEqual(main(["--new-agent"]), 0)
+            window.assert_called_with(url.replace("/#", "/?launch#"))
+            self.assertEqual(main(["--snapshot"]), 0)
+            window.assert_called_with(Path("/tmp/dashboard.html"))
+            window.side_effect = OSError("No display")
+            self.assertEqual(main([]), 1)
+            browser.assert_not_called()
+            self.assertNotIn("one-time", stdout.getvalue())
+            self.assertEqual(main(["--browser"]), 0)
+            browser.assert_called_once_with(url)
+
     def test_main_builds_and_opens_dashboard(self) -> None:
         stdout = io.StringIO()
         # Keep this test focused on the dashboard flow by disabling the submit
@@ -172,7 +215,7 @@ class CliTestCase(unittest.TestCase):
         ) as build_mock, mock.patch(
             "codex_stats.cli.LeaderboardConfig.from_env", return_value=None
         ), contextlib.redirect_stdout(stdout):
-            exit_code = main(["--snapshot"])
+            exit_code = main(["--browser", "--snapshot"])
         self.assertEqual(exit_code, 0)
         build_mock.assert_called_once()
         discover.assert_called_once()

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-stats"
-version = "1.39.3"
-description = "Local-first usage dashboard and leaderboard for AI coding agent sessions: tokens, cost and activity across Codex, OpenCode, Claude Code, Hermes and DeepSeek Harness, read straight from the databases those tools already keep on your machine."
+version = "1.40.0"
+description = "Local desktop workspace for coding agents. Plan tasks, review changes and track sessions, tokens and costs across Codex, Claude Code, OpenCode, Hermes and DeepSeek Harness."
 readme = "README.md"
 requires-python = ">=3.11"
 # dsh writes its session logs zstd-compressed by default. Python 3.14 ships
@@ -13,6 +13,8 @@ requires-python = ">=3.11"
 # package or every compressed dsh session is silently skipped.
 dependencies = [
   "websockets>=15,<17",
+  "pywebview>=6.2.1,<7; sys_platform != 'linux'",
+  "pywebview[pyside6]>=6.2.1,<7; sys_platform == 'linux'",
   "zstandard>=0.22; python_version < '3.14'",
 ]
 # SPDX form (PEP 639). The License classifier is deliberately absent: setuptools

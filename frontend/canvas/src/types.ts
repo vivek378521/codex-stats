@@ -9,6 +9,8 @@ export interface CanvasStatus {
 }
 
 export interface CanvasSession {
+  terminalId?: string;
+  terminalCursor?: number;
   pendingUsage?: boolean;
   openTerminal?: () => void;
   id: string;

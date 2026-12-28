@@ -52,6 +52,10 @@ def _report_crash(error: BaseException) -> Path:
 
 def main() -> int:
     try:
+        if sys.argv[1:] == ["--workspace-window"] and "CODEX_STATS_WINDOW_READY" in os.environ:
+            from codex_stats.desktop import worker
+
+            return worker()
         if sys.argv[1:] == ["--canvas-worker"] and "CODEX_STATS_READY" in os.environ:
             from codex_stats.canvas.server import worker
 

@@ -7,6 +7,8 @@ import json
 import math
 import os
 import secrets
+import select
+import socket
 import subprocess
 import sys
 import tempfile
@@ -21,7 +23,8 @@ from ..config import Paths
 from ..dsh_ingest import dsh_sessions_dir
 from ..leaderboard import LeaderboardSubmitServer
 from ..sources import _claude_projects_dir
-from .inspector import messages
+from . import service
+from .inspector import database_messages, messages
 from .monitor import LiveIndex, Rows
 from .terminals import Terminals
 
@@ -51,6 +54,10 @@ def _preferences(body: bytes) -> dict[str, str]:
         "codex-stats-theme",
         "summary-layout",
         "agent.presets",
+        "workspace.teams",
+        "workspace.dismissed",
+        "workspace.followUp",
+        "workspace.quick",
         "stats.names",
     }
     data = json.loads(body)
@@ -108,7 +115,7 @@ class CanvasServer(ThreadingHTTPServer):
         self.preferences = paths.dashboard_file.with_name("preferences.json")
         self.layout = paths.dashboard_file.with_name("canvas-layout.json")
         self.prefix = f"/dashboard-{secrets.token_hex(8)}/"
-        self.launch_key = secrets.token_urlsafe(32).encode()
+        self.keys: dict[bytes, float] = {}
         self.cookie = f"canvas={secrets.token_urlsafe(32)}"
         self.page = page
         if canvas_first:
@@ -121,14 +128,36 @@ class CanvasServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", 0), Handler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
         self.terminals.endpoint = self.origin + "/comms-mcp"
+        self.launch_key = self.issue_key()
         self.url = self.origin + "/#" + self.launch_key.decode()
 
-    def run(self, idle: float = IDLE_SECONDS) -> None:
+    def issue_key(self) -> bytes:
+        with self.index.condition:
+            self.last_seen = time.monotonic()
+            self.keys = {key: expires for key, expires in self.keys.items() if expires > self.last_seen}
+            if len(self.keys) >= 32:
+                self.keys.pop(next(iter(self.keys)))
+            key = secrets.token_urlsafe(32).encode()
+            self.keys[key] = self.last_seen + 60
+            return key
+
+    def run(self, idle: float = IDLE_SECONDS, listener: socket.socket | None = None) -> None:
         self.timeout = min(1, idle)
         self.index.start()
         try:
             while time.monotonic() - self.last_seen < idle or self.terminals.running():
-                self.handle_request()
+                if listener is None:
+                    self.handle_request()
+                    continue
+                ready, _, _ = select.select([self.socket, listener], [], [], self.timeout)
+                if listener in ready:
+                    with listener.accept()[0] as client:
+                        try:
+                            client.sendall(self.origin.encode() + b"/#" + self.issue_key() + b"\n")
+                        except OSError:
+                            pass
+                if self.socket in ready:
+                    self.handle_request()
         finally:
             self.terminals.close()
             self.index.stop.set()
@@ -286,10 +315,9 @@ class Handler(BaseHTTPRequestHandler):
         self.connection.settimeout(3)
         key = self.rfile.read(43)
         with self.server.index.condition:
-            if not key or not secrets.compare_digest(self.server.launch_key, key):
+            if self.server.keys.pop(key, 0) <= time.monotonic():
                 self.send_error(403)
                 return
-            self.server.launch_key = b""
         body = _json({"path": self.server.prefix})
         self.send_response(200)
         self.send_header("Set-Cookie", f"{self.server.cookie}; Path={self.server.prefix}; HttpOnly; SameSite=Strict")
@@ -337,12 +365,15 @@ class Handler(BaseHTTPRequestHandler):
                 source = key.partition(":")[0]
                 with self.server.index.condition:
                     path = self.server.index.locations[source][key]
+                before = int(params["before"][0]) if "before" in params else None
+                if source in ("opencode", "hermes"):
+                    self._send(_json(database_messages(source, path, key.partition(":")[2], before)))
+                    return
                 root = {
                     "codex": self.server.index.paths.codex_home,
                     "claude": _claude_projects_dir(),
                     "dsh": dsh_sessions_dir(),
                 }[source]
-                before = int(params["before"][0]) if "before" in params else None
                 self._send(_json(messages(source, path, root, before)))
             except (KeyError, OSError, ValueError):
                 self.send_error(404)
@@ -397,7 +428,12 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def launch(paths: Paths, *, canvas_first: bool) -> str | None:
-    """Start a clean interpreter, including on platforms without fork."""
+    """Concurrent launches share a single local terminal registry."""
+    with service.startup(paths):
+        return service.reconnect(paths) or _spawn(paths, canvas_first)
+
+
+def _spawn(paths: Paths, canvas_first: bool) -> str | None:
     with tempfile.TemporaryDirectory(prefix="codex-stats-") as tmp:
         ready = Path(tmp) / "ready"
         env = os.environ.copy()
@@ -435,10 +471,11 @@ def worker() -> int:
     ready = Path(os.environ.pop("CODEX_STATS_READY"))
     page = paths.dashboard_file.read_text(encoding="utf-8")
     server = CanvasServer(paths, page, canvas_first=os.environ.pop("CODEX_STATS_CANVAS_FIRST") == "1")
-    pending = ready.with_suffix(".tmp")
-    pending.write_text(server.url, encoding="ascii")
-    pending.replace(ready)
-    server.run()
+    with service.listener(paths) as sock:
+        pending = ready.with_suffix(".tmp")
+        pending.write_text(server.url, encoding="ascii")
+        pending.replace(ready)
+        server.run(listener=sock)
     return 0
 
 

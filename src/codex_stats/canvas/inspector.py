@@ -67,3 +67,49 @@ def messages(source: str, path: Path, root: Path, before: int | None = None) -> 
                 page.append({"role": role, "text": text.strip()[:4000]})
                 count += 1
     return {"messages": list(page), "before": count - len(page) or None}
+
+
+def database_messages(source: str, path: Path, session: str, before: int | None = None) -> dict[str, Any]:
+    """Load only selected visible user/assistant text from the indexed database."""
+    import sqlite3
+    from contextlib import closing
+
+    if source == "opencode":
+        query = """
+            SELECT json_extract(m.data, '$.role'), json_extract(p.data, '$.text')
+            FROM message m JOIN part p ON p.message_id=m.id AND p.session_id=m.session_id
+            WHERE m.session_id=? AND json_valid(m.data) AND json_valid(p.data)
+              AND json_extract(m.data,'$.role') IN ('user','assistant')
+              AND json_extract(p.data,'$.type')='text'
+              AND coalesce(json_extract(p.data,'$.synthetic'),0)=0
+              AND coalesce(json_extract(p.data,'$.ignored'),0)=0
+            ORDER BY m.time_created, m.id, p.time_created, p.id
+        """
+    elif source == "hermes":
+        query = """SELECT role, content FROM messages
+                   WHERE session_id=? AND role IN ('user','assistant')
+                   ORDER BY timestamp,id"""
+    else:
+        raise ValueError("Unsupported conversation")
+    page: deque[dict[str, str]] = deque(maxlen=30)
+    count = 0
+    try:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.3)) as db:
+            for role, content in db.execute(query, (session,)):
+                if before is not None and count >= before:
+                    break
+                if not isinstance(content, str) or not content.strip():
+                    continue
+                if source == "hermes" and content.lstrip().startswith("["):
+                    try:
+                        blocks = json.loads(content)
+                        if isinstance(blocks, list):
+                            content = _text(blocks)
+                    except ValueError:
+                        pass
+                if content.strip():
+                    page.append({"role": role, "text": content.strip()[:4000]})
+                    count += 1
+    except sqlite3.Error as exc:
+        raise ValueError("Unavailable transcript") from exc
+    return {"messages": list(page), "before": count - len(page) or None}

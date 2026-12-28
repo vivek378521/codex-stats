@@ -25,6 +25,7 @@ from ..sources import (
     _parse_claude_session,
 )
 from .rollout import Rollout
+from .signals import _time, message_signals
 from .snapshot import _session_snapshot, session_entries
 
 INTERVAL = 0.4
@@ -49,16 +50,19 @@ def _database(source: str, path: Path) -> list[SessionDetails]:
         columns = {row[1] for row in db.execute(f"PRAGMA table_info({table})")}
         if not columns:
             raise sqlite3.DatabaseError("Missing session table")
-        parents = {}
-        if source == "opencode" and "parent_id" in columns:
-            parents = dict(db.execute("SELECT id, parent_id FROM session WHERE parent_id IS NOT NULL"))
-    if source == "opencode":
-        rows = _ingest_opencode(path, live=True)
-        return [
-            replace(row, parent_session_id=parents.get(row.session.session_id, row.parent_session_id))
-            for row in rows
-        ]
-    return _ingest_hermes(path, live=True)
+        signals = message_signals(db, source)
+        if source == "opencode" and "time_archived" in columns:
+            for key, archived in db.execute("SELECT id, time_archived FROM session WHERE time_archived > 0"):
+                if at := _time(archived, 1000):
+                    signals[key] = ("session_ended", at)
+    rows = _ingest_opencode(path, live=True) if source == "opencode" else _ingest_hermes(path, live=True)
+    results = []
+    for row in rows:
+        signal = signals.get(row.session.session_id)
+        if signal and row.last_turn_event != "session_ended":
+            row = replace(row, last_turn_event=signal[0], last_turn_at=signal[1])
+        results.append(row)
+    return results
 
 
 class SourceWatcher:

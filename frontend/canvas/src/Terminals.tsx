@@ -1,3 +1,4 @@
+import { TeamSetup, type Role } from "./TeamSetup";
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -11,6 +12,7 @@ type Row = {
   session: string | null;
   project: string;
   started: string;
+  last_output: string;
   label: string;
   rows: number;
   cols: number;
@@ -69,7 +71,7 @@ function status(panel: Panel, row: Row): State {
   };
 }
 
-type Launch = { room?: string; session?: string; resume?: boolean };
+type Launch = { task?: string; brief?: string; room?: string; session?: string; resume?: boolean };
 type Preset = { name: string; directory: string; model: string };
 let pending: Launch | undefined;
 export function canResume(session?: CanvasSession) {
@@ -84,8 +86,8 @@ export function canResume(session?: CanvasSession) {
   );
 }
 
-export function requestLaunch(session = "", resume = false, room = "") {
-  pending = { session, resume, room };
+export function requestLaunch(session = "", resume = false, room = "", task?: {id:string; brief:string}) {
+  pending = { session, resume, room, task:task?.id, brief:task?.brief };
   document.querySelector<HTMLButtonElement>('[data-view-button="canvas"]')?.click();
   window.dispatchEvent(new Event("agent-launch"));
 }
@@ -122,6 +124,8 @@ function Launcher({
       setError("Browser storage unavailable.");
     }
   }
+  const [roles,setRoles] = useState<Role[]>([]);
+  const [isolate,setIsolate] = useState(false);
   const [count, setCount] = useState(1);
   const [brief, setBrief] = useState("");
   const [options, setOptions] = useState<Options>();
@@ -155,6 +159,7 @@ function Launcher({
   useEffect(() => {
     api<Options>("options", intent)
       .then((o) => {
+        if (intent.task) o.tools = o.tools.filter(t => ["codex","claude","opencode"].includes(t.name));
         setOptions(o);
         setName(intent.resume ? intent.session!.split(":")[0] : o.tools.find((t) => t.installed)?.name || "");
         setDirectory((d) => (intent.session ? o.directory : d || o.directory));
@@ -184,13 +189,14 @@ function Launcher({
             setRoom(target);
           }
           for (let i = 0; i < count; i++) {
-            const row = await api<Row>("start", { ...intent, room:target, name, directory, model:model.trim() });
+            const row = await api<Row>("start", { ...intent, room:roles.length ? "" : target, name, directory, model:model.trim(), team:roles, isolate });
             ids.push(row.id);
           }
           if (count > 1 && brief.trim()) {
             await api("comms", {op:"send", room:target, text:brief.trim()});
           }
           started(ids);
+          if (intent.task) window.dispatchEvent(new Event("tasks-updated"));
           try {
             localStorage.setItem("canvas.cwd", directory);
           } catch {
@@ -206,11 +212,15 @@ function Launcher({
       }}
     >
       <header>
-        {intent.resume ? "Resume session" : "New agent"}
+        {intent.task ? "Start task" : intent.resume ? "Resume session" : "New agent"}
         <button type="button" aria-label="Cancel" onClick={close}>
           ×
         </button>
       </header>
+      {intent.task && <div style={{overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>{intent.brief}
+        <p>Sent as a local command-line argument. Only launch trusted agents.</p>
+        {options && !name && <small>Install Codex, Claude Code or OpenCode to start a task.</small>}
+      </div>}
       {options ? (
         <>
           {intent.resume ? (
@@ -324,7 +334,9 @@ function Launcher({
               </button>
             </>
           )}
-          <label>
+          {intent.task && <TeamSetup lead={name} setLead={v=>{setName(v);setModel("");}} roles={roles} setRoles={setRoles}
+            tools={options.tools} isolate={isolate} setIsolate={setIsolate}/>}
+          {!roles.length && <label>
             Comms
             <select
               value={room}
@@ -358,8 +370,8 @@ function Launcher({
                   : "Shares activity and enables Comms tools via MCP."}
               </small>
             )}
-          </label>
-          {!intent.resume && <label>
+          </label>}
+          {!intent.resume && !intent.task && <label>
             Agents to launch
             <select value={count} disabled={busy} onChange={e => setCount(Number(e.target.value))}>
               <option value={1}>One agent</option>
@@ -379,7 +391,7 @@ function Launcher({
           </small>
           {count > 1 && rooms.some(r => r.id === room && r.paused) && <small role="alert">Resume sharing or select another room.</small>}
           <button className="launch-button" disabled={!name || busy || (count > 1 && rooms.some(r => r.id === room && r.paused))}>
-            {intent.resume ? "Resume session ↗" : count > 1 ? `Launch ${count} agents ↗` : "Launch agent ↗"}
+            {roles.length ? "Launch lead ↗" : intent.resume ? "Resume session ↗" : count > 1 ? `Launch ${count} agents ↗` : "Launch agent ↗"}
           </button>
         </>
       ) : (
@@ -473,11 +485,13 @@ function WindowPanel({
   );
 }
 
-function terminalCard(row: Row, state: State, openTerminal: () => void): CanvasSession {
+function terminalCard(row: Row, state: State, last: number, openTerminal: () => void): CanvasSession {
   const waiting = state.label === "Needs you";
   return {
     id: row.session || "terminal:" + row.id,
     openTerminal,
+    terminalId: row.id,
+    terminalCursor: row.cursor,
     pendingUsage: true,
     source: row.name,
     source_label: row.label,
@@ -494,7 +508,7 @@ function terminalCard(row: Row, state: State, openTerminal: () => void): CanvasS
         ? "done"
         : "unknown",
       reason: waiting ? "input_requested" : state.label === "Working" ? "terminal_working" : "terminal",
-      at: row.started,
+      at: last ? new Date(last).toISOString() : row.started,
       evidence: {},
     },
     model: row.model || null,
@@ -532,7 +546,16 @@ export function Terminals({
   const panels = useRef(new Map<string, Panel>());
   const [rows, setRows] = useState<Row[]>([]);
   const [states, setStates] = useState<Record<string, State>>({});
-  const [open, setOpen] = useState<string[]>([]);
+  const openKey = "workspace.terminals." + location.pathname;
+  const [open, setOpen] = useState<string[]>(()=>{
+    try {
+      const ids = JSON.parse(localStorage.getItem(openKey) || "[]");
+      return Array.isArray(ids) ? ids.filter(id=>typeof id==="string") : [];
+    } catch { return []; }
+  });
+  useEffect(()=>{
+    try { localStorage.setItem(openKey,JSON.stringify(open)); } catch { /* Storage is optional. */ }
+  },[open,openKey]);
   const [launcher, setLauncher] = useState<Launch | null>(null);
   useEffect(() => {
     if (location.search === "?launch") {
@@ -609,7 +632,7 @@ export function Terminals({
           if (row.data) {
             p.term.write(Uint8Array.from(atob(row.data), (c) => c.charCodeAt(0)));
             p.cursor = row.cursor;
-            p.last = Date.now();
+            p.last = Date.parse(row.last_output || row.started);
             row.data = "";
           }
           next[id] = status(p, row);
@@ -651,10 +674,10 @@ export function Terminals({
         if (ended.length) setOpen((ids) => ids.filter((id) => !ended.includes(id)));
         setError((old) => (old.startsWith("Terminal connection lost") ? "" : old));
         const running = list.filter((r) => r.exit === null);
-        const key = JSON.stringify(running.map((r) => [r.id, r.session, next[r.id]]));
+        const key = JSON.stringify(running.map((r) => [r.id, r.session, next[r.id], r.cursor]));
         if (signature !== key) {
           signature = key;
-          onCards(running.map((r) => terminalCard(r, next[r.id], () => show(r.id))));
+          onCards(running.map((r) => terminalCard(r, next[r.id], map.get(r.id)!.last, () => show(r.id))));
         }
         previous = next;
         setStates(next);
@@ -736,7 +759,7 @@ export function Terminals({
         {launcher && (
           <Launcher
             rooms={rooms}
-            key={launcher.session + ":" + launcher.room}
+            key={launcher.task || launcher.session + ":" + launcher.room}
             intent={launcher}
             sessions={sessions}
             close={() => setLauncher(null)}

@@ -1,3 +1,4 @@
+import { TaskBoard } from "./TaskBoard";
 import { branch } from "./branches";
 import { matchesSession, searchTerms } from "./search";
 import { AgentRows } from "./SessionRows";
@@ -63,9 +64,10 @@ function inRange(session: CanvasSession, bounds: [number, number] | null) {
 }
 
 function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: CanvasSnapshot }) {
-  const [storedMode, setMode] = useSaved("stats.mode", "Canvas");
+  const [storedMode, setMode] = useSaved("stats.mode", document.querySelector("[data-canvas-mount][data-live]") ? "Board" : "Canvas");
   const mode = ["List", "Board"].includes(storedMode) ? storedMode : "Canvas";
   const live = Boolean(document.querySelector("[data-canvas-mount][data-live]"));
+  const workspace = live && mode === "Board";
   const comms = useComms(live);
   const { rooms } = comms;
   const overlap = rooms.find(r => r.overlaps.length > 0);
@@ -84,6 +86,8 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
       history.delete(card.id);
       return {
         ...recorded,
+        terminalId: card.terminalId,
+        terminalCursor: card.terminalCursor,
         openTerminal: card.openTerminal,
         status: card.status.state === "waiting" ||
           (card.status.state === "working" && card.status.reason === "terminal_working" &&
@@ -443,7 +447,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         <CommsPanel key={comms.panel + ":" + comms.member} comms={comms} sessions={sessions} />
       )}
       <div className="agent-modes" role="group" aria-label="Agent views">
-        {["List", "Board", "Canvas"].map((m) => (
+        {["Board", "List", "Canvas"].map((m) => (
           <button key={m} aria-pressed={mode === m} onClick={() => {focusBranch(null);setQuiet(false);setMode(m);}}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
               <path d={m === "List" ? "M3 5h3m3 0h12M3 12h3m3 0h12M3 19h3m3 0h12" : m === "Board" ? "M3 4h7v16H3zM14 4h7v11h-7z" : "M3 4h7v6H3zM14 14h7v6h-7zM6 10v7h8"}/>
@@ -460,7 +464,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         {overlap && <button className="shared-warning" onClick={() => comms.show(overlap.id)}>
           Shared files · {overlap.name} ↗
         </button>}
-      <Toolbar
+      {workspace ? <TaskBoard comms={comms} sessions={sessions} inspect={inspectDetails} connection={snapshot.mode}/> : <Toolbar
         rows={filtered}
         sessions={sessions}
         page={currentPage}
@@ -513,7 +517,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         }}
         sessionOptions={sessionOptions}
         onSelectSession={inspect}
-      />
+      />}
       {queueOpen && waiting.length > 1 && (
         <div className="canvas-attention-queue" role="list" aria-label="Needs attention">
           {waiting.map((session) => (
@@ -523,8 +527,8 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           ))}
         </div>
       )}
-      {mode !== "Canvas" && !showEmpty && <AgentRows rows={visible} board={mode === "Board"} inspect={inspect} />}
-      <div className="canvas-flow" hidden={mode !== "Canvas" && !showEmpty} ref={flowRef}>
+      {!workspace && mode !== "Canvas" && !showEmpty && <AgentRows rows={visible} board={mode === "Board"} inspect={inspect} />}
+      <div className="canvas-flow" hidden={workspace || (mode !== "Canvas" && !showEmpty)} ref={flowRef}>
         {mode === "Canvas" && <ReactFlow<CanvasFlowNode, Edge>
           nodes={paintedNodes}
           edges={paintedEdges}

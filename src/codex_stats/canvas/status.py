@@ -12,6 +12,14 @@ def infer_canvas_status(
 ) -> CanvasStatus:
     """A saved report can attest to a turn outcome, never ongoing activity."""
     event = detail.last_turn_event
+    if event == "session_ended":
+        return CanvasStatus(
+            state="done", reason=event, at=_iso(detail.last_turn_at), evidence={"type": "session", "event": event}
+        )
+    if live_at and event in ("user_message", "tool_result", "assistant_message"):
+        return CanvasStatus(
+            state="unknown", reason=event, at=_iso(detail.last_turn_at), evidence={"type": "message", "event": event}
+        )
     if live_at and detail.last_turn_at and event in ("running", "input_requested"):
         age = (live_at - detail.last_turn_at).total_seconds()
         waiting = event == "input_requested"
@@ -40,6 +48,6 @@ def infer_canvas_status(
     return CanvasStatus(
         state="unknown",
         reason="no_turn_outcome" if event else "insufficient_evidence",
-        at=activity_at,
+        at=_iso(detail.last_turn_at) if event and detail.last_turn_at else activity_at,
         evidence={"type": "none", "tool_calls": len(detail.tool_calls)},
     )

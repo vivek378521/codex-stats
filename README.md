@@ -1,27 +1,41 @@
 # codex-stats
 
-See how often you use your coding agents, how many tokens they consume, and what that usage costs. codex-stats reads session history from Codex, Claude Code, OpenCode, Hermes, and DeepSeek Harness on your machine and opens a local report in your browser.
+Plan tasks, launch local coding agents, review changes, and track usage and costs. codex-stats reads session history from Codex, Claude Code, OpenCode, Hermes, and DeepSeek Harness on your machine and opens your workspace in its own desktop window.
 
-## Open your first report
+## Open the workspace
 
-On macOS or Linux, install codex-stats and open the dashboard in one command.
-
-```sh
-curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash
-```
-
-Or install it with Python 3.11 or newer and pipx.
+With Python 3.11 or newer and pipx, install once and launch from any directory.
 
 ```sh
 pipx install codex-stats
 codex-stats
 ```
 
-Already using pipx? Run `pipx upgrade codex-stats` to get Agent Canvas, then run `codex-stats` to open it directly.
+The command opens a separate window and returns control to the terminal. On macOS it uses the system WebKit view through Python. No app bundle, signing certificate or developer tools are required. Windows uses WebView2. Linux installs the Qt backend and needs a graphical session.
 
-Prefer a desktop app? Download the bundle for your platform, extract or mount it, and open CodexStats. The unsigned builds may prompt for confirmation on first launch. [Download for macOS, Windows, or Linux](https://github.com/vivek378521/codex-stats/releases/latest)
+Run `codex-stats --browser` to open a browser tab explicitly, or `codex-stats --snapshot` for an offline window. Run `pipx upgrade codex-stats` for published updates. To install this checkout before publication, run `pipx install .` from the repository root in a fresh environment.
 
-The live report opens on **Agents**. Select **Catch up** to replay recent starts and updates. **Review input** opens a waiting session or a queue when several agents need you. Search and time are always visible. Open **Filters** for harness, project, status and session selection.
+On macOS or Linux you can also use the installer.
+
+```sh
+curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash
+```
+
+[Standalone bundles](https://github.com/vivek378521/codex-stats/releases/latest) are another installation option. Unsigned builds may prompt for confirmation on first launch.
+
+## Start your first task
+
+On macOS or Linux, start in a trusted project directory with Codex, Claude Code or OpenCode installed and signed in. Windows supports session monitoring and usage reports. Launching interactive agents requires macOS or Linux.
+
+Open **Agents → Board**, type a task, check the project and agent, and press **Enter** to launch. **Shift+Enter** adds a line. Choose **Save for later** for the backlog. Open a card to read the conversation alongside changes and team activity. On macOS and Linux you can close the window and run `codex-stats` again to reconnect to running terminals. [Workspace guide](docs/usage.md#task-workspace)
+
+For example, try `Find the slowest test in this project and explain why it is slow.` When the agent finishes, send a follow-up from the conversation or open **Terminal** for an interactive prompt. Keep secrets out of task descriptions because they can appear in process arguments.
+
+**In progress** keeps conversations on the Board for 10 minutes after each reply. The badge changes from **Working** to **Ready for follow-up**. Adjust the **Follow-up window** to match your pace.
+
+Choose **Team** in the task launcher to assign a lead, workers and a reviewer across Codex, Claude Code and OpenCode. Start from a saved team, follow handoffs in a persistent Comms room and review the combined changes in a dedicated Git worktree. Use **＋ Add agent** to bring a teammate into an existing task. [Task teams and worktrees](docs/usage.md#task-teams)
+
+Switch to **Canvas** for the agent graph or **List** for session history. Select **Catch up** to replay recent starts and updates. **Review input** opens a waiting session or a queue when several agents need you. Search and time are always visible. Open **Filters** for harness, project, status and session selection.
 
 Select **Insights → Overview** for the usage summary. Review sessions that need attention, open a pinned project, or expand the weekly digest. Use **Search** (⌘K or Ctrl+K) to find sessions, projects, models, and commands. Combine terms like `notebook claude` to narrow results. Use ↑ and ↓ to navigate, Enter to open, and Esc to close. The live dashboard remembers your last view, pins, theme and session names across restarts.
 
@@ -35,7 +49,7 @@ Expand **Compare projects** when two or more projects have activity in the selec
 
 The **monthly forecast** adds the past seven days’ average daily spend for each remaining day to calendar-month spend so far. It uses the configured monthly budget on Overview. Trying a different amount in the report leaves your configuration unchanged. The moon button toggles dark mode and saves the preference in your browser when storage is available.
 
-Live totals and the daily chart update as session data arrives. Use Refresh to regenerate the complete report or run `codex-stats` again. The HTML file lives at `~/.cache/codex-stats/dashboard.html` by default. If a tool’s sessions are missing, open **Settings → Data sources** to see which paths were read.
+Live totals and the daily chart update as session data arrives. Use Refresh to regenerate the complete report. The HTML file lives at `~/.cache/codex-stats/dashboard.html` by default. If a tool’s sessions are missing, open **Settings → Data sources** to see which paths were read.
 
 ## Explore and share
 

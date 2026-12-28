@@ -72,6 +72,6 @@ if "--snapshot" in sys.argv:
 
 with patch.dict(os.environ, {"HOME": str(home), "CODEX_STATS_DISABLE_LEADERBOARD": "1"}, clear=True):
     with patch("webbrowser.open", return_value=True) as browser:
-        assert main(sys.argv[1:]) == 0
+        assert main(["--browser", *sys.argv[1:]]) == 0
         browser.assert_called_once()
         print(browser.call_args.args[0])

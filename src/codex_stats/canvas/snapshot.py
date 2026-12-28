@@ -98,7 +98,7 @@ def _session_snapshot(
         latest_action=_latest_action(detail),
         created_at=_iso(detail.session.created_at),
         updated_at=_iso(activity),
-        ended_at=None,
+        ended_at=status.at if status.reason == "session_ended" else None,
         duration_seconds=duration,
         context_used=detail.context_used,
         context_limit=detail.context_limit,

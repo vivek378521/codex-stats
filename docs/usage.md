@@ -66,7 +66,7 @@ The attention queue and browser notifications cover pending input requests only.
 
 The tree estimate includes the selected session and linked descendants across all pages in the snapshot. A partial estimate omits unpriced sessions. Open **Tools → Session replay** to scrub through recorded starts, requests and latest states. Events advance at equal intervals. Missing links or timestamps limit what can be replayed.
 
-Run `codex-stats` to open **Agents** directly.
+Run `codex-stats` to open **Agents** in the desktop window. Use `codex-stats --browser` for a browser tab.
 Look for **Live** in the toolbar. The command starts a private server on this machine,
 opens the dashboard and returns control to the terminal. Once all terminal processes have exited, closing the dashboard stops
 monitoring after about a minute. Rerun the command if the worker has stopped.
@@ -79,6 +79,40 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 - Follow recorded parent links in Codex, nested Claude Code logs and supported OpenCode databases. Missing evidence produces **Unknown**. See [source capabilities](agent-canvas.md#source-adapters).
 - Select a card for usage, recent tool outcomes and errors. **Conversation** loads private text on demand for Codex, Claude Code and DeepSeek Harness. Keep it closed when recording a demo with real sessions.
 
+### Task workspace
+
+Open **Agents → Board** in a live report. The dashboard remembers your last agent view. Static reports retain the session board and exclude private workspace tasks.
+
+Type directly into **Quick task**. Check the project directory and harness, choose Solo or a saved team, and optionally enable **Worktree**. **Enter** starts the task, **Shift+Enter** inserts a line and **Save for later** adds it to the backlog. Successful launches remember the directory, harness and worktree choice. Keep secrets out of task instructions because they can appear in process arguments.
+
+Open a card title to see the conversation. Task cards have **Changes** and **Activity** tabs, plus **Team** for team runs. Select a role to switch agents. The live workspace reads available conversation text on demand from Codex, Claude Code, OpenCode, Hermes and DeepSeek Harness. A managed Codex, Claude Code or OpenCode terminal can receive a single-line follow-up after a completed turn. Use **Terminal** for approvals or when the status is unclear. External sessions offer controls only where supported.
+
+**In progress** keeps a conversation in one place during a back-and-forth exchange. A **Working** badge means the agent is executing. **Ready for follow-up** means the latest turn has ended. A new message updates the same card. Requests for input, repeated calls and failed turns go to **Needs me** immediately.
+
+The **Follow-up window** defaults to 10 minutes. Choose 5, 10, 30 or 60 minutes, or **Off** for immediate transitions. The setting applies across all five harnesses and survives restarts. After a quiet interval, an external conversation moves to **Recent**, while a completed solo Board run moves to **Review**. Explicit endings and archives skip the interval. Team handoffs still use the configured roles.
+
+**No recent signal** means a running signal went quiet for two minutes. **Status unconfirmed** means there is insufficient evidence. Neither indicates completion. **Recent** covers the past 24 hours and idle terminals. Use **Mark done** on an inactive conversation to archive it immediately. The next turn brings it back automatically. Older conversations stay available in List and Canvas.
+
+1. Select **New task** and enter the instructions. **Add to backlog** saves them locally. **Save & launch** opens the launcher immediately. You can also choose **Start** on a saved task.
+2. On macOS or Linux, select Codex, Claude Code or OpenCode and confirm a trusted project directory. The launcher passes the instructions as a command-line argument, which may be visible to other local processes. Keep secrets out of the brief. Enable **Create Git worktree** to start an independent branch at HEAD.
+3. Watch **In progress** and **Needs me**. Open **Terminal** for prompts and follow-ups. A failed, repeating or unavailable run also needs attention. The board includes other active top-level sessions. Use **List** or **Canvas** to browse their history.
+4. When the agent reports completion, check **Review**. Git status lists untracked paths. The diff shows tracked changes across the checkout, including staged changes and edits by other people or agents. Isolated tasks compare against their starting commit. Shared checkouts compare against HEAD. Each preview is capped at 200 KB. **Refresh diff** reads the repository again.
+5. **Mark done** moves the card to **Done** without committing, changing files or stopping an agent. Reopen it there, or use **New task from this** to copy the instructions into a separate task.
+
+Task instructions, launch details and session links are stored in `tasks.sqlite3` beside the local dashboard. Delete unwanted backlog or finished tasks from their details. Terminal output and Git previews are excluded from the task database. If a terminal disappears before a recorded session can be linked, check the repository and session history before starting a replacement.
+
+### Task teams
+
+Choose **New task → Save & launch → Team**. Select a trusted repository and a lead harness. Use Feature, Debug, Review or Release to fill the role list. You can change responsibilities, select a different installed harness for each role and save the team in local preferences. The model field applies to the lead. Other roles use their harness defaults.
+
+**Launch lead** authorizes a staged run. The lead receives the task and a request to plan without editing. It calls `task_handoff` with a summary and one assignment per worker. The server starts the configured workers in parallel. Once all workers hand off, a separate reviewer receives their reports and the same working tree. The reviewer is asked to inspect without editing. Harness permissions still apply. Instructions about roles are prompts, not filesystem access controls. Each launch can incur provider charges.
+
+Select the card to see assignments, reports, activity, terminal controls and the combined Git preview. The task enters **Review** after the reviewer hands off. Use **Manual handoff** if a role finishes without calling the tool. Verify the agent has stopped editing, then enter its summary and any required assignments. **Retry queued roles** retries failed launches. **Mark done** archives the card and blocks further automatic handoffs until reopening. It leaves all terminals and worktrees intact.
+
+- **＋ Add agent** launches another role for a running task, including a solo task. The new agent receives the brief, responsibility and prior reports. It joins the linked room or creates a task room with the original terminal. Use the recipient menu to message one agent or everyone. Open **Comms** to pause sharing or manage membership.
+- **Create Git worktree** defaults on for teams. Each task gets one branch under `workspace/` and a checkout under `~/.local/share/codex-stats/worktrees/`. Uncommitted local changes and untracked files stay in the original checkout. All roles on the same task share files. Overlap warnings depend on reported paths and do not lock files. Review and integrate changes using Git. Deleting a task leaves the branch and worktree in place.
+- **Task rooms** created by the team launcher or **Connect task room** store their last 100 messages, membership and status in the local task database. This includes direct messages. Deleting the room clears its room history. Role summaries stay with the task until you delete it. Ordinary Comms rooms selected manually for a solo launch remain temporary. Restarting the server restores saved records without relaunching processes.
+
 ### Interactive agent windows
 
 Select New agent from Overview, Agents or a project in a live report. Check the directory before launching. Save preset stores the harness, directory and model locally. Selecting a preset fills the form for review. Remove it with ×.
@@ -87,7 +121,7 @@ For inactive top-level sessions with a supported session ID and an existing proj
 
 On macOS or Linux, choose **＋ New agent** in live Canvas. Pick an installed harness, browse to a trusted project directory, and launch. Codex, Claude Code, OpenCode and Hermes accept a model ID or the harness default. Suggestions come from recorded sessions and may include unavailable models. For OpenCode use `provider/model`. DeepSeek Harness uses its own model settings. Codex and Claude Code report sign-in status when available. Other providers handle authentication inside the harness.
 
-For a team launch, choose two to four agents in **Agents to launch**. All use the same harness, model and folder. Choose an existing room or leave Comms unset to create one. The launcher opens tiled terminals and posts any shared brief to the room after all launches succeed. Everyone in that room can read it. Ask the agents to check Comms and agree on responsibilities. Posting a brief does not type into a terminal or submit a task automatically. If a launch fails partway through, check **Terminals** for agents already running before retrying.
+For a standalone **New agent** group launch, choose two to four agents in **Agents to launch**. All use the same harness, model and folder. Choose an existing room or leave Comms unset to create one. The launcher opens tiled terminals and posts any shared brief to the room after all launches succeed. Everyone in that room can read it. Ask the agents to check Comms and agree on responsibilities. Posting a brief does not type into a terminal or submit a task automatically. If a launch fails partway through, check **Terminals** for agents already running before retrying.
 
 Type in the embedded terminal just as you would in the CLI. The harness controls permissions, approvals, steering and interrupt keys. Drag the title bar, resize from the corner, maximize with **⛶**, or choose **Tile** with multiple windows open. **×** minimizes a window to its terminal card. Click the running agent’s card or **Open terminal** to restore the live terminal and give it instructions. Use ↗ for usage and tool details. The card shows token counts once Canvas links a recorded session. After the terminal exits, clicking the recorded card opens its inspector. Use the **Terminals** menu to find running windows hidden by filters or dismiss exited processes.
 
@@ -99,7 +133,7 @@ In live Canvas, right-click a session card, enter a room name and choose **Creat
 
 Choose **+ Add agent** on a frame or select a room when launching or resuming an agent. Canvas prepares Comms at launch, so you can also drag a running agent into a room later. Codex, Claude Code, OpenCode and DeepSeek Harness use a process-specific MCP connection. DeepSeek Harness runs one task using the headless profile. Type your task, press Enter, then Ctrl+D to submit. Hermes receives a temporary local command through its ephemeral prompt and needs a local shell with Python 3. The terminal has no access to room data until you join. Leaving revokes further access. **Awaiting MCP** means the harness has yet to list the tools. **Observe only** sessions share their title and latest activity but cannot exchange messages. To enable messaging for an eligible older session, select **Resume in room** under its activity and confirm the launch.
 
-Choose **Copy check-in prompt** and paste it into an agent’s terminal to check what it can see. **Last check** shows when that agent fetched room activity. A retrieval count under your message records how many distinct agents fetched it. It does not imply they took action. Agents can check recent work with `comms_read`, share tasks and file paths with `comms_status`, and post relevant handoffs with `comms_send`. Matching reported file paths trigger a warning. Messages wait for the agent to check Comms and never write into its terminal. The dashboard owner sees all messages, including direct messages. Only group trusted sessions together. The server keeps up to 100 messages per room in memory until deletion or shutdown. A harness may record its own tool calls.
+Choose **Copy check-in prompt** and paste it into an agent’s terminal to check what it can see. **Last check** shows when that agent fetched room activity. A retrieval count under your message records how many distinct agents fetched it. It does not imply they took action. Agents can check recent work with `comms_read`, share tasks and file paths with `comms_status`, and post relevant handoffs with `comms_send`. Matching reported file paths trigger a warning. Messages wait for the agent to check Comms and never write into its terminal. The dashboard owner sees all messages, including direct messages. Only group trusted sessions together. Ordinary rooms keep up to 100 messages in memory until deletion or shutdown. [Task rooms](#task-teams) save them locally. A harness may record its own tool calls.
 
 ### Steering an existing Codex thread
 
@@ -109,7 +143,7 @@ Conversation reads visible user and assistant text from the local log. The lates
 
 Red cards flag likely prompts. Click **need input** to cycle through them. **Sound** and **Enable alerts** are optional. Terminal states use text on the current screen, so prompts can be missed and ordinary text can trigger an alert. Verify the request in the terminal before responding.
 
-**End session** terminates the process after confirmation. Closing the page leaves running terminals alive. Return to the same live dashboard URL in the same browser session to reconnect. A new dashboard command creates a separate worker. End agents before clearing cookies or quitting the browser. Each worker supports 12 terminals and retains up to 1 MiB of recent output per terminal in memory for reconnects. Older scrollback and screen layout may be incomplete after a refresh.
+On macOS and Linux, close the window and run `codex-stats` again to reconnect to the same local workspace while terminals are running. **End session** stops a process after confirmation. Once all terminals exit, the worker can shut down after about a minute without a connected view. Saved tasks survive a restart. Running processes and scrollback do not survive a reboot. Each worker supports 12 terminals and keeps up to 1 MiB of recent output per terminal in memory. Use **Refresh** to regenerate the full usage report.
 
 The saved HTML and `codex-stats --snapshot` work offline. Their Canvas data excludes
 message bodies, prompt-derived task titles and raw tool arguments. Other dashboard tabs

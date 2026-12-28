@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
+from . import tasks, teams
 from .comms import Rooms, launch_config
 from .monitor import LiveIndex
 
@@ -60,7 +61,7 @@ def auth(name: str, binary: str) -> str:
 
 
 class Terminal:
-    def __init__(self, name: str, directory: str, model: str, resume: str = "", endpoint: str = ""):
+    def __init__(self, name: str, directory: str, model: str, resume: str = "", endpoint: str = "", brief: str = ""):
         import termios
 
         binary = executable(name)
@@ -101,9 +102,17 @@ class Terminal:
             session_id = str(uuid4())
             args.extend(["--session-id", session_id])
             self.session = f"claude:{session_id}"
+        if brief:
+            if name in ("codex", "claude"):
+                args.extend(["--", brief])
+            elif name == "opencode":
+                args.extend(["--prompt", brief])
+            else:
+                raise ValueError("Choose Codex, Claude Code or OpenCode to start a task.")
         if name == "dsh":
             args.append("-")
         self.lock = threading.Lock()
+        self.last_output = self.info["started"]
         self.output = bytearray()
         self.offset = 0
         self.rows, self.cols = 28, 90
@@ -135,6 +144,7 @@ class Terminal:
         try:
             while chunk := os.read(self.master, 32768):
                 with self.lock:
+                    self.last_output = datetime.now(UTC).isoformat()
                     self.output.extend(chunk)
                     self.offset += len(chunk)
                     del self.output[:-LIMIT]
@@ -159,15 +169,20 @@ class Terminal:
                 rows=self.rows,
                 cols=self.cols,
                 cursor=self.offset,
+                last_output=self.last_output,
                 data=base64.b64encode(data).decode("ascii"),
             )
 
-    def send(self, data: str, rows: int, cols: int) -> None:
+    def send(self, data: str, rows: int, cols: int, expected: int | None = None) -> None:
         import termios
 
         with self.lock:
             if self.master < 0 or self.process.poll() is not None:
                 raise ValueError("Terminal has exited.")
+            if expected is not None:
+                if self.offset != expected or getattr(self, "submitted", None) == expected:
+                    raise ValueError("Terminal changed. Open it to check the prompt before sending.")
+                self.submitted = expected
             if rows and cols:
                 self.rows, self.cols = min(500, max(2, rows)), min(600, max(10, cols))
                 termios.tcsetwinsize(self.master, (self.rows, self.cols))
@@ -199,6 +214,29 @@ class Terminals:
         self.version = -1
         self.lock = threading.Lock()
         self.items: dict[str, Terminal] = {}
+        teams.restore(self)
+
+    def spawn_task(self, task, agent, model, brief, room):
+        with self.index.condition:
+            baseline = self.index.rows.get(agent, {})
+        terminal = Terminal(agent, task["directory"], model, "", endpoint=self.endpoint, brief=brief)
+        terminal.info["task"] = task["id"]
+        if not terminal.session:
+            terminal.existing = {key for key, row in baseline.items() if row["project_key"] == terminal.info["project"]}
+        self.version = -1
+        self.items[terminal.info["id"]] = terminal
+        if room:
+            self.rooms.move("terminal:" + terminal.info["id"], room)
+        return terminal
+
+    def remember_room(self, room):
+        if room.get("task"):
+            with tasks.database(self.task_path) as db:
+                teams.persist(db, room)
+
+    @property
+    def task_path(self) -> Path:
+        return self.index.paths.dashboard_file.with_name("tasks.sqlite3")
 
     def link_sessions(self) -> None:
         # Match only newly recorded top-level sessions. Keep links stable across
@@ -219,12 +257,23 @@ class Terminals:
                 for row in rows.get(info["name"], {}).values()
                 if row["project_key"] == info["project"]
                 and not row["is_subagent"]
+                and (not info.get("marker") or row.get("title", "").startswith(info["marker"]))
                 and row["id"] not in terminal.existing
                 and row["id"] not in claimed
                 and row["created_at"]
                 and datetime.fromisoformat(row["created_at"]) >= started
             ]
             if len(candidates) == 1:
+                if terminal.info.get("task"):
+                    with tasks.database(self.task_path) as db:
+                        db.execute("UPDATE tasks SET session=? WHERE terminal=?", (candidates[0], info["id"]))
+                        row = db.execute("SELECT data FROM teams WHERE id=?", (info["task"],)).fetchone()
+                        if row:
+                            team = json.loads(row[0])
+                            for member in team["slots"]:
+                                if member["terminal"] == info["id"]:
+                                    member["session"] = candidates[0]
+                            teams.save(db, info["task"], team)
                 terminal.session = candidates[0]
                 terminal.existing.clear()
                 claimed.add(terminal.session)
@@ -241,6 +290,26 @@ class Terminals:
 
     def request(self, body: dict[str, Any]) -> Any:
         action = body["action"]
+        if action == "task-delete":
+            with self.lock:
+                result = tasks.request(self.task_path, body)
+                for key, room in list(self.rooms.rooms.items()):
+                    if room.get("task") == body["id"]:
+                        del self.rooms.rooms[key]
+                return result
+        if action in ("tasks", "task-save", "task-done", "task-changes"):
+            return tasks.request(self.task_path, body)
+        if action == "quick-options":
+            with self.index.condition:
+                directories = [
+                    d for rows in self.index.directories.values() for d in rows.values() if d and os.path.isabs(d)
+                ]
+            cwd = str(Path.cwd())
+            return dict(
+                directory=cwd,
+                projects=list(dict.fromkeys([cwd, *directories]))[:100],
+                tools=[dict(name=k, label=HARNESS[k]) for k in teams.SUPPORTED if executable(k)],
+            )
         if action == "folders":
             folder = Path(body["directory"]).expanduser()
             if not folder.is_absolute() or not folder.is_dir():
@@ -285,8 +354,21 @@ class Terminals:
                 ],
             )
         with self.lock:
+            if action in ("task-add", "task-room", "task-handoff", "task-retry"):
+                return teams.update(self, body)
             if action == "comms":
-                return self.rooms.request(body)
+                old = self.rooms.rooms.get(body.get("room"))
+                result = self.rooms.request(body)
+                if body["op"] == "delete" and old and old.get("task"):
+                    with tasks.database(self.task_path) as db:
+                        db.execute("DELETE FROM task_rooms WHERE id=?", (old["task"],))
+                elif body["op"] in ("move", "create"):
+                    for room in self.rooms.rooms.values():
+                        if room.get("task"):
+                            self.remember_room(room)
+                elif old and body["op"] != "list":
+                    self.remember_room(old)
+                return result
             if action == "start":
                 if len(self.items) >= 12:
                     raise ValueError("Close a terminal before opening another.")
@@ -298,7 +380,9 @@ class Terminals:
                 if room and room not in self.rooms.rooms:
                     raise ValueError("Room no longer available.")
                 args = (body["name"], body["directory"], body["model"], resume)
-                if self.endpoint:
+                if body.get("task"):
+                    return teams.start(self, body)
+                elif self.endpoint:
                     terminal = Terminal(*args, endpoint=self.endpoint)
                 else:
                     terminal = Terminal(*args)
@@ -331,6 +415,20 @@ class Terminals:
                             self.rooms.move(terminal.session, room["id"])
                 del self.items[body["id"]]
                 return {}
+        if action == "follow-up":
+            text, cursor = body["text"], body["cursor"]
+            if (
+                not isinstance(text, str)
+                or not text.strip()
+                or len(text) > 4000
+                or not text.isprintable()
+                or type(cursor) is not int
+                or cursor <= 0
+                or terminal.info["name"] not in teams.SUPPORTED
+            ):
+                raise ValueError("Use the terminal to send this instruction.")
+            terminal.send(text + "\r", 0, 0, cursor)
+            return {}
         if action != "input" or not isinstance(body.get("data"), str):
             raise ValueError
         terminal.send(body["data"], int(body.get("rows", 0)), int(body.get("cols", 0)))

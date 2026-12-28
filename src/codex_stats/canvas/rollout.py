@@ -152,7 +152,7 @@ class Rollout:
             consecutive_calls=self.streak.count,
             parent_session_id=self.parent,
             guardian_review=self.guardian_review,
-            last_turn_event=self.signal,
-            last_turn_at=self.signal_at,
+            last_turn_event="session_ended" if record.archived else self.signal,
+            last_turn_at=record.updated_at if record.archived else self.signal_at,
             title=self.title,
         )

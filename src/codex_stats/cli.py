@@ -19,6 +19,7 @@ from .config import (
     load_budget_config,
     load_pricing_or_default,
 )
+from .desktop import launch_window
 from .display import format_dashboard_html
 from .ingest import ENV_MAX_SESSIONS
 from .insights import comparison_data
@@ -94,8 +95,10 @@ from .totals import compute_total_stats
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="codex-stats",
-        description="Open a local coding-agent usage dashboard in the browser.",
+        description="Open the local coding-agent workspace in a desktop window.",
     )
+    parser.add_argument("--browser", action="store_true", default=argparse.SUPPRESS,
+                        help="Use your web browser instead of the desktop window.")
     actions = parser.add_mutually_exclusive_group()
     actions.add_argument("--private", action="store_true", help="Open a separate pseudonymous offline dashboard.")
     actions.add_argument("--menu-json", action="store_true", default=argparse.SUPPRESS,
@@ -161,8 +164,10 @@ def main(argv: list[str] | None = None) -> int:
         report = _private_dashboard(paths)
         output = _write_dashboard_output(format_dashboard_html(report), paths.dashboard_file.with_name("private.html"))
         print(f"Wrote presentation dashboard to {output}")
-        _open_report_in_browser(output)
-        return 0
+        if getattr(args, "browser", False):
+            _open_report_in_browser(output)
+            return 0
+        return _open_desktop(output)
     if getattr(args, "menu_json", False):
         print(json.dumps(_menu_summary(paths)))
         return 0
@@ -173,6 +178,23 @@ def main(argv: list[str] | None = None) -> int:
         return _run_telemetry_report(paths)
     if args.policy:
         return _run_policy(paths, write=args.write, overwrite=args.overwrite)
+
+    if not args.snapshot:
+        from .canvas.service import reconnect
+
+        try:
+            existing = reconnect(paths)
+        except OSError as exc:
+            print(f"Could not reconnect to the workspace: {exc}")
+            return 1
+        if existing:
+            if getattr(args, "new_agent", False):
+                existing = existing.replace("/#", "/?launch#", 1)
+            if not getattr(args, "browser", False):
+                return _open_desktop(existing)
+            if not webbrowser.open(existing):
+                print(f"Open this private local URL: {existing}")
+            return 0
 
     dashboard = _build_dashboard(paths)
     submit_server = _start_leaderboard(dashboard)
@@ -194,7 +216,13 @@ def main(argv: list[str] | None = None) -> int:
             pass
         if not live_url:
             print("Live Canvas unavailable. Opening the saved snapshot.")
-    if live_url:
+    if not getattr(args, "browser", False):
+        status = _open_desktop(live_url or output_path)
+        if status:
+            if submit_server:
+                submit_server.close()
+            return status
+    elif live_url:
         if webbrowser.open(live_url):
             print("Opened dashboard in browser. Live Canvas stops automatically after the tab closes.")
         else:
@@ -1192,6 +1220,17 @@ def _write_dashboard_output(content: str, output_path: Path | None = None) -> Pa
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content + ("" if content.endswith("\n") else "\n"), encoding="utf-8")
     return target
+
+
+def _open_desktop(target: str | Path) -> int:
+    try:
+        launch_window(target)
+    except OSError as exc:
+        print(f"Could not open Codex Stats: {exc}")
+        print("Run codex-stats --browser to use a browser explicitly.")
+        return 1
+    print("Opened Codex Stats in a desktop window.")
+    return 0
 
 
 def _open_report_in_browser(path: Path) -> bool:

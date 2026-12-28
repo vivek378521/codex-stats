@@ -108,6 +108,7 @@ class SessionRecord:
     git_branch: str | None
     git_origin_url: str | None
     source: str = DEFAULT_SOURCE
+    archived: bool = False
 
     @property
     def project_name(self) -> str:
