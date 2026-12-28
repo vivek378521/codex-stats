@@ -80,6 +80,9 @@ def worker() -> int:
         text_select=True,
     )
 
+    if window is None:
+        raise RuntimeError("Could not create the desktop window.")
+
     def loaded() -> None:
         # The first page redeems the one-time URL and redirects to the workspace.
         if (
