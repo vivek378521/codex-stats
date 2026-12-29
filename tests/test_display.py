@@ -795,7 +795,7 @@ class WrappedTest(unittest.TestCase):
         self.assertIn("animateWrappedPoster", html)
         self.assertIn("twitter.com/intent/tweet", html)
         self.assertIn("linkedin.com/feed/?shareActive=true", html)
-        self.assertIn("pypi.org/project/codex-stats", html)
+        self.assertIn("pypi.org/project/agenting-desk", html)
 
     def test_empty_dashboard_still_renders_valid_wrapped_markup(self) -> None:
         html = format_dashboard_html(self._dashboard([]))

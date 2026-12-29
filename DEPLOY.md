@@ -1,10 +1,10 @@
-# Deploying codex-stats
+# Deploying Agenting Desk
 
 This repository ships three surfaces:
 
 | Surface | Artifact | Pipeline |
 | --- | --- | --- |
-| PyPI | `codex-stats` wheel and sdist | `.github/workflows/publish.yml` |
+| PyPI | `agenting-desk` and `codex-stats` wheels and sdists | `.github/workflows/publish.yml` |
 | GitHub release | Desktop bundles for macOS, Windows, Linux | `.github/workflows/desktop.yml` |
 | Leaderboard site | `codex-stats-leaderboard.vercel.app` | `../codex-stats-leaderboard` on Vercel |
 
@@ -16,8 +16,10 @@ latest PyPI release, so a package-only release does not require a site deploy.
 
 ### 1. Prepare
 
+Configure Trusted Publishing for both PyPI projects with owner `vivek378521`, repository `agenting-desk`, workflow `publish.yml` and environment `pypi`. The initial 1.41.0 release was uploaded manually. Verify both projects before tagging the next release.
+
 - [ ] Start from `main` with a clean unrelated working tree.
-- [ ] Set the new semver in `pyproject.toml` (`version = "x.y.z"`).
+- [ ] Set the new semver in `pyproject.toml` and `packaging/legacy/pyproject.toml`, including the exact dependency pin (`version = "x.y.z"`).
 - [ ] Add `## [x.y.z] - YYYY-MM-DD` to `CHANGELOG.md`.
 - [ ] Update README only if install steps, commands, or supported platforms changed.
 
@@ -52,7 +54,7 @@ html = format_dashboard_html(_build_dashboard(Paths.discover()))
 Path("/tmp/codex-stats-dashboard.html").write_text(html)
 print("/tmp/codex-stats-dashboard.html")
 PY
-codex-stats
+agenting-desk
 ```
 
 ### 3. Commit, push, and tag
@@ -92,7 +94,7 @@ gh workflow run desktop.yml -f tag=vX.Y.Z
 ### 5. Verify PyPI
 
 ```bash
-curl -fsSL https://pypi.org/pypi/codex-stats/json | python3 -c '
+curl -fsSL https://pypi.org/pypi/agenting-desk/json | python3 -c '
 import json, sys
 d = json.load(sys.stdin)
 v = d["info"]["version"]
@@ -103,7 +105,7 @@ print("\n".join(f["filename"] for f in d["releases"][v]))
 
 - [ ] The reported version is `x.y.z`.
 - [ ] The wheel and sdist are listed.
-- [ ] `https://pypi.org/project/codex-stats/x.y.z/` renders.
+- [ ] `https://pypi.org/project/agenting-desk/x.y.z/` renders.
 
 ### 6. Verify the GitHub release
 
@@ -119,10 +121,10 @@ gh release view vX.Y.Z --json assets --jq '.assets[].name'
 ### 7. Upgrade the local install
 
 ```bash
-pipx upgrade codex-stats
+pipx upgrade agenting-desk
 # or
-uv tool upgrade codex-stats
-codex-stats
+uv tool upgrade agenting-desk
+agenting-desk
 ```
 
 - [ ] The toolbar shows one source row, one filter row, and one right-aligned action row.
@@ -146,9 +148,9 @@ npm run deploy
 
 `npm run deploy` runs `vercel --prod`. Always deploy from `main`.
 
-- [ ] `curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash -n` passes.
-- [ ] `curl -fsSL -o /dev/null -w '%{http_code}\n' https://codex-stats-leaderboard.vercel.app/run.sh` returns `200`.
-- [ ] `curl -fsSL -o /dev/null -w '%{http_code}\n' 'https://codex-stats-leaderboard.vercel.app/api/leaderboard?limit=5'` returns `200`.
+- [ ] `curl -fsSL https://agenting.tech/desk/install.sh | bash -n` passes.
+- [ ] `curl -fsSL -o /dev/null -w '%{http_code}\n' https://agenting.tech/desk/install.sh` returns `200`.
+- [ ] `curl -fsSL -o /dev/null -w '%{http_code}\n' 'https://agenting.tech/api/leaderboard?limit=5'` returns `200`.
 - [ ] The homepage advertises only the `run.sh` command.
 - [ ] `git status --short` is clean and no `.env` file is staged.
 

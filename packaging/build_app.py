@@ -104,7 +104,7 @@ def _package_macos(app: Path, base: Path) -> list[Path]:
             "hdiutil",
             "create",
             "-volname",
-            "Codex Stats",
+            "Agenting Desk",
             "-srcfolder",
             str(app),
             "-ov",
@@ -131,8 +131,8 @@ def _package(output: Path, label: str) -> list[Path]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build standalone Codex Stats desktop bundles.")
-    parser.add_argument("--name", default="CodexStats")
+    parser = argparse.ArgumentParser(description="Build standalone Agenting Desk desktop bundles.")
+    parser.add_argument("--name", default="AgentingDesk")
     parser.add_argument("--no-archive", action="store_true")
     args = parser.parse_args()
 

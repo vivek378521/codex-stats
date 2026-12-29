@@ -1,19 +1,21 @@
-# codex-stats
+# Agenting Desk
 
-Plan tasks, launch local coding agents, review changes, and track usage and costs. codex-stats reads session history from Codex, Claude Code, OpenCode, Hermes, and DeepSeek Harness on your machine and opens your workspace in its own desktop window.
+Formerly **codex-stats**. Existing pipx users can keep running `pipx upgrade codex-stats` and launching `codex-stats`. Both commands use the same local data.
+
+Plan tasks, launch local coding agents, review changes, and track usage and costs. Agenting Desk reads session history from Codex, Claude Code, OpenCode, Hermes, and DeepSeek Harness on your machine and opens your workspace in its own desktop window.
 
 ## Open the workspace
 
 With Python 3.11 or newer and pipx, install once and launch from any directory.
 
 ```sh
-pipx install codex-stats
-codex-stats
+pipx install agenting-desk
+agenting-desk
 ```
 
 The command opens a separate window and returns control to the terminal. On macOS it uses the system WebKit view through Python. No app bundle, signing certificate or developer tools are required. Windows uses WebView2. Linux installs the Qt backend and needs a graphical session.
 
-Run `codex-stats --browser` to open a browser tab explicitly, or `codex-stats --snapshot` for an offline window. Run `pipx upgrade codex-stats` for published updates. To install this checkout before publication, run `pipx install .` from the repository root in a fresh environment.
+Run `agenting-desk --browser` to open a browser tab explicitly, or `agenting-desk --snapshot` for an offline window. Run `pipx upgrade agenting-desk` for published updates. To install this checkout before publication, run `pipx install .` from the repository root in a fresh environment.
 
 On macOS or Linux you can also use the installer.
 
@@ -21,13 +23,13 @@ On macOS or Linux you can also use the installer.
 curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash
 ```
 
-[Standalone bundles](https://github.com/vivek378521/codex-stats/releases/latest) are another installation option. Unsigned builds may prompt for confirmation on first launch.
+[Standalone bundles](https://github.com/vivek378521/agenting-desk/releases/latest) are another installation option. Unsigned builds may prompt for confirmation on first launch.
 
 ## Start your first task
 
 On macOS or Linux, start in a trusted project directory with Codex, Claude Code or OpenCode installed and signed in. Windows supports session monitoring and usage reports. Launching interactive agents requires macOS or Linux.
 
-Open **Agents → Board**, type a task, check the project and agent, and press **Enter** to launch. **Shift+Enter** adds a line. Choose **Save for later** for the backlog. Open a card to read the conversation alongside changes and team activity. On macOS and Linux you can close the window and run `codex-stats` again to reconnect to running terminals. [Workspace guide](docs/usage.md#task-workspace)
+Open **Agents → Board**, type a task, check the project and agent, and press **Enter** to launch. **Shift+Enter** adds a line. Choose **Save for later** for the backlog. Open a card to read the conversation alongside changes and team activity. On macOS and Linux you can close the window and run `agenting-desk` again to reconnect to running terminals. [Workspace guide](docs/usage.md#task-workspace)
 
 For example, try `Find the slowest test in this project and explain why it is slow.` When the agent finishes, send a follow-up from the conversation or open **Terminal** for an interactive prompt. Keep secrets out of task descriptions because they can appear in process arguments.
 
@@ -53,13 +55,13 @@ Live totals and the daily chart update as session data arrives. Use Refresh to r
 
 ## Explore and share
 
-- **[Agents](docs/usage.md#canvas)** offers List, Board, and Canvas views. Canvas updates as local agents work. On macOS and Linux, use **＋ New agent** to launch interactive harness windows and minimize them to live cards. Choose two to four agents in the launcher to open tiled terminals in a shared Comms room. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `codex-stats --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
+- **[Agents](docs/usage.md#canvas)** offers List, Board, and Canvas views. Canvas updates as local agents work. On macOS and Linux, use **＋ New agent** to launch interactive harness windows and minimize them to live cards. Choose two to four agents in the launcher to open tiled terminals in a shared Comms room. Follow recorded subagent links, spot input requests and inspect usage, tools and supported conversations. Use `agenting-desk --snapshot` for the offline report. [Architecture and test plan](docs/agent-canvas.md)
 - **Insights → Analytics** charts usage, spending and request timing, with 30-day trends. **Compare agents and models** compares agents and models within a project, charts cache reuse, and projects monthly spend when you set a budget. Choose a day, week, month, year to date or all history. Preview cards in Share and save a PNG or a static GitHub README badge. [Sharing and presentation options](docs/usage.md#usage-insights)
 - **[Projects](docs/usage.md#projects)** groups active agents, session history, model costs and monthly spending by working directory. Pin a project for quick access. See the share of tokens used by each model, search within a project, or sort sessions by cost, tokens, or recent activity.
 - **Projects → History** searches projects, models, sessions and recorded request times.
 - Open **Token Wrapped** beside **Insights** or from **Share**. It uses local rules to name your coding style based on streaks, tool mix, project focus and cache use. Agent Mix shows your top three coding tools by share of all tokens, even when a model name is missing or disguised. Expand the details for all tools and recognized model families. **Share** saves report cards or opens a printable report.
 - **T3 Code** linkage is local and read-only. The dashboard checks `~/.t3/userdata/{state,statev2}.sqlite` (set `CODEX_STATS_T3_HOME` to the directory containing `userdata` to override). A link may come from an imported thread. Matching native logs take precedence by driver and session ID. V1 supplies links only. For unmatched V2 sessions with native IDs, only complete main-agent turn counts are included. T3-only sessions share a placeholder project and use the highest-token model for session-level estimates. Wrapped uses per-turn model counts when available.
-- **Leaderboard** lets you publish aggregate totals under a chosen name. Run `codex-stats --calculate-total` and confirm in the local dialog to join. Choose **Share** on a public row to make a rank card for X. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)
+- **Leaderboard** lets you publish aggregate totals under a chosen name. Run `agenting-desk --calculate-total` and confirm in the local dialog to join. Choose **Share** on a public row to make a rank card for X. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)
 
 For source paths, history limits, pricing, budgets, telemetry reports, and agent policy files, see the [dashboard reference](docs/usage.md).
 

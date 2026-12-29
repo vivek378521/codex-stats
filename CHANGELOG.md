@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.41.0] - 2026-12-29
+
+- Introduce Agenting Desk, formerly codex-stats. Install with `pipx install agenting-desk`.
+- Keep the original command for existing installations and preserve local settings, sessions and leaderboard identity.
+
 ## [1.40.0] - 2026-12-28
 
 - Run `codex-stats` to open a desktop workspace. Use `--browser` for a browser tab or `--snapshot` for an offline report.

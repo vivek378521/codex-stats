@@ -627,7 +627,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
             ) : (
               <>
                 <strong>Start your first session</strong>
-                <span>Run a task in your coding agent. {live ? "Its card will appear here as soon as the agent records activity." : "Then run codex-stats again to refresh this snapshot."}</span>
+                <span>Run a task in your coding agent. {live ? "Its card will appear here as soon as the agent records activity." : "Then reopen Agenting Desk to refresh this snapshot."}</span>
                 {live && <button onClick={() => requestLaunch()}>Launch your first agent</button>}
                 <button data-check-sources>Check data sources</button>
               </>

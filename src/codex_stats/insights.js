@@ -99,7 +99,7 @@ function draw(stats,daily) {
       ctx.font="bold "+size+"px system-ui";
       ctx.fillText(text,x,y,1050);
     }
-    label("codex-stats    /    "+period.selectedOptions[0].text+"    /    "+facts.today,70,92,31,"#9beddf");
+    label("Agenting Desk    /    "+period.selectedOptions[0].text+"    /    "+facts.today,70,92,31,"#9beddf");
     label(count(stats.tokens),64,280,106);
     label("tokens",70,340,34);
     ctx.fillStyle="#9beddf";
@@ -192,8 +192,8 @@ function render() {
   const milestone = [10000,1000,500,100,50,10].find(n=>stats.sessions>=n);
   if (milestone) add("p","Milestone reached · "+count(milestone)+" sessions in this selection");
   find("save-badge").onclick=()=>{
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="276" height="28"><rect width="276" height="28" rx="5" fill="#131a34"/><text x="138" y="19" text-anchor="middle" font-family="sans-serif" font-size="13" fill="white">codex-stats · ${count(stats.tokens)} tokens</text></svg>`;
-    download(new Blob([svg],{type:"image/svg+xml"}),"codex-stats.svg");
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="276" height="28"><rect width="276" height="28" rx="5" fill="#131a34"/><text x="138" y="19" text-anchor="middle" font-family="sans-serif" font-size="13" fill="white">Agenting Desk · ${count(stats.tokens)} tokens</text></svg>`;
+    download(new Blob([svg],{type:"image/svg+xml"}),"agenting-desk.svg");
   };
 }
 function download(blob,name) {
@@ -205,7 +205,7 @@ function download(blob,name) {
 }
 find("save-card").onclick=()=>{
   draw.finish();
-  card.toBlob(blob=>download(blob,"codex-stats.png"));
+  card.toBlob(blob=>download(blob,"agenting-desk.png"));
 };
 dialog.onchange=render;
 open.onclick=()=>{

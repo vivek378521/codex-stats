@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codex-stats"
+version = "1.41.0"
+description = "Compatibility command for Agenting Desk, formerly codex-stats"
+requires-python = ">=3.11"
+dependencies = ["agenting-desk==1.41.0"]
+readme = "README.md"
+license = "MIT"
+
+[project.scripts]
+codex-stats = "agenting_desk.cli:main"
+
+[project.urls]
+Repository = "https://github.com/vivek378521/agenting-desk"
+
+[tool.setuptools]
+py-modules = ["codex_stats"]

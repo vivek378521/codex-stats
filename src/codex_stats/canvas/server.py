@@ -33,14 +33,14 @@ MAX_LAYOUT = 512 * 1024
 
 # Redeem the single-use fragment before loading any report data. The address
 # bar, request logs, referrers and saved HTML never retain the credential.
-_BOOTSTRAP = b"""<!doctype html><meta charset="utf-8"><title>codex-stats</title>
+_BOOTSTRAP = b"""<!doctype html><meta charset="utf-8"><title>Agenting Desk</title>
 <p>Opening the local dashboard...</p><script>
 const key = location.hash.slice(1);
 history.replaceState(null, "", "/" + location.search);
 fetch("/session", {method: "POST", body: key}).then(async r => {
   if (!r.ok) throw new Error();
   location.replace((await r.json()).path + (location.search === "?launch" ? "?launch" : ""));
-}).catch(() => document.querySelector("p").textContent = "Run codex-stats to open a new dashboard.");
+}).catch(() => document.querySelector("p").textContent = "Reopen Agenting Desk to start a new dashboard.");
 </script>"""
 
 
@@ -442,7 +442,7 @@ def _spawn(paths: Paths, canvas_first: bool) -> str | None:
             args.append("--canvas-worker")
             env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         else:
-            args.extend(["-P", "-m", "codex_stats.canvas.server"])
+            args.extend(["-P", "-m", f"{__package__}.server"])
             env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
         env["CODEX_STATS_READY"] = str(ready)
         env["CODEX_STATS_CANVAS_FIRST"] = "1" if canvas_first else "0"

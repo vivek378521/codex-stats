@@ -14,18 +14,18 @@ def _show_error(message: str) -> None:
     if sys.platform == "darwin":
         escaped = message.replace("\\", "\\\\").replace('"', '\\"')
         subprocess.run(
-            ["osascript", "-e", f'display alert "Codex Stats" message "{escaped}" as critical'],
+            ["osascript", "-e", f'display alert "Agenting Desk" message "{escaped}" as critical'],
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         return
     if sys.platform == "win32":
-        ctypes.windll.user32.MessageBoxW(0, message, "Codex Stats", 0x10)
+        ctypes.windll.user32.MessageBoxW(0, message, "Agenting Desk", 0x10)
         return
     if shutil.which("zenity"):
         subprocess.run(
-            ["zenity", "--error", "--title", "Codex Stats", "--text", message],
+            ["zenity", "--error", "--title", "Agenting Desk", "--text", message],
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -68,7 +68,7 @@ def main() -> int:
         return code if isinstance(code, int) else 0
     except BaseException as error:
         log_path = _report_crash(error)
-        _show_error(f"Codex Stats could not start.\n\nDetails were written to:\n{log_path}")
+        _show_error(f"Agenting Desk could not start.\n\nDetails were written to:\n{log_path}")
         return 1
 
 

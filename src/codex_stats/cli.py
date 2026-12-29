@@ -4,6 +4,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import webbrowser
 from dataclasses import replace
 from datetime import datetime, timedelta
@@ -94,7 +95,7 @@ from .totals import compute_total_stats
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="codex-stats",
+        prog="codex-stats" if Path(sys.argv[0]).stem == "codex-stats" else "agenting-desk",
         description="Open the local coding-agent workspace in a desktop window.",
     )
     parser.add_argument("--browser", action="store_true", default=argparse.SUPPRESS,
@@ -1226,10 +1227,10 @@ def _open_desktop(target: str | Path) -> int:
     try:
         launch_window(target)
     except OSError as exc:
-        print(f"Could not open Codex Stats: {exc}")
-        print("Run codex-stats --browser to use a browser explicitly.")
+        print(f"Could not open Agenting Desk: {exc}")
+        print("Use --browser to use a browser explicitly.")
         return 1
-    print("Opened Codex Stats in a desktop window.")
+    print("Opened Agenting Desk in a desktop window.")
     return 0
 
 

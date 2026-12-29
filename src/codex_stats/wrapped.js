@@ -156,7 +156,7 @@ function renderWrappedCard() {
     }
 
     function header() {
-      label(">_ codex-stats", 46, 63, 300, 31, accent, 800, mono);
+      label(">_ Agenting Desk", 46, 63, 300, 31, accent, 800, mono);
       box(334, 29, 259, 45, cool + "25", 8);
       label("WRAPPED / " + wrappedData.generatedAt.slice(0, 4), 350, 60, 232, 25, paper, 700, mono);
     }

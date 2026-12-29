@@ -261,7 +261,7 @@ def total_page_html(stats: LocalStats, submit_path: str) -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Your codex-stats total</title>
+<title>Your Agenting Desk total</title>
 <style>
 :root { color-scheme: light; font-family: ui-sans-serif, system-ui, -apple-system, sans-serif; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: rgba(20, 14, 10, 0.72); }

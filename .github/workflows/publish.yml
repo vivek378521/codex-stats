@@ -34,14 +34,28 @@ jobs:
       - name: Install build tooling
         run: python -m pip install build
       - name: Build distributions
-        run: python -m build
+        run: |
+          python -m build
+          python -m build packaging/legacy --outdir "$PWD/dist-legacy"
+          python - <<'PYTHON'
+          import tomllib
+          from pathlib import Path
+          main = tomllib.loads(Path("pyproject.toml").read_text())["project"]
+          legacy = tomllib.loads(Path("packaging/legacy/pyproject.toml").read_text())["project"]
+          assert main["version"] == legacy["version"]
+          assert legacy["dependencies"] == [f"agenting-desk=={main['version']}"]
+          PYTHON
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dist
-          path: dist/
+          path: |
+            dist/
+            dist-legacy/
 
   publish-pypi:
+    # The first dual release was published manually before tagging.
+    if: github.ref != 'refs/tags/v1.41.0'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -53,6 +67,10 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: dist
-          path: dist/
-      - name: Publish to PyPI
+          path: .
+      - name: Publish Agenting Desk to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Publish legacy command to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist-legacy/

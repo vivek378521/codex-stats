@@ -196,7 +196,7 @@ for (const panel of document.querySelectorAll(".trend")) {
     const rows = JSON.parse(panel.dataset.series).map(p => [p.day,p.total_tokens,p.requests,p.estimated_cost_usd,p.sessions].join(","));
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([["date,tokens,requests,estimated_cost_usd,sessions",...rows].join("\r\n")],{type:"text/csv"}));
-    link.download = `codex-stats-${activeSectionId()}-daily.csv`;
+    link.download = `agenting-desk-${activeSectionId()}-daily.csv`;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   };

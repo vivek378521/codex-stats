@@ -38,7 +38,7 @@ def install_protocol_handler() -> str:
 
 def _command() -> str:
     executable = shlex.quote(str(Path(sys.executable).resolve()))
-    return f'{executable} -m codex_stats --protocol-url "%1"'
+    return f'{executable} -m {__package__} --protocol-url "%1"'
 
 
 def _install_macos() -> str:
@@ -77,7 +77,7 @@ def _install_macos() -> str:
     script = contents / "MacOS" / "codex-stats-helper"
     executable = shlex.quote(str(Path(sys.executable).resolve()))
     script.write_text(
-        f'#!/bin/sh\n[ -n "$1" ] || exit 0\nexec {executable} -m codex_stats --protocol-url "$1"\n',
+        f'#!/bin/sh\n[ -n "$1" ] || exit 0\nexec {executable} -m {__package__} --protocol-url "$1"\n',
         encoding="utf-8",
     )
     script.chmod(0o755)
@@ -142,7 +142,7 @@ def _install_linux() -> str:
             "Type=Application",
             "Name=codex-stats",
             "Comment=Calculate coding-agent token totals",
-            f"Exec={executable} -m codex_stats --protocol-url %u",
+            f"Exec={executable} -m {__package__} --protocol-url %u",
             "MimeType=x-scheme-handler/codexstats;",
             "NoDisplay=true",
             "",

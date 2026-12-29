@@ -184,7 +184,7 @@ function ToolbarComponent({
               {hiddenWaiting} hidden alerts · Reveal
             </button>
           )}
-        {stale && <p className="canvas-coverage">Showing the last update. {snapshot.mode === "offline" ? "Rerun codex-stats to reconnect." : "Trying to reconnect…"}</p>}
+        {stale && <p className="canvas-coverage">Showing the last update. {snapshot.mode === "offline" ? "Reopen Agenting Desk to reconnect." : "Trying to reconnect…"}</p>}
         {snapshot.mode === "live" && (latest ? (
           <button className="canvas-latest" onClick={() => onSelectSession(latest.id)}>
             Latest activity · {latest.project_name} / {latest.title} · {latest.status.state === "done" ? "turn ended" : latest.status.state} ↗

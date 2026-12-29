@@ -38,7 +38,7 @@ SOURCE_CHART_COLORS: dict[str, str] = {
     "dsh": "#0c9888",
 }
 
-WRAPPED_PYPI_URL = "https://pypi.org/project/codex-stats/"
+WRAPPED_PYPI_URL = "https://pypi.org/project/agenting-desk/"
 
 
 def _wrapped_payload(dashboard: DashboardData) -> dict[str, Any]:
@@ -187,9 +187,9 @@ def _default_dashboard_view(
 def format_dashboard_html(
     dashboard: DashboardData, *, leaderboard: dict[str, Any] | None = None, demo: bool = False
 ) -> str:
-    page_title = "codex-stats demo" if demo else "Agent Stats Dashboard"
+    page_title = "Agenting Desk demo" if demo else "Agenting Desk"
     demo_note = (
-        '<p>Demo with fictional sessions · <a href="./index.html#install">Get codex-stats</a></p>'
+        '<p>Demo with fictional sessions · <a href="./index.html#install">Get Agenting Desk</a></p>'
         if demo else ""
     )
     generated_at = dashboard.generated_at.strftime("%Y-%m-%d %H:%M %Z")
@@ -1760,7 +1760,7 @@ def format_dashboard_html(
   <a class="skip-link" href="#dashboard">Skip to content</a>
   <header class="mast">
     <div class="mast-inner">
-      <div class="wordmark"><span aria-hidden="true"></span>codex-stats</div>
+      <div class="wordmark"><span aria-hidden="true"></span>Agenting Desk</div>
             <div class="view-tabs" role="group" aria-label="Dashboard">
               <button class="view-button" type="button" data-view-button="canvas" aria-pressed="false" aria-keyshortcuts="C">{icon("Canvas")}Agents</button>
               <button class="view-button" type="button" data-view-button="projects" aria-pressed="false" aria-keyshortcuts="P">{icon("Folder")}Projects</button>
@@ -2225,7 +2225,7 @@ def format_dashboard_html(
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `codex-stats-telemetry-${{exportTimestamp()}}.${{format === "json" ? "json" : "md"}}`;
+      link.download = `agenting-desk-telemetry-${{exportTimestamp()}}.${{format === "json" ? "json" : "md"}}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -2523,7 +2523,7 @@ def format_dashboard_html(
         leaderboardConfirm.disabled = true;
         leaderboardConfirm.textContent = "Submitting…";
         try {{
-          // Only the username is sent. Totals are read from local data by codex-stats.
+          // Only the username is sent. Totals are read from local data by agenting-desk.
           // text/plain keeps this a CORS-simple request, so there is no preflight.
           const response = await fetch(leaderboardConfig.submitUrl, {{
             method: "POST",
@@ -2592,7 +2592,7 @@ def format_dashboard_html(
               canvasLoading ??= inflateAsset(snapshot).then(JSON.parse);
               snapshot = await canvasLoading;
             }} catch {{
-              mount.textContent = "Could not read this history. Run codex-stats again to rebuild the report.";
+              mount.textContent = "Could not read this history. Reopen Agenting Desk to rebuild the report.";
               return;
             }}
             if (window.__codexStatsCanvasApi) return;
@@ -3025,7 +3025,7 @@ def _format_wrapped_dialog(*, demo: bool = False) -> str:
     return f"""  <dialog class="wrapped-dialog" data-wrapped-dialog aria-labelledby="wrapped-title">
     <div class="wrapped-intro" data-wrapped-intro>
       <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">×</button>
-      <p class="wrapped-kicker">Codex Stats Wrapped</p>
+      <p class="wrapped-kicker">Agenting Desk Wrapped</p>
       <h2 id="wrapped-title">Your tokens have a story.</h2>
       <p class="wrapped-lede">{intro}</p>
       <div class="wrapped-prompt-actions">
@@ -3063,7 +3063,7 @@ def _format_wrapped_dialog(*, demo: bool = False) -> str:
           <a href="#" target="_blank" rel="noreferrer" data-wrapped-open="x">Open X</a>
           <a href="#" target="_blank" rel="noreferrer" data-wrapped-open="linkedin">Open LinkedIn</a>
         </div>
-        <p class="wrapped-footnote">Built with <a href="https://pypi.org/project/codex-stats/" target="_blank" rel="noreferrer">codex-stats on PyPI</a>. Your dashboard, your data.</p>
+        <p class="wrapped-footnote">Built with <a href="https://pypi.org/project/agenting-desk/" target="_blank" rel="noreferrer">Agenting Desk on PyPI</a>. Your dashboard, your data.</p>
         <details class="wrapped-details">
           <summary>More stats and private details</summary>
         <p class="wrapped-headline" data-wrapped-headline></p>
@@ -3210,13 +3210,13 @@ def _format_wrapped_script(payload_json: str) -> str:
       function wrappedShareText() {
         const total = wrappedCompact.format(Number(wrappedData.totalTokens) || 0);
         const parts = [
-          wrappedData.demo ? "codex-stats demo · " + total + " fictional tokens." : "I've moved " + total + " tokens with AI coding agents.",
+          wrappedData.demo ? "Agenting Desk demo · " + total + " fictional tokens." : "I've moved " + total + " tokens with AI coding agents.",
           wrappedNumber.format(Number(wrappedData.sessions) || 0) + " sessions · " +
             wrappedNumber.format(Number(wrappedData.requests) || 0) + " requests."
         ];
         if (agents.length) parts.push("Agent mix · " + featuredAgents.map(agentLabel).join(", ") + ".");
         if (wrappedData.personality) parts.push("Coding style · " + posterTitle + ".");
-        parts.push("Track yours with codex-stats:");
+        parts.push("Track yours with Agenting Desk:");
         return parts.join(" ");
       }
 
@@ -3305,7 +3305,7 @@ def _format_wrapped_script(payload_json: str) -> str:
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
-        link.download = "codex-stats-wrapped-" + exportTimestamp() + ".png";
+        link.download = "agenting-desk-wrapped-" + exportTimestamp() + ".png";
         document.body.appendChild(link);
         link.click();
         link.remove();
@@ -3349,7 +3349,7 @@ def _format_wrapped_script(payload_json: str) -> str:
       }
 
       function wrappedShareTarget(network) {
-        const url = wrappedData.pypiUrl || "https://pypi.org/project/codex-stats/";
+        const url = wrappedData.pypiUrl || "https://pypi.org/project/agenting-desk/";
         const text = wrappedShareText() + " " + url;
         return network === "linkedin"
           ? "https://www.linkedin.com/feed/?shareActive=true&text=" + encodeURIComponent(text)
@@ -3367,13 +3367,13 @@ def _format_wrapped_script(payload_json: str) -> str:
             setWrappedShareStatus("Could not create the wrapped image. Use the links below.", { links: true });
             return;
           }
-          const file = new File([blob], "codex-stats-wrapped.png", { type: "image/png" });
+          const file = new File([blob], "agenting-desk-wrapped.png", { type: "image/png" });
           if (navigator.canShare?.({ files: [file] }) && navigator.share) {
             try {
               await navigator.share({
                 files: [file],
                 text: wrappedShareText(),
-                url: wrappedData.pypiUrl || "https://pypi.org/project/codex-stats/",
+                url: wrappedData.pypiUrl || "https://pypi.org/project/agenting-desk/",
               });
               pulseWrappedButton(button, "Shared");
               setWrappedShareStatus("Wrapped image shared.");
@@ -6415,7 +6415,7 @@ def _format_summary_card_svg(report: DashboardWindow, title: str) -> str:
   <circle cx="1066" cy="164" r="18" fill="#d97706"/>
   <circle cx="1120" cy="114" r="18" fill="#505df0"/>
 
-  <text x="74" y="86" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
+  <text x="74" y="86" font-size="18" letter-spacing="3" fill="#505df0">AGENTING DESK</text>
   <text x="74" y="150" font-size="60" font-weight="700" fill="#1f1a17">{escape(title)}</text>
   <text x="74" y="194" font-size="24" fill="#64718a">Compact share card for release notes, README embeds, and social posts.</text>
 
@@ -6456,7 +6456,7 @@ def _format_summary_card_svg(report: DashboardWindow, title: str) -> str:
   <text x="616" y="530" font-size="20" fill="#4b4036">• {escape(first_action)}</text>
   <text x="616" y="556" font-size="20" fill="#4b4036">• {escape(second_action)}</text>
 
-  <text x="1128" y="590" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
+  <text x="1128" y="590" text-anchor="end" font-size="18" fill="#64718a">Generated by Agenting Desk</text>
 </svg>"""
 
 
@@ -6465,7 +6465,7 @@ def _format_cost_card_svg(report: DashboardWindow, title: str) -> str:
         return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} cost card">
   <rect width="1200" height="630" fill="#f7efe2"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#d46a26">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#d46a26">AGENTING DESK</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Cost Snapshot</text>
   <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
 
@@ -6494,7 +6494,7 @@ def _format_cost_card_svg(report: DashboardWindow, title: str) -> str:
   <text x="104" y="522" font-size="38" font-weight="700" fill="#1f1a17">${report.costs.highest_session_cost_usd:.2f}</text>
   <text x="420" y="522" font-size="24" fill="#4b4036">Window delta ${report.comparison.cost_delta_usd:+.2f}  •  Savings ${report.insights.possible_savings_usd:.2f}</text>
 
-  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
+  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#64718a">Generated by Agenting Desk</text>
 </svg>"""
 
 
@@ -6506,7 +6506,7 @@ def _format_focus_card_svg(report: DashboardWindow, title: str) -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} focus card">
   <rect width="1200" height="630" fill="#f2ece3"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">AGENTING DESK</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Focus Card</text>
   <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
 
@@ -6609,7 +6609,7 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
   <rect width="1200" height="2100" fill="url(#page-bg)"/>
   <rect x="36" y="28" width="1128" height="2044" rx="30" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
 
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">AGENTING DESK</text>
   <text x="76" y="156" font-size="56" font-weight="700" fill="#1f1a17">{escape(title)}</text>
   <text x="76" y="198" font-size="24" fill="#64718a">Single-image export of the active dashboard view.</text>
 
@@ -6663,7 +6663,7 @@ def _format_page_card_svg(report: DashboardWindow, title: str) -> str:
   <text x="92" y="1666" font-size="18" letter-spacing="2" fill="#115e59">ACTIVITY HEATMAP</text>
   <g transform="translate(92 1696)">{heatmap_svg}</g>
 
-  <text x="1124" y="2050" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
+  <text x="1124" y="2050" text-anchor="end" font-size="18" fill="#64718a">Generated by Agenting Desk</text>
 </svg>"""
 
 
@@ -6673,7 +6673,7 @@ def _format_projects_card_svg(report: DashboardWindow, title: str) -> str:
         return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} projects card">
   <rect width="1200" height="630" fill="#f5eee4"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">AGENTING DESK</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Project Snapshot</text>
   <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
   <text x="76" y="320" font-size="30" fill="#4b4036">No project breakdown is available for this scoped report.</text>
@@ -6699,13 +6699,13 @@ def _format_projects_card_svg(report: DashboardWindow, title: str) -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-label="{escape(title)} projects card">
   <rect width="1200" height="630" fill="#f5eee4"/>
   <rect x="40" y="36" width="1120" height="558" rx="32" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
+  <text x="76" y="92" font-size="18" letter-spacing="3" fill="#505df0">AGENTING DESK</text>
   <text x="76" y="150" font-size="56" font-weight="700" fill="#1f1a17">Project Snapshot</text>
   <text x="76" y="194" font-size="24" fill="#64718a">{escape(title)}</text>
   {''.join(rows)}
   <text x="700" y="224" font-size="20" letter-spacing="2" fill="#8a4b0f">TOP SESSIONS</text>
   {session_lines}
-  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#64718a">Generated by codex-stats</text>
+  <text x="1128" y="580" text-anchor="end" font-size="18" fill="#64718a">Generated by Agenting Desk</text>
 </svg>"""
 
 
@@ -6714,7 +6714,7 @@ def _wrap_chart_svg(title: str, subtitle: str, chart_svg: str) -> str:
     return f"""<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-label="{escape(title)}">
   <rect width="1200" height="720" fill="#f5f7fc"/>
   <rect x="40" y="36" width="1120" height="648" rx="30" fill="#fffaf2" stroke="rgba(66,48,31,0.10)"/>
-  <text x="72" y="94" font-size="18" letter-spacing="3" fill="#505df0">CODEX STATS</text>
+  <text x="72" y="94" font-size="18" letter-spacing="3" fill="#505df0">AGENTING DESK</text>
   <text x="72" y="148" font-size="42" font-weight="700" fill="#1f1a17">{escape(title)}</text>
   <text x="72" y="184" font-size="22" fill="#64718a">{escape(subtitle)}</text>
   <g transform="translate(72 220)">{chart_body}</g>

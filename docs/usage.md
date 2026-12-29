@@ -22,14 +22,14 @@ The live server saves pins, session names, last view, monitor preference, theme,
 
 ## Agent policies
 
-`codex-stats` can turn repeated waste in a repository into concrete instructions for
+`agenting-desk` can turn repeated waste in a repository into concrete instructions for
 coding agents. The dashboard shows a **Generate policy file** button in each project
 panel; it opens the generated markdown in a preview where you can copy it or download a
 new `AGENTS.codex-stats.md` or `CLAUDE.codex-stats.md` file. Existing instruction files
 are never changed. The CLI can preview the same rules:
 
 ```bash
-codex-stats --policy
+agenting-desk --policy
 ```
 
 That is a dry run. Add `--write` to create a new policy file, or use `--overwrite` to
@@ -38,7 +38,7 @@ explicitly update the managed `codex-stats` block inside an existing `AGENTS.md`
 
 ## Recent commits
 
-When you run codex-stats in a Git repository, Analytics and History include a list of recent
+When you run agenting-desk in a Git repository, Analytics and History include a list of recent
 commits. Expand a commit to see its sessions. Spend is approximate because sessions are
 matched to the nearest commit by end time.
 
@@ -66,7 +66,7 @@ The attention queue and browser notifications cover pending input requests only.
 
 The tree estimate includes the selected session and linked descendants across all pages in the snapshot. A partial estimate omits unpriced sessions. Open **Tools → Session replay** to scrub through recorded starts, requests and latest states. Events advance at equal intervals. Missing links or timestamps limit what can be replayed.
 
-Run `codex-stats` to open **Agents** in the desktop window. Use `codex-stats --browser` for a browser tab.
+Run `agenting-desk` to open **Agents** in the desktop window. Use `agenting-desk --browser` for a browser tab.
 Look for **Live** in the toolbar. The command starts a private server on this machine,
 opens the dashboard and returns control to the terminal. Once all terminal processes have exited, closing the dashboard stops
 monitoring after about a minute. Rerun the command if the worker has stopped.
@@ -143,9 +143,9 @@ Conversation reads visible user and assistant text from the local log. The lates
 
 Red cards flag likely prompts. Click **need input** to cycle through them. **Sound** and **Enable alerts** are optional. Terminal states use text on the current screen, so prompts can be missed and ordinary text can trigger an alert. Verify the request in the terminal before responding.
 
-On macOS and Linux, close the window and run `codex-stats` again to reconnect to the same local workspace while terminals are running. **End session** stops a process after confirmation. Once all terminals exit, the worker can shut down after about a minute without a connected view. Saved tasks survive a restart. Running processes and scrollback do not survive a reboot. Each worker supports 12 terminals and keeps up to 1 MiB of recent output per terminal in memory. Use **Refresh** to regenerate the full usage report.
+On macOS and Linux, close the window and run `agenting-desk` again to reconnect to the same local workspace while terminals are running. **End session** stops a process after confirmation. Once all terminals exit, the worker can shut down after about a minute without a connected view. Saved tasks survive a restart. Running processes and scrollback do not survive a reboot. Each worker supports 12 terminals and keeps up to 1 MiB of recent output per terminal in memory. Use **Refresh** to regenerate the full usage report.
 
-The saved HTML and `codex-stats --snapshot` work offline. Their Canvas data excludes
+The saved HTML and `agenting-desk --snapshot` work offline. Their Canvas data excludes
 message bodies, prompt-derived task titles and raw tool arguments. Other dashboard tabs
 reflect the last report run. Rerun the command to update those tabs. If the local server
 cannot start, the command opens the saved report. During a lost connection, Canvas keeps
@@ -182,11 +182,11 @@ to download the report as JSON or Markdown.
 You can also write both files from the terminal:
 
 ```bash
-codex-stats --telemetry-report
+agenting-desk --telemetry-report
 ```
 
 They land in `~/.cache/codex-stats/telemetry-report.json` and `telemetry-report.md`, and
-the command prints a short summary. **`codex-stats` never uploads this report anywhere.**
+the command prints a short summary. **`agenting-desk` never uploads this report anywhere.**
 For Claude Code, the panel reports event and field *names* from locally queued
 failed-send telemetry files; IDs, hashes, device IDs, and session IDs are excluded.
 
@@ -229,7 +229,7 @@ Unidentified models use a labeled mid-tier fallback rather than a flat rate.
 
 ## Leaderboard
 
-The website runner installs codex-stats if needed and opens the dashboard with a **Submit to Leaderboard** button. Publishing requires a name and confirmation. Run `codex-stats --calculate-total` to open the publish dialog directly. Use `codex-stats --install-helper` to register the optional website URL handler.
+The website runner installs agenting-desk if needed and opens the dashboard with a **Submit to Leaderboard** button. Publishing requires a name and confirmation. Run `agenting-desk --calculate-total` to open the publish dialog directly. Use `agenting-desk --install-helper` to register the optional website URL handler.
 
 The submit button is available by default. Confirming publishes your all-time totals (tokens, requests, sessions, estimated cost, and per-CLI token
 share) under a username you choose. Prompts, file names, project names, and models stay
@@ -237,7 +237,7 @@ local; a submission timestamp is sent only for replay protection. Use
 `CODEX_STATS_DISABLE_LEADERBOARD=1` to hard-disable it,
 or `CODEX_STATS_LEADERBOARD_URL` to point at your own server.
 
-Each machine keeps one row. `codex-stats` stores an opaque per-machine device id in
+Each machine keeps one row. `agenting-desk` stores an opaque per-machine device id in
 `~/.config/codex-stats/device-id` (or `$XDG_CONFIG_HOME/codex-stats/device-id`) so changing
 networks or interfaces does not create duplicate entries; submitting again with a new name
 renames that row. Set `CODEX_STATS_DEVICE_ID` (32 hex characters) to override the id.
@@ -266,13 +266,13 @@ Open **Analytics → Compare agents and models**. The comparison starts with the
 - Set a monthly budget to see a calendar-month forecast under **All projects**. It extrapolates average spend through today, including the partial current day. History limits can understate spend. Edit pricing in config.toml to override the bundled rates.
 - **Refresh** rebuilds the live report from local sources. It reloads the page and clears in-memory alert and activity state. The saved HTML stays unchanged. Rerun the command to regenerate the offline file or restart live monitoring with new pricing.
 
-To try an updated local rate table, run `CODEX_STATS_PRICING_FILE=/absolute/path/rates.toml codex-stats`. This replaces the pricing section for that process using the same TOML format. Budgets still come from the normal configuration. No prices are fetched over the network.
+To try an updated local rate table, run `CODEX_STATS_PRICING_FILE=/absolute/path/rates.toml agenting-desk`. This replaces the pricing section for that process using the same TOML format. Budgets still come from the normal configuration. No prices are fetched over the network.
 
 ### Share a report
 
-Run `codex-stats --private` before a screen recording to open a separate offline dashboard with aliases for sessions, models, files and projects. Its exports use the same aliases. It omits conversations, Git metadata, private tool arguments, policy files, telemetry and leaderboard submission. Tool calls are represented by category, so detailed behavior metrics can differ. Dates, sources, usage and spend remain visible. This is pseudonymous data.
+Run `agenting-desk --private` before a screen recording to open a separate offline dashboard with aliases for sessions, models, files and projects. Its exports use the same aliases. It omits conversations, Git metadata, private tool arguments, policy files, telemetry and leaderboard submission. Tool calls are represented by category, so detailed behavior metrics can differ. Dates, sources, usage and spend remain visible. This is pseudonymous data.
 
-Select the period, project and card theme. **Year to date** animates monthly totals unless reduced motion is enabled. **Save PNG** captures the complete card. **Save badge** creates a static SVG for GitHub. Add the file next to your README and reference it with `![Agent usage](codex-stats.svg)`. Regenerate it to update totals.
+Select the period, project and card theme. **Year to date** animates monthly totals unless reduced motion is enabled. **Save PNG** captures the complete card. **Save badge** creates a static SVG for GitHub. Add the file next to your README and reference it with `![Agent usage](agenting-desk.svg)`. Regenerate it to update totals.
 
 **Present privately** hides the rest of the dashboard and shows an aggregate card. Live counts cover all projects. End the presentation before switching views. The PNG and SVG omit names, prompts, paths and file data. The underlying HTML still contains private information. Keep that file and ordinary full-report exports private.
 
@@ -283,9 +283,9 @@ On live Canvas choose **Enable alerts** and grant browser permission. Alerts cov
 On macOS with Swift installed, run the following from this checkout after installing the CLI from the same version.
 
 ```sh
-swift scripts/menu.swift "$(command -v codex-stats)"
+swift scripts/menu.swift "$(command -v agenting-desk)"
 ```
 
-The menu shows active and waiting counts, names of active projects, and estimated spend, tokens and sessions for today. Open dashboard, Open agents and New agent launch the corresponding CLI views. New agent opens the launch form for review. The standalone commands are `codex-stats --new-agent` and `codex-stats --menu-json` for local status data including project names. It refreshes once a minute. Choose **Quit** to stop it. For other status bars, `codex-stats --menu-status` prints a single line and exits.
+The menu shows active and waiting counts, names of active projects, and estimated spend, tokens and sessions for today. Open dashboard, Open agents and New agent launch the corresponding CLI views. New agent opens the launch form for review. The standalone commands are `agenting-desk --new-agent` and `agenting-desk --menu-json` for local status data including project names. It refreshes once a minute. Choose **Quit** to stop it. For other status bars, `agenting-desk --menu-status` prints a single line and exits.
 
 In a checkout with a standard GitHub HTTPS or SSH origin, the recent commits panel links to individual commits. The links open only when clicked.

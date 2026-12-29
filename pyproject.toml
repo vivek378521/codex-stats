@@ -3,8 +3,8 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "codex-stats"
-version = "1.40.0"
+name = "agenting-desk"
+version = "1.41.0"
 description = "Local desktop workspace for coding agents. Plan tasks, review changes and track sessions, tokens and costs across Codex, Claude Code, OpenCode, Hermes and DeepSeek Harness."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -76,24 +76,24 @@ packaging = [
 ]
 
 [project.scripts]
-codex-stats = "codex_stats.cli:main"
+agenting-desk = "agenting_desk.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/vivek378521/codex-stats"
-Repository = "https://github.com/vivek378521/codex-stats"
-Issues = "https://github.com/vivek378521/codex-stats/issues"
-Changelog = "https://github.com/vivek378521/codex-stats/blob/main/CHANGELOG.md"
-Leaderboard = "https://codex-stats-leaderboard.vercel.app"
+Homepage = "https://agenting.tech/desk"
+Repository = "https://github.com/vivek378521/agenting-desk"
+Issues = "https://github.com/vivek378521/agenting-desk/issues"
+Changelog = "https://github.com/vivek378521/agenting-desk/blob/main/CHANGELOG.md"
+Leaderboard = "https://agenting.tech/desk/leaderboard"
 Funding = "https://github.com/sponsors/vivek378521"
 
 [tool.setuptools]
-package-dir = { "" = "src" }
-
-[tool.setuptools.packages.find]
-where = ["src"]
+# Install under a distinct namespace so pip can uninstall pre-1.41 codex-stats
+# without removing files from its newly installed dependency.
+package-dir = { agenting_desk = "src/codex_stats" }
+packages = ["agenting_desk", "agenting_desk.canvas"]
 
 [tool.setuptools.package-data]
-codex_stats = ["*.css", "*.js"]
+agenting_desk = ["*.css", "*.js"]
 
 [tool.ruff]
 line-length = 120

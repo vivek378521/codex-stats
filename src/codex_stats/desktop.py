@@ -27,7 +27,7 @@ def launch_window(target: str | Path) -> None:
             args.append("--workspace-window")
             env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         else:
-            args.extend(["-P", "-m", "codex_stats.desktop"])
+            args.extend(["-P", "-m", f"{__package__}.desktop"])
             env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
         # Keep the single-use launch credential out of argv and disk logs.
         process = subprocess.Popen(
@@ -60,8 +60,8 @@ def worker() -> int:
     if sys.platform == "darwin":
         from Foundation import NSBundle, NSProcessInfo
 
-        NSProcessInfo.processInfo().setProcessName_("Codex Stats")
-        NSBundle.mainBundle().infoDictionary()["CFBundleName"] = "Codex Stats"
+        NSProcessInfo.processInfo().setProcessName_("Agenting Desk")
+        NSBundle.mainBundle().infoDictionary()["CFBundleName"] = "Agenting Desk"
 
     import webview
 
@@ -71,7 +71,7 @@ def worker() -> int:
     if live and urlsplit(target).hostname != "127.0.0.1":
         raise ValueError("Expected a local workspace.")
     window = webview.create_window(
-        "Codex Stats",
+        "Agenting Desk",
         url=target if live else None,
         html=None if live else Path(target).read_text(encoding="utf-8"),
         width=1320,

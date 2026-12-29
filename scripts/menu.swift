@@ -1,9 +1,9 @@
-// Run with swift scripts/menu.swift /absolute/path/to/codex-stats
+// Run with swift scripts/menu.swift /absolute/path/to/agenting-desk
 import AppKit
 
 guard CommandLine.arguments.count == 2,
       FileManager.default.isExecutableFile(atPath: CommandLine.arguments[1]) else {
-    fatalError("Pass the path to the installed codex-stats executable")
+    fatalError("Pass the path to the installed agenting-desk executable")
 }
 let executable = URL(fileURLWithPath: CommandLine.arguments[1])
 let app = NSApplication.shared

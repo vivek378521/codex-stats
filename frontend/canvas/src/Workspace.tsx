@@ -368,7 +368,7 @@ export function Workspace({ snapshot }: { snapshot: CanvasSnapshot }) {
                 Start a task in Codex, Claude Code, OpenCode, Hermes or DeepSeek Harness.{" "}
                 {live
                   ? "New activity will appear here automatically."
-                  : "Run codex-stats again to include the session in your report."}
+                  : "Reopen Agenting Desk to include the session in your report."}
               </p>
               <p>
                 Already used an agent? <button data-check-sources>Check data sources</button>
