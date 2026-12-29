@@ -1,5 +1,7 @@
 # Agenting Desk
 
+[Website](https://agenting.tech/desk) · [Leaderboard](https://agenting.tech/desk/leaderboard) · [Documentation](docs/usage.md) · [Releases](https://github.com/vivek378521/agenting-desk/releases)
+
 Formerly **codex-stats**. Existing pipx users can keep running `pipx upgrade codex-stats` and launching `codex-stats`. Both commands use the same local data.
 
 Plan tasks, launch local coding agents, review changes, and track usage and costs. Agenting Desk reads session history from Codex, Claude Code, OpenCode, Hermes, and DeepSeek Harness on your machine and opens your workspace in its own desktop window.
@@ -15,12 +17,12 @@ agenting-desk
 
 The command opens a separate window and returns control to the terminal. On macOS it uses the system WebKit view through Python. No app bundle, signing certificate or developer tools are required. Windows uses WebView2. Linux installs the Qt backend and needs a graphical session.
 
-Run `agenting-desk --browser` to open a browser tab explicitly, or `agenting-desk --snapshot` for an offline window. Run `pipx upgrade agenting-desk` for published updates. To install this checkout before publication, run `pipx install .` from the repository root in a fresh environment.
+Run `agenting-desk --browser` to open a browser tab explicitly, or `agenting-desk --snapshot` for an offline window. Run `pipx upgrade agenting-desk` for published updates. To install a development checkout, run `pipx install .` from the repository root in a fresh environment.
 
 On macOS or Linux you can also use the installer.
 
 ```sh
-curl -fsSL https://codex-stats-leaderboard.vercel.app/run.sh | bash
+curl -fsSL https://agenting.tech/desk/install.sh | bash
 ```
 
 [Standalone bundles](https://github.com/vivek378521/agenting-desk/releases/latest) are another installation option. Unsigned builds may prompt for confirmation on first launch.
@@ -61,7 +63,7 @@ Live totals and the daily chart update as session data arrives. Use Refresh to r
 - **Projects → History** searches projects, models, sessions and recorded request times.
 - Open **Token Wrapped** beside **Insights** or from **Share**. It uses local rules to name your coding style based on streaks, tool mix, project focus and cache use. Agent Mix shows your top three coding tools by share of all tokens, even when a model name is missing or disguised. Expand the details for all tools and recognized model families. **Share** saves report cards or opens a printable report.
 - **T3 Code** linkage is local and read-only. The dashboard checks `~/.t3/userdata/{state,statev2}.sqlite` (set `CODEX_STATS_T3_HOME` to the directory containing `userdata` to override). A link may come from an imported thread. Matching native logs take precedence by driver and session ID. V1 supplies links only. For unmatched V2 sessions with native IDs, only complete main-agent turn counts are included. T3-only sessions share a placeholder project and use the highest-token model for session-level estimates. Wrapped uses per-turn model counts when available.
-- **Leaderboard** lets you publish aggregate totals under a chosen name. Run `agenting-desk --calculate-total` and confirm in the local dialog to join. Choose **Share** on a public row to make a rank card for X. [View the leaderboard](https://codex-stats-leaderboard.vercel.app/leaderboard/)
+- **Leaderboard** lets you publish aggregate totals under a chosen name. Run `agenting-desk --calculate-total` and confirm in the local dialog to join. Choose **Share** on a public row to make a rank card for X. [View the leaderboard](https://agenting.tech/desk/leaderboard)
 
 For source paths, history limits, pricing, budgets, telemetry reports, and agent policy files, see the [dashboard reference](docs/usage.md).
 

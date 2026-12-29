@@ -45,6 +45,21 @@ jobs:
           assert main["version"] == legacy["version"]
           assert legacy["dependencies"] == [f"agenting-desk=={main['version']}"]
           PYTHON
+      - name: Verify upgrade from the last monolithic release
+        run: |
+          python -m venv upgrade-check
+          upgrade-check/bin/python -m pip install --no-deps codex-stats==1.40.0
+          upgrade-check/bin/python -m pip install --no-deps dist/*.whl
+          upgrade-check/bin/python -m pip install --no-deps dist-legacy/*.whl
+          upgrade-check/bin/python - <<'PYTHON'
+          import agenting_desk
+          from pathlib import Path
+          root = Path(agenting_desk.__file__).parent
+          for path in ("cli.py", "canvas/server.py", "canvas.js", "canvas.css"):
+              assert (root / path).is_file(), path
+          assert Path("upgrade-check/bin/codex-stats").is_file()
+          assert Path("upgrade-check/bin/agenting-desk").is_file()
+          PYTHON
       - name: Upload artifacts
         uses: actions/upload-artifact@v4
         with:

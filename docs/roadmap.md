@@ -1,6 +1,6 @@
 # Roadmap
 
-`codex-stats` is one command that opens a local dashboard. The priority list below is
+`agenting-desk` is one command that opens a local dashboard. The priority list below is
 deliberately short: everything here has to earn its place against a single-command tool
 that people run occasionally.
 
