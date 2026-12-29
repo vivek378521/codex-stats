@@ -111,7 +111,8 @@ class IngestCache:
         try:
             with self.cache_path.open("rb") as handle:
                 payload = pickle.load(handle)
-        except (FileNotFoundError, EOFError, OSError, pickle.PickleError, AttributeError, ValueError):
+        except (EOFError, OSError, pickle.PickleError, AttributeError, ImportError, ValueError):
+            # Pickled classes may refer to a previous package name.
             return {}
         if not isinstance(payload, dict) or payload.get("version") != INGEST_CACHE_VERSION:
             return {}

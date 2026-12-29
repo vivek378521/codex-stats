@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.42.1] - 2026-12-29
+
+- Rebuild incompatible session caches automatically so Agenting Desk starts after upgrading from codex-stats.
+
 ## [1.42.0] - 2026-12-29
 
 - Export a recorded session from the live inspector to a new local folder. Save the full visible conversation, usage CSV, summary, session metadata and indexed tool history.

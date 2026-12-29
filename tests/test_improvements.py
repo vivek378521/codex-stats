@@ -268,6 +268,17 @@ class SourceHealthRenderingTests(unittest.TestCase):
 
 
 class IngestCacheTests(unittest.TestCase):
+    def test_rebuilds_cache_after_package_rename(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Protocol 0 GLOBAL referring to a module no longer installed.
+            IngestCache(root).cache_path.write_bytes(b"c_removed_package.models\nSessionDetails\n.")
+            cache = IngestCache(root)
+            self.assertIsNone(cache.get("codex", "same"))
+            cache.put("codex", "same", ["rebuilt"])
+            cache.save()
+            self.assertEqual(IngestCache(root).get("codex", "same"), ["rebuilt"])
+
     def test_round_trips_and_invalidates_on_fingerprint_change(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
