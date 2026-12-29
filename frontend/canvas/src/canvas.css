@@ -1271,3 +1271,8 @@ body.presenting .task-board,body.presenting .task-board dialog {display:none}
   .quick-task fieldset button {padding:6px 8px}
   .task-workspace>header {padding:8px}
 }
+
+.session-export { clear: both; margin: 12px 0; overflow-wrap: anywhere; }
+.session-export summary { color: var(--accent); cursor: pointer; font-weight: 600; }
+.session-export label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.session-export [role="status"]:not(:empty) { margin-top: 8px; user-select: text; }

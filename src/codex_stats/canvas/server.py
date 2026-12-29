@@ -9,6 +9,7 @@ import os
 import secrets
 import select
 import socket
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -22,8 +23,9 @@ from urllib.parse import parse_qs, urlsplit
 from ..config import Paths
 from ..dsh_ingest import dsh_sessions_dir
 from ..leaderboard import LeaderboardSubmitServer
-from ..sources import _claude_projects_dir
+from ..sources import _claude_projects_dir, _hermes_home, _opencode_root
 from . import service
+from .export import export_session
 from .inspector import database_messages, messages
 from .monitor import LiveIndex, Rows
 from .terminals import Terminals
@@ -109,6 +111,7 @@ class CanvasServer(ThreadingHTTPServer):
         self.paths = paths
         self.submit: LeaderboardSubmitServer | None = None
         self.refresh_lock = threading.Lock()
+        self.export_lock = threading.Lock()
         self.index = LiveIndex(paths)
         self.terminals = Terminals(self.index)
         self.control_slots = threading.BoundedSemaphore(4)
@@ -226,6 +229,29 @@ class Handler(BaseHTTPRequestHandler):
         finally:
             self.server.control_slots.release()
 
+    def _export(self, body: dict[str, Any]) -> dict[str, Any]:
+        key, raw = body["id"], body["raw"]
+        if not isinstance(key, str) or not isinstance(raw, bool):
+            raise ValueError
+        source = key.partition(":")[0]
+        index = self.server.index
+        with index.condition:
+            row = index.rows[source][key]
+            detail = index.details[source][key]
+        root = {
+            "codex": index.paths.codex_home,
+            "claude": _claude_projects_dir(),
+            "dsh": dsh_sessions_dir(),
+            "opencode": _opencode_root(),
+            "hermes": _hermes_home(),
+        }[source]
+        if not self.server.export_lock.acquire(blocking=False):
+            return {"error": "Another export is in progress. Try again shortly."}
+        try:
+            return {"folder": str(export_session(row, detail, root, raw=raw))}
+        finally:
+            self.server.export_lock.release()
+
     def do_POST(self) -> None:
         route = self.path.removeprefix(self.server.prefix)
         if self.path == "/comms-mcp":
@@ -256,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
             return
-        if route in ("terminal", "codex-control"):
+        if route in ("terminal", "codex-control", "export-session"):
             if not self._allowed(writing=True) or self.headers.get("X-Canvas") != route:
                 self.send_error(403)
                 return
@@ -269,9 +295,16 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(body, dict):
                     raise ValueError
                 self.server.last_seen = time.monotonic()
-                result = self._control(body) if route == "codex-control" else self.server.terminals.request(body)
-            except (KeyError, TypeError, ValueError, OSError, RuntimeError, OverflowError, RecursionError) as exc:
+                if route == "export-session":
+                    result = self._export(body)
+                elif route == "codex-control":
+                    result = self._control(body)
+                else:
+                    result = self.server.terminals.request(body)
+            except (KeyError, TypeError, ValueError, OSError, RuntimeError, OverflowError, sqlite3.Error) as exc:
                 message = str(exc) if type(exc) is ValueError and str(exc) else "Terminal request failed."
+                if route == "export-session":
+                    message = "Could not export. Check the session source and Downloads folder permissions."
                 result = {"error": message}
             self._send(_json(result))
             return
@@ -364,7 +397,7 @@ class Handler(BaseHTTPRequestHandler):
                 key = params["id"][0]
                 source = key.partition(":")[0]
                 with self.server.index.condition:
-                    path = self.server.index.locations[source][key]
+                    path = self.server.index.details[source][key].session.rollout_path
                 before = int(params["before"][0]) if "before" in params else None
                 if source in ("opencode", "hermes"):
                     self._send(_json(database_messages(source, path, key.partition(":")[2], before)))

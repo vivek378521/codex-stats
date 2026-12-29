@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.42.0] - 2026-12-29
+
+- Export a recorded session from the live inspector to a new local folder. Save the full visible conversation, usage CSV, summary, session metadata and indexed tool history.
+- Optionally include raw logs for the selected session. Review these files before sharing because they may contain secrets or source code.
+
 ## [1.41.0] - 2026-12-29
 
 - Introduce Agenting Desk, formerly codex-stats. Install with `pipx install agenting-desk`.

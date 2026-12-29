@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from codex_stats.canvas import service
 from codex_stats.canvas.comms import launch_config
+from codex_stats.canvas.export import export_session
 from codex_stats.canvas.inspector import database_messages, messages
 from codex_stats.canvas.monitor import LiveIndex, SourceWatcher
 from codex_stats.canvas.rollout import Rollout
@@ -60,6 +61,35 @@ class LiveTests(unittest.TestCase):
         db.execute("PRAGMA journal_mode=WAL")
         return db
 
+    def export_detail(self, key, path):
+        source, _, session_id = key.partition(":")
+        return Mock(session=Mock(source=source, session_id=session_id, rollout_path=path),
+                    cache_write_tokens=None, reasoning_output_tokens=None, model_tokens=(),
+                    peak_context_tokens=None, compaction_events=(), file_edits=(), opencode_summary=None, tool_calls=())
+
+    def export_row(self, key):
+        return dict(id=key, title="Example", project_name="../../test", source_label="Example",
+                    requests=2, total_tokens=1234, tool_count=1, tool_errors=0)
+
+    def test_export_complete_dialogue_and_optional_raw_log(self):
+        path = self.home / "test.jsonl"
+        text = "x" * 5000 + "tail"
+        prompt = json.dumps({"type": "user", "message": {"content": text}})
+        path.write_text((prompt + "\n") * 31 + '{"type":"tool","input":"private"}\n')
+        row = self.export_row("claude:example")
+        detail = self.export_detail(row["id"], path)
+        folder = export_session(row, detail, self.home, raw=False)
+        self.assertEqual(folder.parent, self.home / "Downloads" / "Agenting Desk")
+        self.assertEqual((folder / "conversation.txt").read_text().count(text), 31)
+        self.assertNotIn("private", (folder / "conversation.txt").read_text())
+        self.assertIn("1234", (folder / "usage.csv").read_text())
+        self.assertFalse((folder / "events.jsonl").exists())
+        second = export_session(row, detail, self.home, raw=True)
+        self.assertNotEqual(folder, second)
+        self.assertEqual((second / "events.jsonl").read_bytes(), path.read_bytes())
+        with self.assertRaises(ValueError):
+            export_session(row, detail, self.home / "other", raw=True)
+
     def test_database_conversation_filters_and_pagination(self):
         path = self.home / "opencode.db"
         db = self.database(path)
@@ -79,6 +109,13 @@ class LiveTests(unittest.TestCase):
         db.execute("INSERT INTO messages VALUES (33,'a','tool','hidden',1)")
         db.commit()
         self.assertEqual(database_messages("opencode", path, "a")["messages"], [{"role": "assistant", "text": "hello"}])
+        for source, table in [("opencode", "part"), ("hermes", "messages")]:
+            key = source + ":a"
+            folder = export_session(self.export_row(key), self.export_detail(key, path), self.home, raw=True)
+            rows = (folder / (table + ".jsonl")).read_text().splitlines()
+            self.assertTrue(rows)
+            self.assertTrue(all(json.loads(record)["session_id"] == "a" for record in rows))
+            self.assertFalse((folder / "opencode.db").exists())
         page = database_messages("hermes", path, "a")
         self.assertEqual(page["before"], 2)
         self.assertEqual(page["messages"][-1]["text"], "31")
@@ -701,6 +738,13 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(request("GET", route + "messages?id=unknown", **headers)[0], 404)
         self.assertIn(b"data-live", request("GET", route, **headers)[1])
         self.assertEqual(request("PUT", route + "layout", b"{}", **headers)[0], 400)
+        export = route + "export-session"
+        self.assertEqual(request("POST", export, b"{}", **headers)[0], 403)
+        export_headers = {**headers, "X-Canvas": "export-session"}
+        status, result = request("POST", export, b'{"id":"codex:missing","raw":true}', **export_headers)
+        self.assertEqual(status, 200)
+        self.assertIn("error", json.loads(result))
+        self.assertFalse((self.home / "Downloads").exists())
         terminal = route + "terminal"
         poll = b'{"action":"poll","cursors":{}}'
         control = {**headers, "X-Canvas": "terminal"}

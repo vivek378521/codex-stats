@@ -151,6 +151,18 @@ reflect the last report run. Rerun the command to update those tabs. If the loca
 cannot start, the command opens the saved report. During a lost connection, Canvas keeps
 the last updates visible and tries to reconnect. See the [architecture and test plan](agent-canvas.md).
 
+### Export a session locally
+
+In the live workspace, open a recorded session in **Agents → List** or **Canvas**. In the inspector, expand **Export session** and click **Save session folder**. Each export creates a new dated folder under `~/Downloads/Agenting Desk/`. The inspector shows its full path. An active session can change during an export. Export again after completion for final totals.
+
+- `summary.txt` lists the session, model, requests, token total and cost.
+- `conversation.txt` contains visible user and assistant messages without the inspector’s page or length limits.
+- `usage.csv` contains session totals. Empty cells indicate missing measurements. Cached reads and reasoning can overlap other token counts.
+- `session.json` contains timestamps, model and context details, and indexed file edits when available.
+- `tools.jsonl` contains one record per indexed tool call, including its status and duration when available.
+
+**Include raw logs** is off by default. It adds the source JSONL log for Codex, Claude Code or DeepSeek Harness, preserving compression. For OpenCode and Hermes it exports only the selected session’s message and part rows as JSONL. It never copies the shared database. Exports can contain private text and file paths. Raw logs can also include secrets, source code and tool output. Review files before sharing. Exports do not include separate child sessions or a copy of your project.
+
 ## Data sources
 
 | Tool | Location | Notes |

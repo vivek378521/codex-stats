@@ -21,6 +21,43 @@ interface MessagePage {
   before: number | null;
 }
 
+function SessionExport({id}: {id: string}) {
+  const [raw, setRaw] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState("");
+  async function save() {
+    setBusy(true);
+    setStatus("");
+    try {
+      const response = await fetch("export-session", {
+        method: "POST",
+        headers: {"X-Canvas": "export-session", "Content-Type": "application/json"},
+        body: JSON.stringify({id, raw}),
+      });
+      if (!response.ok) throw new Error();
+      const result = await response.json();
+      setStatus(result.folder ? "Saved to " + result.folder : result.error);
+    } catch {
+      setStatus("Export unavailable. Check the live connection and try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <details className="session-export">
+    <summary>Export session</summary>
+    <p>Save the conversation, usage, costs and session details to Downloads / Agenting Desk.</p>
+    <label><input type="checkbox" checked={raw} disabled={busy}
+      onChange={event => {setRaw(event.target.checked); setStatus("");}} /> Include raw logs</label>
+    <p className="inspector-muted">{raw
+      ? "Raw logs can include secrets, source code and tool output. Review before sharing."
+      : "Conversations may contain private information. Files stay on this device."}</p>
+    <button type="button" className="inspector-parent" disabled={busy} onClick={save}>
+      {busy ? "Saving…" : "Save session folder"}
+    </button>
+    <div role="status">{status}</div>
+  </details>;
+}
+
 export function Conversation({ session }: { session: CanvasSession }) {
   const [page, setPage] = useState<MessagePage | null>(null);
   const [before, setBefore] = useState<number | null>(null);
@@ -199,6 +236,7 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
           <ContextMeter session={session}/>
           <p><strong>{session.source_label}</strong> · {session.model || "Model not recorded"}</p>
           <p className="inspector-muted">{reasons[session.status.reason] ?? "No confirmed turn outcome in this snapshot."}</p>
+          {tabs.includes("conversation") && !session.id.startsWith("terminal:") && <SessionExport key={session.id} id={session.id} />}
           {session.status.state !== "unknown" && session.status.at && <p>{formatTime(session.status.at)}</p>}
         </section>
         {active === "conversation" && <Conversation key={session.id} session={session} />}

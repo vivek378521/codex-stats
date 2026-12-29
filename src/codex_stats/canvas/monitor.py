@@ -223,7 +223,7 @@ class LiveIndex:
         self.rows: dict[str, Rows] = {}
         self.health = dict.fromkeys(SOURCES, "indexing")
         self.directories: dict[str, dict[str, str]] = {}
-        self.locations: dict[str, dict[str, Path]] = {}
+        self.details: dict[str, dict[str, SessionDetails]] = {}
         self.threads: list[threading.Thread] = []
 
     def start(self) -> None:
@@ -248,8 +248,8 @@ class LiveIndex:
                         self.directories[source] = {
                             key: detail.session.cwd for key, (detail, _) in watcher.rendered.items()
                         }
-                        self.locations[source] = {
-                            f"{source}:{d.session.session_id}": d.session.rollout_path for d in watcher.records.values()
+                        self.details[source] = {
+                            key: detail for key, (detail, _) in watcher.rendered.items()
                         }
                     self.health[source] = health
                     self.version += 1

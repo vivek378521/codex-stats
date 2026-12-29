@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -109,6 +109,18 @@ try {
   await page.getByRole("tab", {name:"Conversation"}).click();
   await page.getByText("PRIVATE-SYNTHETIC-PROMPT").waitFor();
   assert(!await page.getByText("PRIVATE-SYNTHETIC-ARGUMENT").count());
+  await page.getByText("Export session", {exact: true}).click();
+  await page.getByRole("button", {name: "Save session folder"}).click();
+  const savedFolder = await page.getByText(/^Saved to /).innerText();
+  const folder = savedFolder.slice("Saved to ".length);
+  assert.equal(realpathSync(join(folder, "..")), realpathSync(join(home, "Downloads", "Agenting Desk")));
+  assert(readFileSync(join(folder, "conversation.txt"), "utf8").includes("PRIVATE-SYNTHETIC-PROMPT"));
+  const exported = JSON.parse(readFileSync(join(folder, "session.json"), "utf8"));
+  assert.equal(exported.id, "codex:parent");
+  const tools = readFileSync(join(folder, "tools.jsonl"), "utf8");
+  assert.equal(tools.split("\n").filter(Boolean).length, exported.tool_count);
+  assert(!tools.includes("PRIVATE-SYNTHETIC-ARGUMENT"));
+  await page.getByText("Export session", {exact: true}).click();
   const path = join(home, ".codex/parent.jsonl");
   const line = (payload, type = "event_msg") => JSON.stringify({ timestamp: new Date().toISOString(), type, payload }) + "\n";
   const latencies = [];

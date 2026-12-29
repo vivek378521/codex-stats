@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 from collections import deque
+from collections.abc import Iterator
 from io import StringIO
+from itertools import islice
 from pathlib import Path
 from typing import Any
 
@@ -38,18 +40,31 @@ def _message(source: str, event: dict[str, Any]) -> tuple[str, str]:
     return "", ""
 
 
+Dialogue = Iterator[tuple[str, str]]
+
+
+def _page(dialogue: Dialogue, before: int | None) -> dict[str, Any]:
+    page: deque[dict[str, str]] = deque(maxlen=30)
+    count = 0
+    for role, text in islice(dialogue, max(0, before) if before is not None else None):
+        page.append({"role": role, "text": text[:4000]})
+        count += 1
+    return {"messages": list(page), "before": count - len(page) or None}
+
+
 def messages(source: str, path: Path, root: Path, before: int | None = None) -> dict[str, Any]:
+    return _page(file_dialogue(source, path, root), before)
+
+
+def file_dialogue(source: str, path: Path, root: Path) -> Dialogue:
     if source not in ("codex", "claude", "dsh") or not path.resolve().is_relative_to(root.resolve()):
         raise ValueError("Unavailable transcript")
-    page: deque[dict[str, Any]] = deque(maxlen=30)
     dialogue = CodexDialogue()
-    count = 0
-    with (
-        StringIO(_read_log_text(path) or "") if source == "dsh" else path.open(encoding="utf-8", errors="replace")
-    ) as lines:
+    data = _read_log_text(path) if source == "dsh" else None
+    if source == "dsh" and data is None:
+        raise ValueError("Unavailable transcript")
+    with StringIO(data) if data is not None else path.open(encoding="utf-8", errors="replace") as lines:
         for line in lines:
-            if before is not None and count >= before:
-                break
             try:
                 event = json.loads(line)
             except (ValueError, RecursionError):
@@ -64,12 +79,14 @@ def messages(source: str, path: Path, root: Path, before: int | None = None) -> 
             else:
                 role, text = _message(source, event)
             if role and text.strip():
-                page.append({"role": role, "text": text.strip()[:4000]})
-                count += 1
-    return {"messages": list(page), "before": count - len(page) or None}
+                yield role, text.strip()
 
 
 def database_messages(source: str, path: Path, session: str, before: int | None = None) -> dict[str, Any]:
+    return _page(database_dialogue(source, path, session), before)
+
+
+def database_dialogue(source: str, path: Path, session: str) -> Dialogue:
     """Load only selected visible user/assistant text from the indexed database."""
     import sqlite3
     from contextlib import closing
@@ -91,13 +108,9 @@ def database_messages(source: str, path: Path, session: str, before: int | None 
                    ORDER BY timestamp,id"""
     else:
         raise ValueError("Unsupported conversation")
-    page: deque[dict[str, str]] = deque(maxlen=30)
-    count = 0
     try:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=0.3)) as db:
             for role, content in db.execute(query, (session,)):
-                if before is not None and count >= before:
-                    break
                 if not isinstance(content, str) or not content.strip():
                     continue
                 if source == "hermes" and content.lstrip().startswith("["):
@@ -108,8 +121,6 @@ def database_messages(source: str, path: Path, session: str, before: int | None 
                     except ValueError:
                         pass
                 if content.strip():
-                    page.append({"role": role, "text": content.strip()[:4000]})
-                    count += 1
+                    yield role, content.strip()
     except sqlite3.Error as exc:
         raise ValueError("Unavailable transcript") from exc
-    return {"messages": list(page), "before": count - len(page) or None}
