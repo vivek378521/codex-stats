@@ -15,6 +15,8 @@ pipx install agenting-desk
 agenting-desk
 ```
 
+After the first successful desktop launch, open **Agenting Desk** from Spotlight or Finder on macOS (`~/Applications`), the Start menu on Windows, or the applications menu on Linux. On macOS, drag the launcher from Finder to the Dock to pin it. The shortcut runs the installed command and follows pipx upgrades. Existing shortcuts are left intact. To recreate one, remove it and run `agenting-desk` again. After uninstalling, remove the shortcut manually.
+
 The command opens a separate window and returns control to the terminal. On macOS it uses the system WebKit view through Python. No app bundle, signing certificate or developer tools are required. Windows uses WebView2. Linux installs the Qt backend and needs a graphical session.
 
 Run `agenting-desk --browser` to open a browser tab explicitly, or `agenting-desk --snapshot` for an offline window. Run `pipx upgrade agenting-desk` for published updates. To install a development checkout, run `pipx install .` from the repository root in a fresh environment.

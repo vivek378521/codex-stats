@@ -93,7 +93,11 @@ def worker() -> int:
             ready.touch()
 
     window.events.loaded += loaded
-    webview.start(gui="qt" if sys.platform.startswith("linux") else None, private_mode=False)
+    icon = {"darwin": "desk.icns", "win32": "desk.ico"}.get(sys.platform, "desk.png")
+    webview.start(
+        gui="qt" if sys.platform.startswith("linux") else None,
+        private_mode=False, icon=str(Path(__file__).with_name(icon)),
+    )
     return 0
 
 

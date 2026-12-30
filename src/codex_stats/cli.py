@@ -1230,6 +1230,12 @@ def _open_desktop(target: str | Path) -> int:
         print(f"Could not open Agenting Desk: {exc}")
         print("Use --browser to use a browser explicitly.")
         return 1
+    from .shortcuts import ensure_shortcut
+
+    try:
+        ensure_shortcut()
+    except (OSError, subprocess.SubprocessError) as exc:
+        print(f"Could not create Agenting Desk shortcut: {exc}", file=sys.stderr)
     print("Opened Agenting Desk in a desktop window.")
     return 0
 

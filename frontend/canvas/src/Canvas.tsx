@@ -1,7 +1,7 @@
 import { TaskBoard } from "./TaskBoard";
 import { branch } from "./branches";
 import { matchesSession, searchTerms } from "./search";
-import { AgentRows } from "./SessionRows";
+import { AgentRows, recent } from "./SessionRows";
 import { Workspace, useSaved } from "./Workspace";
 import { useComms, CommsPanel, RoomMenu } from "./Comms";
 import { Terminals, requestLaunch } from "./Terminals";
@@ -176,6 +176,8 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         .map((s) => ({ ...s, treeCost: costs.get(s.id) })),
     [filtered, currentPage, costs],
   );
+  // Group the full filtered history before per-project row virtualization.
+  const listRows = useMemo(() => mode === "List" ? [...filtered].sort(recent) : [], [mode, filtered]);
   const inspectDetails = useCallback((id: string) => {
     if (!lastInvokerRef.current) lastInvokerRef.current = document.activeElement as HTMLElement | null;
     if (!beforeInspector.current && flow.viewportInitialized) beforeInspector.current = flow.getViewport();
@@ -468,7 +470,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
         rows={filtered}
         sessions={sessions}
         page={currentPage}
-        pageSize={PAGE_SIZE}
+        pageSize={mode === "List" ? Math.max(1, filtered.length) : PAGE_SIZE}
         matches={filtered.length}
         onPage={(value) => {
           setSelectedId(null);
@@ -527,7 +529,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
           ))}
         </div>
       )}
-      {!workspace && mode !== "Canvas" && !showEmpty && <AgentRows rows={visible} board={mode === "Board"} inspect={inspect} />}
+      {!workspace && mode !== "Canvas" && !showEmpty && <AgentRows rows={mode === "List" ? listRows : visible} board={mode === "Board"} inspect={inspect} />}
       <div className="canvas-flow" hidden={workspace || (mode !== "Canvas" && !showEmpty)} ref={flowRef}>
         {mode === "Canvas" && <ReactFlow<CanvasFlowNode, Edge>
           nodes={paintedNodes}

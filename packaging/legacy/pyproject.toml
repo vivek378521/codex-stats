@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "codex-stats"
-version = "1.42.1"
+version = "1.43.0"
 description = "Compatibility command for Agenting Desk, formerly codex-stats"
 requires-python = ">=3.11"
-dependencies = ["agenting-desk==1.42.1"]
+dependencies = ["agenting-desk==1.43.0"]
 readme = "README.md"
 license = "MIT"
 

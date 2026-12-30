@@ -402,6 +402,22 @@ try {
   await countCards(4);
   assert.equal(await restored.locator(".session-card.status-waiting").count(),2);
   await restored.getByRole("button",{name:"Fit project app"}).click();
+  await restored.getByRole("button",{name:"List",exact:true}).click();
+  await restored.getByLabel("Time",{exact:true}).selectOption("week");
+  await restored.evaluate(() => {
+    const now = new Date().toISOString();
+    const sessions = Array.from({length:501}, (_,i) => ({
+      id:"codex:"+i, source:"codex", source_label:"Codex", agent_name:"Codex", title:"Review "+i,
+      project_name:i ? "other" : "app", project_key:i ? "other" : "app",
+      total_tokens:100, requests:1, updated_at:now, status:{state:"working", evidence:{}},
+    }));
+    sessions.push({...sessions[0], id:"opencode:1", source:"opencode", source_label:"OpenCode",
+      agent_name:"OpenCode", title:"Implement", model:"test-model", status:{state:"done", evidence:{}}});
+    window.__codexStatsCanvasApi.updateSnapshot({mode:"snapshot",generated_at:now,sessions,sources:[]});
+  });
+  const mixedProject = restored.locator(".agent-rows section").filter({hasText:"Review 0"});
+  await mixedProject.getByText(/OpenCode · test-model/).waitFor();
+  assert.equal(await mixedProject.locator(".ws-row").count(),2);
   await restored.close();
   assert.deepEqual(errors, []);
   console.log("Canvas CLI → Chromium checks passed (desktop, mobile, offline, privacy, interaction and persistence).");

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.43.0] - 2026-12-30
+
+- Create a desktop launcher on the first successful launch from the installed command. Use the Agenting Desk logo for shortcuts and desktop windows.
+- Show the agent and model in session rows, expand completed sessions by default, and keep each project's full filtered history together in List.
+- Group OpenCode sessions launched from a parent folder with the child Git repository when successful file edits identify a single checkout. Preserve the original working directory for resume.
+
 ## [1.42.1] - 2026-12-29
 
 - Rebuild incompatible session caches automatically so Agenting Desk starts after upgrading from codex-stats.

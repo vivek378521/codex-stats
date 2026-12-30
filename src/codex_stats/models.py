@@ -109,10 +109,11 @@ class SessionRecord:
     git_origin_url: str | None
     source: str = DEFAULT_SOURCE
     archived: bool = False
+    project_dir: str | None = None  # Grouping only. Resume uses the recorded cwd.
 
     @property
     def project_name(self) -> str:
-        cwd_path = Path(self.cwd)
+        cwd_path = Path(self.project_dir or self.cwd)
         return cwd_path.name or self.cwd
 
     @cached_property
@@ -125,7 +126,7 @@ class SessionRecord:
         those sessions stay separate; the display layer shortens it only when
         a basename is unambiguous.
         """
-        cwd = (self.cwd or "").strip()
+        cwd = (self.project_dir or self.cwd or "").strip()
         if not cwd:
             return ""
         try:

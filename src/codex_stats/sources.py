@@ -30,6 +30,7 @@ from .ingest import (
 )
 from .models import (
     CACHED_SEPARATE,
+    TOOL_CATEGORY_EDIT,
     TOOL_STATUS_COMPLETED,
     TOOL_STATUS_ERROR,
     TOOL_STATUS_UNKNOWN,
@@ -355,6 +356,32 @@ def _hermes_coverage(state_db: Path) -> tuple[int, int]:
     return _bounded_coverage(_count_sqlite(state_db, "SELECT COUNT(*) FROM sessions WHERE started_at > 0"))
 
 
+def _opencode_project_dir(cwd: str, calls: list[ToolCall]) -> str | None:
+    """Group parent-folder launches only when edits identify a single child checkout."""
+    edits = [c for c in calls if c.category == TOOL_CATEGORY_EDIT and c.status == TOOL_STATUS_COMPLETED]
+    if not edits or not Path(cwd).is_absolute():
+        return None
+    try:
+        root = Path(cwd).resolve()
+        if (root / ".git").exists():
+            return None
+        children = set()
+        for call in edits:
+            # Patches can touch more files than the one exposed by ToolCall.
+            if call.name.lower() not in {"edit", "write", "multiedit"} or not call.file_path:
+                return None
+            path = (root / call.file_path).resolve().relative_to(root)
+            if len(path.parts) < 2:
+                return None
+            children.add(path.parts[0])
+            if len(children) > 1:
+                return None
+        child = root / children.pop()
+        return str(child) if (child / ".git").exists() else None
+    except (OSError, RuntimeError, ValueError):
+        return None
+
+
 def _ingest_opencode(db_path: Path, *, live: bool = False) -> list[SessionDetails]:
     if not db_path.exists():
         return []
@@ -454,6 +481,7 @@ def _ingest_opencode(db_path: Path, *, live: bool = False) -> list[SessionDetail
             git_branch=None,
             git_origin_url=None,
             source=SOURCE_OPENCODE,
+            project_dir=_opencode_project_dir(row["directory"] or "", tool_calls.get(row["id"], [])),
         )
         details.append(
             SessionDetails(

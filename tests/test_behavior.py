@@ -876,6 +876,34 @@ class OpenCodeSummaryIngestionTest(unittest.TestCase):
             connection.close()
         return db_path
 
+    def test_parent_launch_groups_only_unambiguous_child_repo_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            for name in ("app", "other"):
+                (root / name / ".git").mkdir(parents=True)
+            db = self._db(root, ("s1", tmp, "model", 0, 0, 0, 0, 0, 0, 1700000000000, 1700000010000, 0, 0, 0, 0))
+
+            def edit(name: str, status: str) -> None:
+                part = {"type": "tool", "tool": "edit", "state": {
+                    "status": status, "input": {"filePath": str(root / name / "notes.md")},
+                }}
+                conn = sqlite3.connect(db)
+                try:
+                    conn.execute("INSERT INTO part(session_id,data) VALUES ('s1',?)", (json.dumps(part),))
+                    conn.commit()
+                finally:
+                    conn.close()
+
+            edit("other", "error")
+            edit("app", "completed")
+            for live in (True, False):
+                session = _ingest_opencode(db, live=live)[0].session
+                self.assertEqual(session.cwd, tmp)
+                self.assertEqual(session.project_key, str(root / "app"))
+                self.assertEqual(session.project_name, "app")
+            edit("other", "completed")
+            self.assertEqual(_ingest_opencode(db)[0].session.project_key, str(root))
+
     def test_recorded_summary_totals_surface_on_the_session(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             db_path = self._db(

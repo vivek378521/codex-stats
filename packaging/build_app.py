@@ -72,6 +72,9 @@ def _build(name: str) -> Path:
     ]
     if sys.platform == "darwin":
         command.extend(["--osx-bundle-identifier", "dev.codexstats.app"])
+    if sys.platform in ("darwin", "win32"):
+        icon = "desk.icns" if sys.platform == "darwin" else "desk.ico"
+        command.extend(["--icon", str(ROOT / "src" / "codex_stats" / icon)])
     command.append(str(ENTRY))
     _run(command)
     if sys.platform == "darwin":

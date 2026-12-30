@@ -65,7 +65,7 @@ export function RowButtons({ rows, inspect, showTokens }: RowsProps) {
             <ContextMeter session={s} />
             <small>
               {showTokens ? s.total_tokens.toLocaleString() + " tokens" : s.project_name} ·{" "}
-              {s.model || s.source_label} {stamp(s) && " · " + new Date(stamp(s)).toLocaleString()}
+              {s.source_label}{s.model && s.model !== s.source_label && " · " + s.model} {stamp(s) && " · " + new Date(stamp(s)).toLocaleString()}
             </small>
           </span>
           <span>
@@ -108,7 +108,7 @@ export function AgentRows({ rows, inspect, board }: RowsProps & { board: boolean
               inspect={inspect}
             />
             {!!done.length && (
-              <details>
+              <details open>
                 <summary>Completed ({done.length})</summary>
                 <Rows rows={done} inspect={inspect} />
               </details>
