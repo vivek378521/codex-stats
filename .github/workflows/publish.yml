@@ -42,6 +42,10 @@ jobs:
           from pathlib import Path
           main = tomllib.loads(Path("pyproject.toml").read_text())["project"]
           legacy = tomllib.loads(Path("packaging/legacy/pyproject.toml").read_text())["project"]
+          import os
+          ref = os.environ["GITHUB_REF"]
+          if ref.startswith("refs/tags/"):
+              assert ref == "refs/tags/v" + main["version"], "Tag and package versions must match"
           assert main["version"] == legacy["version"]
           assert legacy["dependencies"] == [f"agenting-desk=={main['version']}"]
           PYTHON
@@ -69,23 +73,29 @@ jobs:
             dist-legacy/
 
   publish-pypi:
-    # The first dual release was published manually before tagging.
-    if: github.ref != 'refs/tags/v1.41.0'
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
+      contents: read
     environment:
       name: pypi
     steps:
       - name: Download build artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: dist
           path: .
       - name: Publish Agenting Desk to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+        with:
+          password: ${{ secrets.AGENTING_DESK_PYPI_TOKEN }}
+          attestations: false
+          skip-existing: true
       - name: Publish legacy command to PyPI
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
         with:
           packages-dir: dist-legacy/
+          password: ${{ secrets.CODEX_STATS_PYPI_TOKEN }}
+          attestations: false
+          skip-existing: true

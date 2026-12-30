@@ -16,7 +16,7 @@ latest PyPI release, so a package-only release does not require a site deploy.
 
 ### 1. Prepare
 
-Configure Trusted Publishing for both PyPI projects with owner `vivek378521`, repository `agenting-desk`, workflow `publish.yml` and environment `pypi`. The initial 1.41.0 release was uploaded manually. Verify both projects before tagging the next release.
+The GitHub environment `pypi` holds two project-restricted secrets. Use `AGENTING_DESK_PYPI_TOKEN` for `agenting-desk` and `CODEX_STATS_PYPI_TOKEN` for `codex-stats`. Verify the names with `gh secret list --env pypi`. Reruns skip existing files, so check the published artifacts after a retry. A manual run from main can publish any missing files for the current version.
 
 - [ ] Start from `main` with a clean unrelated working tree.
 - [ ] Set the new semver in `pyproject.toml` and `packaging/legacy/pyproject.toml`, including the exact dependency pin (`version = "x.y.z"`).
@@ -167,8 +167,7 @@ npm run deploy
 
 ## Credentials and secrets
 
-- PyPI uses GitHub Actions trusted publishing (`id-token: write`, environment `pypi`);
-  there is no PyPI token in the repository.
+- Rotate both PyPI environment secrets if their shared parent token is revoked. Keep the parent credential local. Token-based publication disables PyPI attestations.
 - Vercel deploys from the linked project. Keep `.env` local.
 - Never commit `.env`, `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, or
   `LEADERBOARD_SUBMIT_KEY`.
