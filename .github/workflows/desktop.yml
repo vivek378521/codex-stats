@@ -34,7 +34,20 @@ jobs:
       - name: Install package and build tooling
         run: python -m pip install ".[packaging]"
       - name: Build desktop bundle
+        # PyInstaller collects data before applying --paths. The installed
+        # package uses agenting_desk, while the desktop entry imports codex_stats.
+        env:
+          PYTHONPATH: src
         run: python packaging/build_app.py
+      - name: Verify bundled dashboard
+        shell: python
+        run: |
+          import sys
+          from pathlib import Path
+          root = Path("dist/desktop/apps")
+          package = root / ("AgentingDesk.app/Contents/Resources" if sys.platform == "darwin" else "AgentingDesk/_internal") / "codex_stats"
+          for name in ("canvas.js", "canvas.css", "desk.png", "desk.icns", "desk.ico"):
+              assert (package / name).stat().st_size > 0, name
       - name: Upload desktop bundle
         uses: actions/upload-artifact@v4
         with:
