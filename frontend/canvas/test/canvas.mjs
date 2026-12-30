@@ -1,3 +1,4 @@
+import { checkIcon } from "./alignment.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -55,6 +56,7 @@ try {
   await page.locator(".inspector-head").getByText("Custom session name").waitFor();
   page.once("dialog", dialog=>dialog.accept(""));
   await button("Rename session").click();
+  await checkIcon(page, "Close inspector");
   await button("Close inspector").click();
   await tab("projects");
   await page.locator(".ws-projects .ws-row").first().click();
@@ -77,7 +79,11 @@ try {
   const monitor = await popup;
   await monitor.getByText("Review in dashboard").waitFor();
   await monitor.close();
+  await checkIcon(page, "Close monitor");
   await button("Close monitor").click();
+  await button("Token Wrapped").click();
+  await checkIcon(page, "Close wrapped");
+  await button("Close wrapped").click();
   await button("Settings").click();
   await page.getByLabel("Overview layout").selectOption("numbers");
   assert.equal(await page.locator("body").getAttribute("data-layout"), "numbers");
@@ -116,6 +122,7 @@ try {
   await button("End presentation").click();
   await page.locator('[data-action="toggle-export"]').click();
   await page.locator(".share-preview img").waitFor();
+  await checkIcon(page, "Close share dialog");
   const jpg = page.waitForEvent("download");
   await page.locator('[data-jpg="summary-card"]').click();
   assert.equal(readFileSync(await (await jpg).path()).readUInt16BE(),0xffd8);
@@ -124,9 +131,11 @@ try {
   await tab("canvas");
   await card.waitFor();
   await page.locator(".catch-up > button").last().click();
+  await checkIcon(page, "Close replay");
   await button("Play replay").click();
   await page.waitForFunction(() => Number(document.querySelector(".catch-replay input").value) > 0);
   await button("Open session ↗").click();
+  await checkIcon(page, "Close inspector");
   await button("Close inspector").click();
   await button("List").click();
   await page.locator(".agent-rows details").first().waitFor();
@@ -136,6 +145,7 @@ try {
   await button("Board").click();
   await page.locator(".ws-board").getByText("Turn ended", {exact:true}).waitFor();
   await page.locator(".ws-board .ws-row").first().click();
+  await checkIcon(page, "Close inspector");
   await button("Close inspector").click();
   await button("Canvas").click();
   await card.waitFor();
@@ -211,6 +221,7 @@ try {
     await button("Exit full screen").click();
     await page.waitForFunction(() => !document.fullscreenElement);
   }
+  await checkIcon(page, "Collapse app");
   await button("Collapse app").click();
   await card.waitFor({state:"hidden"});
   await button("Expand app").click();
@@ -225,6 +236,7 @@ try {
   assert.equal(await page.locator(".session-card").count(), 1);
   await page.locator(".canvas-filters select").nth(2).selectOption("all");
   await button("Hide filters").click();
+  await checkIcon(page, "Zoom in");
   await button("Zoom in").click();
   await page.waitForFunction(() => parseInt(document.querySelector(".canvas-toolbar-secondary output").textContent) > 100);
   await button("Fit").click();
@@ -239,6 +251,7 @@ try {
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "Page overflows at " + width);
     await button("Filters").click();
     await page.locator(".canvas-session-list select").selectOption("codex:child");
+    await checkIcon(page, "Close inspector");
     await button("Close inspector").click();
   }
   await tab("summary");
@@ -300,12 +313,15 @@ try {
   assert.equal(await page.locator(".window.is-active .trend select").inputValue(), "sessions");
   assert.equal(await page.locator(".window.is-active [data-metric=sessions] rect").count(), 7);
   await tab("visual");
+  await checkIcon(page, "Previous activity day");
+  await checkIcon(page, "Next activity day");
   const activeDay = page.locator(".day-bars [aria-pressed=true]");
   await activeDay.press("Home");
   assert.equal(await page.locator(".day-bars button:first-child").getAttribute("aria-pressed"), "true");
   await activeDay.press("ArrowRight");
   assert.equal(await page.locator(".day-bars button:nth-child(2)").getAttribute("aria-pressed"), "true");
   await page.locator(".day-inspect").click();
+  await checkIcon(page, "Close inspector");
   await button("Close inspector").click();
   await page.getByLabel("Jump to section").selectOption({label: "Work Rhythm"});
   await page.locator(".window.is-active .panel:focus").waitFor();

@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { QuickTask } from "./QuickTask";
 import { TaskWorkspace } from "./TaskWorkspace";
 import { conversationState, followUpMinutes, readDismissals, readMinutes } from "./conversations";
@@ -274,7 +275,7 @@ export function TaskBoard({sessions, inspect, connection, comms}: {
     </>}
     <dialog ref={dialog} onClose={() => { edit(undefined); write(""); }}>
       <header><h2>{current?.terminal ? "Task workspace" : editing ? "Edit task" : "New task"}</h2>
-        <button onClick={close} aria-label="Close task">×</button></header>
+        <IconButton icon="close" onClick={close} aria-label="Close task" /></header>
       {editing && !current ? <p>Task unavailable</p> : current?.terminal ? <>
         <p className="task-brief">{current.brief}</p>
         <footer>

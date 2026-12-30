@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { RoomActions, roomStatus } from "./Comms";
 import { requestLaunch } from "./Terminals";
 import { memo, type CSSProperties } from "react";
@@ -23,10 +24,10 @@ function ProjectNodeComponent({ data }: NodeProps<ProjectFlowNode>) {
         <strong className="project-label" title={label}>
           {label}
         </strong>
-        {!data.room && <button type="button" className="project-fit nodrag" title="Fit project"
-          aria-label={`Fit project ${label}`} onClick={data.fit}>⛶</button>}
-        <button
-          type="button"
+        {!data.room && <IconButton icon="expand" className="project-fit nodrag" title="Fit project"
+          aria-label={`Fit project ${label}`} onClick={data.fit} />}
+        <IconButton
+          icon={collapsed ? "next" : "down"}
           className="project-toggle nodrag"
           aria-expanded={!collapsed}
           aria-label={`${collapsed ? "Expand" : "Collapse"} ${label}`}
@@ -34,9 +35,7 @@ function ProjectNodeComponent({ data }: NodeProps<ProjectFlowNode>) {
             event.stopPropagation();
             onToggle(key);
           }}
-        >
-          {collapsed ? "▸" : "▾"}
-        </button>
+        />
         {data.room && <RoomActions room={data.room} />}
         {data.room ? (
           <div className="comms-line nodrag">

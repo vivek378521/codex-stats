@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useLayoutEffect, useCallback, useEffect, useRef, useState } from "react";
 import { api, canResume, requestLaunch } from "./Terminals";
 import type { CanvasSession } from "./types";
@@ -115,7 +116,7 @@ export function useComms(live: boolean) {
 
 export function RoomActions({ room }: { room: Room }) {
   return (
-    <button
+    <IconButton icon="more"
       className="room-actions nodrag"
       aria-label={"Room actions for " + room.name}
       title="Room actions"
@@ -124,10 +125,7 @@ export function RoomActions({ room }: { room: Room }) {
         window.dispatchEvent(
           new CustomEvent("room-actions", { detail: { id: room.id, button: e.currentTarget } }),
         );
-      }}
-    >
-      ⋯
-    </button>
+      }} />
   );
 }
 
@@ -238,21 +236,16 @@ export function CommsPanel({
     <aside className="comms-panel" aria-label="Comms">
       <header>
         {r && (
-          <button aria-label="All rooms" onClick={() => show()}>
-            ‹
-          </button>
+          <IconButton icon="previous" aria-label="All rooms" onClick={() => show()} />
         )}
         <strong>{r?.name || "Comms"}</strong>
         {r && <RoomActions room={r} />}
-        <button
+        <IconButton icon="close"
           aria-label="Close Comms"
           onClick={() => {
             c.open(null);
             c.fail("");
-          }}
-        >
-          ×
-        </button>
+          }} />
       </header>
       {c.error && <div role="alert">{c.error}</div>}
       {!r ? (

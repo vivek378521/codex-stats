@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { TeamSetup, type Role } from "./TeamSetup";
 import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
@@ -213,9 +214,7 @@ function Launcher({
     >
       <header>
         {intent.task ? "Start task" : intent.resume ? "Resume session" : "New agent"}
-        <button type="button" aria-label="Cancel" onClick={close}>
-          ×
-        </button>
+        <IconButton icon="close" aria-label="Cancel" onClick={close} />
       </header>
       {intent.task && <div style={{overflowWrap:"anywhere",whiteSpace:"pre-wrap"}}>{intent.brief}
         <p>Sent as a local command-line argument. Only launch trusted agents.</p>
@@ -232,7 +231,7 @@ function Launcher({
           ) : (
             <>
               {presets.map((p, i) => (
-                <div key={i}>
+                <div className="preset-row" key={i}>
                   <button
                     type="button"
                     disabled={!options.tools.some((t) => t.name === p.name && t.installed)}
@@ -245,13 +244,9 @@ function Launcher({
                   >
                     {p.name} · {p.directory} · {p.model || "default"}
                   </button>
-                  <button
-                    type="button"
+                  <IconButton icon="close"
                     aria-label="Remove preset"
-                    onClick={() => persist(presets.filter((_, j) => i !== j))}
-                  >
-                    ×
-                  </button>
+                    onClick={() => persist(presets.filter((_, j) => i !== j))} />
                 </div>
               ))}
               <label>
@@ -473,12 +468,8 @@ function WindowPanel({
           {row.name} · {row.directory}
         </strong>
         <button onClick={end}>{row.exit === null ? "End session" : "Dismiss"}</button>
-        <button title="Maximize or restore" onClick={() => setFull(!full)}>
-          ⛶
-        </button>
-        <button title="Minimize to card" onClick={minimize}>
-          ×
-        </button>
+        <IconButton icon="expand" aria-label="Maximize or restore" title="Maximize or restore" onClick={() => setFull(!full)} />
+        <IconButton icon="close" aria-label="Minimize to card" title="Minimize to card" onClick={minimize} />
       </header>
       <div ref={host} className="agent-screen" />
     </div>

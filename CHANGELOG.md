@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.43.2] - 2026-12-30
+
+- Center close, zoom, fullscreen, and navigation icons in their buttons across the workspace and dashboard.
+- Align dialog headers, preset rows, and checkboxes on desktop and narrow mobile screens.
+- Add browser checks for icon placement and button dimensions.
+
 ## [1.43.1] - 2026-12-30
 
 - Open the desktop workspace while the usage report builds in the background. Agents and Projects stay available during indexing.

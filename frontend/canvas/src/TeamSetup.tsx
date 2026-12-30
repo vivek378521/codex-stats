@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useState } from "react";
 
 export type Role = {role:string; agent:string};
@@ -44,10 +45,10 @@ export function TeamSetup({lead, setLead, roles, setRoles, tools, isolate, setIs
       <small>The selected harness leads planning. Each handoff starts the next roles automatically in one saved task room. Teammates share the checkout and use their default models.</small>
       <div>{Object.entries(templates).map(([title,names])=>
         <button key={title} type="button" onClick={()=>template(names)}>{title}</button>)}</div>
-      {presets.map(p=><div key={p.title}>
+      {presets.map(p=><div className="preset-row" key={p.title}>
         <button type="button" disabled={!available(p.lead)||p.roles.some(r=>!available(r.agent))}
           onClick={()=>{setLead(p.lead);setRoles(p.roles);}}>{p.title}</button>
-        <button type="button" aria-label={"Remove team "+p.title} onClick={()=>persist(presets.filter(x=>x!==p))}>×</button>
+        <IconButton icon="close" aria-label={"Remove team "+p.title} onClick={()=>persist(presets.filter(x=>x!==p))} />
       </div>)}
       {roles.map((role,i)=>{
         const label=i===roles.length-1 ? "Reviewer" : "Worker "+(i+1);
@@ -58,7 +59,7 @@ export function TeamSetup({lead, setLead, roles, setRoles, tools, isolate, setIs
             <select aria-label={label+" harness"} value={role.agent} onChange={e=>patch({agent:e.target.value})}>
               {tools.map(t=><option key={t.name} disabled={!t.installed} value={t.name}>{t.label}</option>)}
             </select>
-            {i<roles.length-1 && roles.length>2 && <button type="button" aria-label={"Remove "+label} onClick={()=>setRoles(roles.filter((_,j)=>i!==j))}>×</button>}
+            {i<roles.length-1 && roles.length>2 && <IconButton icon="close" aria-label={"Remove "+label} onClick={()=>setRoles(roles.filter((_,j)=>i!==j))} />}
           </div>
         </label>;
       })}

@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { running } from "./SessionRows";
 import { memo, useState } from "react";
 import { CatchUp } from "./CatchUp";
@@ -197,9 +198,9 @@ function ToolbarComponent({
           <button onClick={toggleQuiet} title="Focus mode (F)" aria-keyshortcuts="F" aria-pressed={quiet}>
             {quiet ? "Exit focus" : "Focus"}
           </button>
-          <button type="button" aria-label="Zoom out" title="Zoom out" onClick={onZoomOut}>−</button>
+          <IconButton icon="minus" aria-label="Zoom out" title="Zoom out" onClick={onZoomOut} />
           <output aria-label="Zoom level">{Math.round(zoom * 100)}%</output>
-          <button type="button" aria-label="Zoom in" title="Zoom in" onClick={onZoomIn}>+</button>
+          <IconButton icon="plus" aria-label="Zoom in" title="Zoom in" onClick={onZoomIn} />
           <button type="button" onClick={onFit}>Fit</button>
           {snapshot.mode === "live" && <button aria-pressed={following} onClick={toggleFollow}
             title="Follow the latest active agent">Follow</button>}
@@ -224,7 +225,7 @@ function ToolbarComponent({
             })}
           </select>}
           </>}
-          {document.fullscreenEnabled && <button type="button" onClick={onFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title="Toggle full screen">⛶</button>}
+          {document.fullscreenEnabled && <IconButton icon="expand" onClick={onFullscreen} aria-label={fullscreen ? "Exit full screen" : "Full screen"} title="Toggle full screen" />}
       </div>
     </>
   );

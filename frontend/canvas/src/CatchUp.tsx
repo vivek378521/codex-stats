@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar } from "./Avatar";
 import { cost } from "./SessionRows";
@@ -65,7 +66,7 @@ function Replay({steps, inspect, close, plain}: {
   }, [index, playing, steps]);
   const { session, time, label } = steps[index];
   return <dialog className="catch-replay" ref={dialog} onClose={close} aria-label="Catch up">
-    <header><strong>Catch up</strong><button aria-label="Close replay" onClick={() => dialog.current?.close()}>×</button></header>
+    <header><strong>Catch up</strong><IconButton icon="close" aria-label="Close replay" onClick={() => dialog.current?.close()} /></header>
     <small>Recent starts and latest updates · {index+1} of {steps.length}</small>
     <article key={index}>
       <Avatar id={session.id} label={session.agent_name} plain={plain}/>

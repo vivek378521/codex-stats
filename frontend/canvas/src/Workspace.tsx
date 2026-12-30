@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { SearchResults, type Command, type Projects } from "./SearchResults";
 import { ProjectOverview, ProjectHistory, MonthlySpending } from "./ProjectDetails";
 import { Rows, cost, group, running, recent, type RowsProps } from "./SessionRows";
@@ -149,12 +150,8 @@ function FloatingMonitor({
   ) : (
     <div className="ws-monitor">
       <button onClick={review}>{summary}</button>
-      <button aria-label="Detach monitor" title="Open a separate monitor window" onClick={detach}>
-        ↗
-      </button>
-      <button aria-label="Close monitor" onClick={hide}>
-        ×
-      </button>
+      <IconButton icon="open" aria-label="Detach monitor" title="Open a separate monitor window" onClick={detach} />
+      <IconButton icon="close" aria-label="Close monitor" onClick={hide} />
       {blocked && <small>Allow pop-ups to detach.</small>}
     </div>
   );

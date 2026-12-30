@@ -1781,7 +1781,7 @@ def format_dashboard_html(
             <div class="export-wrap">
               <button class="action-button" type="button" data-action="toggle-export" aria-label="Share" title="Share">{icon("Export")}<span>Share</span></button>
               <dialog class="export-menu" data-export-menu aria-label="Share and export">
-                <div class="share-preview"><button class="action-button" type="button" aria-label="Close share dialog">×</button>
+                <div class="share-preview"><button class="action-button" type="button" aria-label="Close share dialog">{icon('Close')}</button>
                   <h2>Share and export</h2>
                   <img alt="Report card preview" hidden>
                   <small>Cards use the report generated {escape(generated_at)}. Check project names before sharing.</small>
@@ -2723,6 +2723,8 @@ def _format_wrapped_css() -> str:
       display: none !important;
     }
     .wrapped-close {
+      display: grid;
+      place-items: center;
       position: absolute;
       top: 16px;
       right: 16px;
@@ -2734,9 +2736,7 @@ def _format_wrapped_css() -> str:
       background: rgba(255, 250, 242, 0.92);
       color: var(--ink);
       border: 1px solid rgba(72, 53, 36, 0.14);
-      font-size: 24px;
-      line-height: 34px;
-      text-align: center;
+      line-height: 1;
       box-shadow: 0 8px 20px rgba(75, 56, 40, 0.08);
     }
     .wrapped-kicker {
@@ -3024,7 +3024,7 @@ def _format_wrapped_dialog(*, demo: bool = False) -> str:
     )
     return f"""  <dialog class="wrapped-dialog" data-wrapped-dialog aria-labelledby="wrapped-title">
     <div class="wrapped-intro" data-wrapped-intro>
-      <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">×</button>
+      <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">{icon('Close')}</button>
       <p class="wrapped-kicker">Agenting Desk Wrapped</p>
       <h2 id="wrapped-title">Your tokens have a story.</h2>
       <p class="wrapped-lede">{intro}</p>
@@ -3035,7 +3035,7 @@ def _format_wrapped_dialog(*, demo: bool = False) -> str:
       <p class="wrapped-empty" data-wrapped-empty hidden>No token history yet. Run a coding session, then reopen the dashboard.</p>
     </div>
     <div class="wrapped-stage" data-wrapped-stage hidden>
-      <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">×</button>
+      <button class="wrapped-close" type="button" data-wrapped-close aria-label="Close wrapped">{icon('Close')}</button>
       <div class="wrapped-reveal" data-wrapped-reveal>
         <div class="wrapped-picture">
           <canvas class="wrapped-poster" width="1200" height="720" role="img" hidden></canvas>

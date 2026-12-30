@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { memo, type CSSProperties } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import { Avatar } from "./Avatar";
@@ -76,9 +77,9 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
       </div>
       <div className="card-task">
         <h3 className="session-title" title={session.title}>{session.title}</h3>
-        <button className="nodrag focus-branch" title={data.focused ? "Show all agents" : "Focus on this agent and descendants"}
+        <IconButton icon="focus" className="nodrag focus-branch" title={data.focused ? "Show all agents" : "Focus on this agent and descendants"}
           aria-label={`Focus on ${session.title}`} aria-pressed={data.focused}
-          onClick={e => { e.stopPropagation(); data.focus(); }}>◎</button>
+          onClick={e => { e.stopPropagation(); data.focus(); }} />
       </div>
       {zoom >= 0.5 && (
         <p className="session-action">
@@ -105,15 +106,13 @@ function SessionNodeComponent({ data }: NodeProps<SessionFlowNode>) {
           {session.cost_usd != null && " · $" + session.cost_usd.toFixed(2)}
           {session.treeCost && " · Tree " + session.treeCost}</span>}
       </div>
-      <button
-        type="button"
+      <IconButton icon="open"
         aria-label={`Inspect ${session.title}`}
         className="session-inspect"
         onClick={(event) => {
           event.stopPropagation();
           onInspect(session.id);
-        }}
-      >↗</button>
+        }} />
       <Handle type="source" position={data.vertical ? Position.Bottom : Position.Right} className="canvas-handle" />
     </article>
   );

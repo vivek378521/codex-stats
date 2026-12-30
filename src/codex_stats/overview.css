@@ -218,7 +218,14 @@ body:not([data-view="visual"]) [data-insights] { display:none; }
 .share-preview h2 {margin:0 0 16px}
 .share-preview img {width:100%;border-radius:12px;max-height:56vh;object-fit:contain}
 .share-preview small {display:block;margin-top:10px;color:var(--muted)}
-.mast .export-menu .share-preview button {float:right;width:auto;font-size:20px}
+.mast .export-menu .share-preview button {
+  float:right; width:36px; height:36px; padding:0; justify-content:center;
+  color:var(--ink); border:1px solid var(--line); background:var(--bg-deep);
+}
+.mast .export-menu .share-preview h2 { min-height:36px; display:flex; align-items:center; }
+#stats-monitor .ws-monitor { display:flex; align-items:center; gap:4px; }
+#stats-monitor .ws-monitor .icon-button { padding:0; width:36px; height:36px; }
+.mast :is(.action-button,.view-button) > svg { flex:none; }
 .share-options {max-height:74dvh;overflow:auto}
 .share-options button {color:var(--ink)}
 .share-options .export-item:hover {background:var(--bg-deep)}

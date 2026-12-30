@@ -1,3 +1,4 @@
+import { checkIcon } from "./alignment.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, realpathSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -65,6 +66,7 @@ try {
   await page.locator(".comms-frame").getByText("+ Add agent").click();
   await page.locator(".agent-launch").waitFor();
   await page.locator(".agent-launch select option:checked").filter({hasText:"API team"}).waitFor({state:"attached"});
+  await checkIcon(page, "Cancel");
   await page.locator(".agent-launch").getByLabel("Cancel").click();
   const actions = page.locator(".comms-frame .room-actions");
   const menu = page.locator(".room-menu");
@@ -82,6 +84,7 @@ try {
   await page.locator(".comms-panel .room-actions").click();
   await menu.getByText("Resume sharing").click();
   await page.getByPlaceholder("Write a message").waitFor();
+  await checkIcon(page, "Close Comms");
   await page.getByLabel("Close Comms").click();
   await actions.click();
   page.once("dialog", d=>d.accept());
@@ -310,10 +313,12 @@ with patch.dict(os.environ, {"HOME":os.getcwd(),"CODEX_STATS_DISABLE_LEADERBOARD
   assert.equal(await canvas.getByLabel("Find terminal").locator("option").last().getAttribute("value"),firstTerm);
   await canvas.locator(".task-workspace").waitFor();
   canvas.once("dialog",d=>d.accept());
+  await checkIcon(canvas, "Minimize to card");
   await canvas.getByText("End session",{exact:true}).click();
   await canvas.locator(".agent-window:visible").waitFor({state:"detached"});
   await canvas.getByText("← Board").click();
   await canvas.getByText("＋ New task").click();
+  await checkIcon(canvas, "Close task");
   await canvas.getByLabel("Task instructions").fill("Check the build");
   await canvas.getByText("Add to backlog").click();
   await canvas.locator(".task-title").getByText("Check the build").waitFor();

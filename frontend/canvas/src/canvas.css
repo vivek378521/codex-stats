@@ -407,11 +407,13 @@ html[data-theme="dark"] .status-pill.status-done {background:#2a3548;color:#c1cc
 
 .inspector-head {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
   padding: 14px 16px 10px;
 }
 
+.inspector-head > div { min-width:0; overflow-wrap:anywhere; }
 .inspector-head h2 {
   margin: 2px 0 0;
   font-size: 16px;
@@ -1192,7 +1194,7 @@ body[data-view=canvas]:has(.canvas-shell[data-quiet=true]) .mast {display:none}
 body.presenting .task-board,body.presenting .task-board dialog {display:none}
 @media(max-width:640px) {
   .task-board > header {padding:10px}
-  .task-board input {order:4;width:100%}
+  .task-board > header input {order:4;width:100%}
   .task-columns {grid-auto-flow:row;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content}
 }
 .task-board .canvas-mode {display:flex;align-items:center;gap:8px;text-transform:capitalize;color:var(--muted)}
@@ -1276,3 +1278,25 @@ body.presenting .task-board,body.presenting .task-board dialog {display:none}
 .session-export summary { color: var(--accent); cursor: pointer; font-weight: 600; }
 .session-export label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .session-export [role="status"]:not(:empty) { margin-top: 8px; user-select: text; }
+
+
+/* Use the SVG viewport as the alignment box, independent of font metrics. */
+button.icon-button {
+  display:inline-flex; align-items:center; justify-content:center; flex:none;
+  box-sizing:border-box; width:32px; height:32px; padding:0; line-height:1;
+  vertical-align:middle;
+}
+button.icon-button svg { display:block; flex:none; pointer-events:none; }
+:is(.canvas-toolbar,.canvas-toolbar-secondary) button.icon-button { width:35px; height:35px; padding:0; }
+.canvas-shell .focus-branch { width:26px; height:26px; }
+.canvas-shell :is(.session-inspect,.room-actions,.project-toggle,.project-fit) { width:28px; height:28px; }
+.agent-window header strong { min-width:0; }
+.agent-launch .preset-row,.team-setup .preset-row {
+  display:flex; flex-wrap:nowrap; align-items:center; gap:6px; min-width:0;
+}
+.preset-row > button:first-child { min-width:0; overflow-wrap:anywhere; text-align:left; flex:1; }
+.team-setup label div { align-items:center; }
+.team-setup label span { display:inline-flex; align-items:center; gap:6px; }
+.canvas-shell input[type=checkbox],.session-export input[type=checkbox] {
+  flex:none; width:16px; height:16px; margin:0; padding:0; vertical-align:middle;
+}

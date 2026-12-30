@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import { useEffect, useMemo, useState } from "react";
 import type { CanvasSession as Session, CanvasSnapshot } from "./types";
 
@@ -254,21 +255,15 @@ function DayExplorer({ rows, inspect, now, days }: Props & { days: number }) {
             <div className="day-head">
               <h2>Daily tokens</h2>
               <div>
-                <button
+                <IconButton icon="previous"
                   disabled={!index}
                   onClick={() => pick(series[index - 1].stamp)}
-                  aria-label="Previous activity day"
-                >
-                  ‹
-                </button>
+                  aria-label="Previous activity day" />
                 <b>{dayLabel.format(date)}</b>
-                <button
+                <IconButton icon="next"
                   disabled={index === days - 1}
                   onClick={() => pick(series[index + 1].stamp)}
-                  aria-label="Next activity day"
-                >
-                  ›
-                </button>
+                  aria-label="Next activity day" />
               </div>
             </div>
             <div className="day-total" aria-live="polite">

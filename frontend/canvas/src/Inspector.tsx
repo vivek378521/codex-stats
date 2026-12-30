@@ -1,3 +1,4 @@
+import { IconButton } from "./IconButton";
 import {ContextMeter} from "./ActivityReport";
 import {canResume,requestLaunch} from "./Terminals";
 import { CodexControl } from "./CodexControl";
@@ -201,9 +202,7 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
           }}>{session.project_name} ↗</button>
           <h2>{session.title}</h2>
         </div>
-        <button type="button" autoFocus className="inspector-close" aria-label="Close inspector" onClick={onClose}>
-          ×
-        </button>
+        <IconButton icon="close" autoFocus className="inspector-close" aria-label="Close inspector" onClick={onClose} />
       </div>
       {snapshot.mode==="live" && canResume(session) &&
         <button className="inspector-parent" onClick={()=>{onClose();requestLaunch(session.id,true)}}>Resume session</button>}
