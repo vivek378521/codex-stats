@@ -4,7 +4,7 @@ This repository ships three surfaces:
 
 | Surface | Artifact | Pipeline |
 | --- | --- | --- |
-| PyPI | `agenting-desk` and `codex-stats` wheels and sdists | `.github/workflows/publish.yml` |
+| PyPI | `agenting-desk` wheel and sdist | `.github/workflows/publish.yml` |
 | GitHub release | Desktop bundles for macOS, Windows, Linux | `.github/workflows/desktop.yml` |
 | Leaderboard site | `codex-stats-leaderboard.vercel.app` | `../codex-stats-leaderboard` on Vercel |
 
@@ -16,10 +16,10 @@ latest PyPI release, so a package-only release does not require a site deploy.
 
 ### 1. Prepare
 
-The GitHub environment `pypi` holds two project-restricted secrets. Use `AGENTING_DESK_PYPI_TOKEN` for `agenting-desk` and `CODEX_STATS_PYPI_TOKEN` for `codex-stats`. Verify the names with `gh secret list --env pypi`. Reruns skip existing files, so check the published artifacts after a retry. A manual run from main can publish any missing files for the current version.
+Use the project-restricted `AGENTING_DESK_PYPI_TOKEN` in the GitHub environment `pypi`. Verify the name with `gh secret list --env pypi`. Reruns skip existing files, so check the published artifacts after a retry. A manual run from main can publish any missing files for the current version.
 
 - [ ] Start from `main` with a clean unrelated working tree.
-- [ ] Set the new semver in `pyproject.toml` and `packaging/legacy/pyproject.toml`, including the exact dependency pin (`version = "x.y.z"`).
+- [ ] Set the new semver in `pyproject.toml` (`version = "x.y.z"`).
 - [ ] Add `## [x.y.z] - YYYY-MM-DD` to `CHANGELOG.md`.
 - [ ] Update README only if install steps, commands, or supported platforms changed.
 
@@ -114,8 +114,8 @@ gh release view vX.Y.Z --json assets --jq '.assets[].name'
 ```
 
 - [ ] macOS `.dmg` and `.zip` for Apple Silicon and Intel.
-- [ ] Windows `.zip` containing `CodexStats.exe`.
-- [ ] Linux `.tar.gz` containing `CodexStats`.
+- [ ] Windows `.zip` containing `AgentingDesk.exe`.
+- [ ] Linux `.tar.gz` containing `AgentingDesk`.
 - [ ] Release notes were generated or edited.
 
 ### 7. Upgrade the local install
@@ -158,7 +158,7 @@ npm run deploy
 
 - [ ] Do not reuse a version that was published.
 - PyPI: yank the bad release, then publish a new patch.
-  `python3 -m twine yank codex-stats x.y.z` (or use the PyPI UI).
+  `python3 -m twine yank agenting-desk x.y.z` (or use the PyPI UI).
 - GitHub: delete the bad release assets or mark the release as a draft, then rebuild the
   fixed tag after the patch.
 - Vercel: promote the previous deployment in the Vercel dashboard.

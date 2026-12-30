@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [1.44.0] - 2026-12-30
 
+- Publish the Python package as `agenting-desk` and label desktop downloads `AgentingDesk`.
 - Start tasks from Home, browse project folders, reuse prompt templates and keep drafts while switching views. Home and Board now adapt to desktop, tablet and phone widths.
 - Find pending requests in the inbox, catch up on recent activity and reopen conversations. Use inline replies for supported terminals.
 - Search visible conversation text, recorded file paths and tool details across local agents. The optional index stays in memory and supports project exclusions.

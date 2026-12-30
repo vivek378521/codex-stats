@@ -121,7 +121,7 @@ def _package_macos(app: Path, base: Path) -> list[Path]:
 
 def _package(output: Path, label: str) -> list[Path]:
     ARTIFACTS.mkdir(parents=True, exist_ok=True)
-    base = ARTIFACTS / f"CodexStats-{label}"
+    base = ARTIFACTS / f"AgentingDesk-{label}"
     if sys.platform == "darwin":
         return _package_macos(output, base)
     if sys.platform == "win32":

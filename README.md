@@ -2,8 +2,6 @@
 
 [Website](https://agenting.tech/desk) · [Leaderboard](https://agenting.tech/desk/leaderboard) · [Documentation](docs/usage.md) · [Releases](https://github.com/vivek378521/agenting-desk/releases)
 
-Formerly **codex-stats**. Existing pipx users can keep running `pipx upgrade codex-stats` and launching `codex-stats`. Both commands use the same local data.
-
 Plan tasks, launch local coding agents, review changes, and track usage and costs. Agenting Desk reads session history from Codex, Claude Code, OpenCode, Hermes, and DeepSeek Harness on your machine and opens your workspace in its own desktop window.
 
 ## Open the workspace

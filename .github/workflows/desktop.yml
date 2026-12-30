@@ -51,7 +51,7 @@ jobs:
       - name: Upload desktop bundle
         uses: actions/upload-artifact@v4
         with:
-          name: CodexStats-${{ runner.os }}-${{ runner.arch }}
+          name: AgentingDesk-${{ runner.os }}-${{ runner.arch }}
           path: dist/desktop/artifacts/*
           if-no-files-found: error
 
@@ -64,7 +64,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: CodexStats-*
+          pattern: AgentingDesk-*
           path: release
           merge-multiple: true
       - name: Attach desktop bundles to release
