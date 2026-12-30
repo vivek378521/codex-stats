@@ -1,3 +1,4 @@
+import { Inbox } from "./Inbox";
 import { IconButton } from "./IconButton";
 import { SearchResults, type Command, type Projects } from "./SearchResults";
 import { ProjectOverview, ProjectHistory, MonthlySpending } from "./ProjectDetails";
@@ -167,6 +168,7 @@ export function Workspace({ snapshot }: { snapshot: CanvasSnapshot }) {
   const [filter, filterProjects] = useState("");
   const [projectLimit, showProjects] = useState(50);
   const [id, select] = useState("");
+  const [match,setMatch]=useState<number>();
   const [attentionLimit, expand] = useState(2);
   const dialog = useRef<HTMLDialogElement>(null);
   const invoker = useRef<HTMLElement | null>(null);
@@ -195,7 +197,8 @@ export function Workspace({ snapshot }: { snapshot: CanvasSnapshot }) {
       ? projects.filter(([, items]) => items[0].project_name.toLowerCase().includes(term))
       : projects;
   }, [projects, filter]);
-  function inspect(key: string) {
+  function inspect(key: string, position?:number) {
+    setMatch(position);
     if (!id) invoker.current = document.activeElement as HTMLElement;
     select(key);
   }
@@ -496,6 +499,7 @@ export function Workspace({ snapshot }: { snapshot: CanvasSnapshot }) {
           hide={() => toggle("off")}
         />
       )}
+      {document.querySelector("[data-canvas-mount][data-live]") && <Inbox rows={rows} inspect={inspect}/>}
       <dialog
         ref={dialog}
         onClose={() => setOpen(false)}
@@ -507,6 +511,7 @@ export function Workspace({ snapshot }: { snapshot: CanvasSnapshot }) {
             rows={rows}
             projects={projects}
             actions={actions}
+            openHit={inspect}
             inspect={inspect}
             openProject={openProject}
             close={() => dialog.current?.close()}
@@ -515,7 +520,7 @@ export function Workspace({ snapshot }: { snapshot: CanvasSnapshot }) {
       </dialog>
       {selected && (
         <div className="ws-drawer">
-          <Inspector
+          <Inspector key={selected.id+":"+match} match={match}
             session={selected}
             snapshot={snapshot}
             treeCost={costs?.get(selected.id)}

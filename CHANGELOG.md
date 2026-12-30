@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.44.0] - 2026-12-30
+
+- Start tasks from Home, browse project folders, reuse prompt templates and keep drafts while switching views. Home and Board now adapt to desktop, tablet and phone widths.
+- Find pending requests in the inbox, catch up on recent activity and reopen conversations. Use inline replies for supported terminals.
+- Search visible conversation text, recorded file paths and tool details across local agents. The optional index stays in memory and supports project exclusions.
+- Check for overlapping edits, review Git changes, comment on changed lines and prepare editable handoffs between agents.
+- Remember project launch settings and desktop window placement. Drop files or paste images into a task to attach local paths.
+
 ## [1.43.2] - 2026-12-30
 
 - Center close, zoom, fullscreen, and navigation icons in their buttons across the workspace and dashboard.

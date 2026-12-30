@@ -8,6 +8,7 @@ import { formatCount, formatElapsed } from "./SessionNode";
 import type { CanvasSession, CanvasSnapshot } from "./types";
 
 interface InspectorProps {
+  match?:number;
   treeCost?: string;
   session: CanvasSession;
   snapshot: CanvasSnapshot;
@@ -59,16 +60,17 @@ function SessionExport({id}: {id: string}) {
   </details>;
 }
 
-export function Conversation({ session }: { session: CanvasSession }) {
+export function Conversation({ session, match }: { session: CanvasSession; match?:number }) {
   const [page, setPage] = useState<MessagePage | null>(null);
-  const [before, setBefore] = useState<number | null>(null);
+  const [before, setBefore] = useState<number | null>(match ?? null);
   const [error, setError] = useState(false);
   const end = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   useLayoutEffect(() => {
     const body = end.current?.closest(".inspector-body");
     if (!body || !page) return;
-    if (before !== null) body.scrollTop = 0;
+    if (match && before===match) body.scrollTop=body.scrollHeight;
+    else if (before !== null) body.scrollTop = 0;
     else if (follow.current) body.scrollTop = body.scrollHeight;
     const onScroll = () => { follow.current = body.scrollHeight - body.clientHeight - body.scrollTop < 60; };
     body.addEventListener("scroll", onScroll);
@@ -97,7 +99,7 @@ export function Conversation({ session }: { session: CanvasSession }) {
       {before !== null && <button className="inspector-parent" onClick={() => { follow.current=true; setBefore(null); }}>Latest messages</button>}
       {!page.messages.length && <p>No readable messages yet. Canvas will check again as the session updates.</p>}
       {page.messages.map((message, i) => (
-        <div key={i} className="inspector-message" data-role={message.role}>
+        <div key={i} className="inspector-message" data-match={!!match && match===before && i===page.messages.length-1} data-role={message.role}>
           <strong>{message.role === "user" ? "You" : session.agent_name}</strong>
           <p>{message.text}</p>
         </div>
@@ -176,8 +178,8 @@ function Replay({session}: {session: CanvasSession}) {
   </section>;
 }
 
-function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }: InspectorProps) {
-  const [tab, setTab] = useState<Tab>("usage");
+function InspectorComponent({ match, treeCost, session, snapshot, onClose, onInspect }: InspectorProps) {
+  const [tab, setTab] = useState<Tab>(match?"conversation":"usage");
   const tabs: Tab[] = ["usage", "tools"];
   if (snapshot.mode === "live" && ["codex", "claude", "dsh", "opencode", "hermes"].includes(session.source)) tabs.push("conversation");
   const active = tabs.includes(tab) ? tab : "usage";
@@ -238,7 +240,7 @@ function InspectorComponent({ treeCost, session, snapshot, onClose, onInspect }:
           {tabs.includes("conversation") && !session.id.startsWith("terminal:") && <SessionExport key={session.id} id={session.id} />}
           {session.status.state !== "unknown" && session.status.at && <p>{formatTime(session.status.at)}</p>}
         </section>
-        {active === "conversation" && <Conversation key={session.id} session={session} />}
+        {active === "conversation" && <Conversation key={session.id} match={match} session={session} />}
         {active === "usage" && (
           <section className="inspector-section">
             <h3>Usage</h3>

@@ -7,7 +7,7 @@ export type Member = {
   role:string; agent:string; state:string; terminal:string; session:string;
   summary:string; assignment:string; kind:string; error?:string;
 };
-export type Team = {room:string; slots:Member[]; branch:string; base:string};
+export type Team = {room:string; slots:Member[]; branch:string; base:string; start_commit?:string};
 export type Comms = ReturnType<typeof useComms>;
 
 export function TaskTeam({id,team,comms,lookup,closed,close,inspect}:{

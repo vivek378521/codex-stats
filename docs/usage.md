@@ -79,13 +79,39 @@ monitoring after about a minute. Rerun the command if the worker has stopped.
 - Follow recorded parent links in Codex, nested Claude Code logs and supported OpenCode databases. Missing evidence produces **Unknown**. See [source capabilities](agent-canvas.md#source-adapters).
 - Select a card for usage, recent tool outcomes and errors. **Conversation** loads private text on demand for Codex, Claude Code and DeepSeek Harness. Keep it closed when recording a demo with real sessions.
 
+### Inbox and local search
+
+Open the inbox beside Search for pending requests and the last 24 hours of interruptions, failures and repeating tools. Opening a row marks that update read. The request remains until its state changes. Use **Mark unread** to revisit it. Use **⌘/Ctrl Shift U** to open the next unread request. Handle permissions in the original terminal. Desktop notifications depend on OS and browser support and only work while connected.
+
+Open **⌘/Ctrl K** and enable **Search inside conversations, files and tools**. In live mode, SQLite FTS5 indexes visible user and assistant messages, recorded edit paths, tool names, verbs and outcomes in batches. It searches word prefixes in one entry, returning up to 30 matching sessions. Select a message result to see that point in the conversation. This can surface sensitive text. It does not search hidden reasoning, raw command arguments, arbitrary repository contents or complete terminal output.
+
+Use **Local search settings** to exclude projects before searching or to clear the index. The index lives in worker memory. Its SQLite database is capped at 256 MiB. Exclude large projects if it fills. Ending the worker discards the index. Project exclusions and read markers live in local preferences. Clearing the index leaves the original agent logs intact.
+
 ### Task workspace
 
-Open **Agents → Board** in a live report. The dashboard remembers your last agent view. Static reports retain the session board and exclude private workspace tasks.
+New live workspaces open on **Agents → Home**. The dashboard remembers your last agent view. Home puts requests for attention and reviews first, followed by active work, conversations between turns, saved tasks and recent conversations. Use the status buttons to focus on one group. Select **Reply** to send a follow-up directly from Home for a supported terminal that has finished responding. Select a title to open it. Each group shows up to four items until you expand it or search.
 
-Type directly into **Quick task**. Check the project directory and harness, choose Solo or a saved team, and optionally enable **Worktree**. **Enter** starts the task, **Shift+Enter** inserts a line and **Save for later** adds it to the backlog. Successful launches remember the directory, harness and worktree choice. Keep secrets out of task instructions because they can appear in process arguments.
+Press **/** to focus the task box. Type a task or choose a starter prompt to edit. The unfinished task and its settings stay in memory when you switch agent views or open a conversation. Reloading clears the draft. Select the folder name to search known projects, browse folders, or paste a full path. Check the project and agent before pressing **Enter**. After returning to Home, **Continue** reopens the last conversation you viewed in this window. Use **Options** for saved teams and Git worktrees. **Save for later** adds the task to the Board backlog. Switch to **Agents → Board** for the full columns and follow-up settings. Static reports retain the session board and exclude private workspace tasks.
 
-Open a card title to see the conversation. Task cards have **Changes** and **Activity** tabs, plus **Team** for team runs. Select a role to switch agents. The live workspace reads available conversation text on demand from Codex, Claude Code, OpenCode, Hermes and DeepSeek Harness. A managed Codex, Claude Code or OpenCode terminal can receive a single-line follow-up after a completed turn. Use **Terminal** for approvals or when the status is unclear. External sessions offer controls only where supported.
+**Options** includes installed agent and sign-in checks, a model override, a local editor picker and prompt templates. Save a template to reuse task instructions such as a project's test command. Templates are stored in plain text in local preferences. Successful quick launches remember the agent, model and worktree choice per directory. Keep secrets out of task instructions because they can appear in process arguments.
+
+Drop up to five files into the task box or paste an image. Each file must be at most 5 MB. The app saves a private copy under `attachments` beside the dashboard and inserts its path into the draft. Removing the path from the draft leaves the file in that folder. Remove unused copies there. Whether a launched agent can read or interpret a file depends on its permissions and capabilities.
+
+**Since your last visit** summarizes recorded changes when you return to Home after at least 30 seconds. **Continue** reopens the previous item. **Resume** opens the agent launcher for eligible sessions. Check the directory and confirm before launching. The app never restarts an agent just because you reopened Home.
+
+| Shortcut | Action |
+| --- | --- |
+| / | Focus the task box |
+| ⌘/Ctrl N | Open the new task dialog on Home or Board |
+| Enter or ⌘/Ctrl Enter | Launch from the task box |
+| Shift Enter | Insert a line |
+| Space | Preview a focused task or session title |
+| Esc | Return from an open task when focus is outside an input |
+| ⌘/Ctrl Shift R | Reopen the last available item from Home or Board |
+
+Open a card title to see the conversation. Task cards have **Changes** and **Activity** tabs, plus **Team** for team runs. Select a role to switch agents. The live workspace reads available conversation text on demand from Codex, Claude Code, OpenCode, Hermes and DeepSeek Harness. A managed Codex, Claude Code or OpenCode terminal can receive a single-line follow-up after a completed turn. Use **Terminal** for approvals or when the status is unclear. External sessions offer controls only where supported. Choose **Focus** to hide the side pane.
+
+On **Activity**, review available tool and check results. Choose **Prepare handoff** to draft a new task from the title, recorded branch, edits and failed tools. Select any of the latest six visible messages to append excerpts. Remove private details before **Save and choose agent**. This saves a local task and opens the launcher. The selected provider can receive the brief when you launch it.
 
 **In progress** keeps a conversation in one place during a back-and-forth exchange. A **Working** badge means the agent is executing. **Ready for follow-up** means the latest turn has ended. A new message updates the same card. Requests for input, repeated calls and failed turns go to **Needs me** immediately.
 
@@ -96,8 +122,12 @@ The **Follow-up window** defaults to 10 minutes. Choose 5, 10, 30 or 60 minutes,
 1. Select **New task** and enter the instructions. **Add to backlog** saves them locally. **Save & launch** opens the launcher immediately. You can also choose **Start** on a saved task.
 2. On macOS or Linux, select Codex, Claude Code or OpenCode and confirm a trusted project directory. The launcher passes the instructions as a command-line argument, which may be visible to other local processes. Keep secrets out of the brief. Enable **Create Git worktree** to start an independent branch at HEAD.
 3. Watch **In progress** and **Needs me**. Open **Terminal** for prompts and follow-ups. A failed, repeating or unavailable run also needs attention. The board includes other active top-level sessions. Use **List** or **Canvas** to browse their history.
-4. When the agent reports completion, check **Review**. Git status lists untracked paths. The diff shows tracked changes across the checkout, including staged changes and edits by other people or agents. Isolated tasks compare against their starting commit. Shared checkouts compare against HEAD. Each preview is capped at 200 KB. **Refresh diff** reads the repository again.
-5. **Mark done** moves the card to **Done** without committing, changing files or stopping an agent. Reopen it there, or use **New task from this** to copy the instructions into a separate task.
+4. When the agent reports completion, check **Review**. Git status lists untracked paths. The diff shows tracked changes across the checkout, including staged changes and edits by other people or agents. Isolated tasks and shared checkouts that started clean compare against their starting commit. Other shared checkouts compare against HEAD. Each preview is capped at 200 KB. **Refresh diff** reads the repository again.
+5. **Mark done** moves the card to **Done** without committing, changing files or stopping an agent. Use **Undo** within 12 seconds or reopen it from Done. Use **New task from this** to copy the instructions into a separate task.
+
+A launch in an occupied checkout offers a warning. Cancel and use a new worktree to isolate tracked files. Home flags shared edit paths reported by active sessions. Treat these as clues. Some agents omit file events, and a shared checkout cannot prove who made a change.
+
+Select changed lines to draft comments in the Git preview. Copy the comments or use **Request changes** when a connected agent is ready for a follow-up. Review the selected role before sending. VS Code and Cursor require their command-line launchers on PATH.
 
 Task instructions, launch details and session links are stored in `tasks.sqlite3` beside the local dashboard. Delete unwanted backlog or finished tasks from their details. Terminal output and Git previews are excluded from the task database. If a terminal disappears before a recorded session can be linked, check the repository and session history before starting a replacement.
 

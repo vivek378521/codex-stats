@@ -1,3 +1,6 @@
+import {api} from "./api";
+export {api} from "./api";
+import { allowShared } from "./DeskTools";
 import { IconButton } from "./IconButton";
 import { TeamSetup, type Role } from "./TeamSetup";
 import { useEffect, useRef, useState } from "react";
@@ -34,18 +37,6 @@ type Panel = {
   exited: boolean;
   chain: Promise<void>;
 };
-
-export async function api<T>(action: string, args: object = {}): Promise<T> {
-  const response = await fetch("terminal", {
-    method: "POST",
-    headers: { "X-Canvas": "terminal" },
-    body: JSON.stringify({ action, ...args }),
-  });
-  if (!response.ok) throw new Error("Terminal connection unavailable");
-  const result = await response.json();
-  if (result.error) throw new Error(result.error);
-  return result;
-}
 
 function status(panel: Panel, row: Row): State {
   if (row.exit !== null) return { label: "Exited", preview: "Exit code " + row.exit };
@@ -184,6 +175,7 @@ function Launcher({
         const ids: string[] = [];
         let target = room;
         try {
+          if (!await allowShared(directory,isolate,intent.resume)) {setBusy(false);return;}
           if (count > 1 && !target) {
             const result = await api<{key:string}>("comms", {op:"create", name:"Team · " + new Date().toLocaleTimeString()});
             target = result.key;
@@ -691,7 +683,7 @@ export function Terminals({
   return (
     <>
       <div className="agent-dock">
-        <button className="launch-button" onClick={() => setLauncher(launcher ? null : {})}>
+        <button className="launch-button" title="New agent" onClick={() => setLauncher(launcher ? null : {})}>
           ＋ New agent
         </button>
         {!!waiting.length && (

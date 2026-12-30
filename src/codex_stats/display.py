@@ -1772,7 +1772,7 @@ def format_dashboard_html(
             </div>
         <div class="actions">
           <div class="action-group">
-            <span id="stats-monitor"></span>
+            <span id="stats-monitor"></span><span id="desk-inbox"></span>
             <button class="action-button" type="button" id="find-anything" aria-label="Search and commands" title="Search and commands (⌘/Ctrl K)">{icon("Search")}<span>Search</span><kbd>Ctrl K</kbd></button>
             <button class="action-button" type="button" aria-label="Dark mode" title="Toggle dark mode" data-theme-switch>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg>

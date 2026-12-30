@@ -70,12 +70,31 @@ def worker() -> int:
     live = urlsplit(target).scheme == "http"
     if live and urlsplit(target).hostname != "127.0.0.1":
         raise ValueError("Expected a local workspace.")
+    from .config import Paths
+
+    size_file = Paths.discover().output_dir / "window-size"
+    width, height = 1320, 840
+    x = y = None
+    try:
+        w, h, *point = map(int, size_file.read_text().split())
+        if 680 <= w <= 7680 and 480 <= h <= 4320:
+            width, height = w, h
+        if len(point) == 2 and any(
+            screen.x <= point[0] <= screen.x + screen.width - 160
+            and screen.y <= point[1] <= screen.y + screen.height - 80
+            for screen in webview.screens
+        ):
+            x, y = point
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
     window = webview.create_window(
         "Agenting Desk",
         url=target if live else None,
         html=None if live else Path(target).read_text(encoding="utf-8"),
-        width=1320,
-        height=840,
+        width=width,
+        height=height,
+        x=x,
+        y=y,
         min_size=(680, 480),
         text_select=True,
     )
@@ -92,11 +111,20 @@ def worker() -> int:
         ):
             ready.touch()
 
+    def remember_size() -> None:
+        try:
+            size_file.parent.mkdir(parents=True, exist_ok=True)
+            size_file.write_text(f"{int(window.width)} {int(window.height)} {int(window.x)} {int(window.y)}")
+        except (OSError, TypeError, ValueError):
+            pass
+
+    window.events.closing += remember_size
     window.events.loaded += loaded
     icon = {"darwin": "desk.icns", "win32": "desk.ico"}.get(sys.platform, "desk.png")
     webview.start(
         gui="qt" if sys.platform.startswith("linux") else None,
-        private_mode=False, icon=str(Path(__file__).with_name(icon)),
+        private_mode=False,
+        icon=str(Path(__file__).with_name(icon)),
     )
     return 0
 

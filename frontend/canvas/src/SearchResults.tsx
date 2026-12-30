@@ -1,3 +1,4 @@
+import { HistorySearch } from "./HistorySearch";
 import { useState } from "react";
 import { firstMatches, matchesSession, searchTerms } from "./search";
 import { RowButtons, type RowsProps } from "./SessionRows";
@@ -10,12 +11,14 @@ export function SearchResults({
   rows,
   projects,
   actions,
+  openHit,
   openProject,
   inspect,
   close,
 }: RowsProps & {
   projects: Projects;
   actions: Command[];
+  openHit:(id:string,position?:number)=>void;
   openProject: (key: string) => void;
   close: () => void;
 }) {
@@ -36,8 +39,9 @@ export function SearchResults({
           return;
         }
         const target = event.target;
+        if ((target as Element).closest(".history-search details") || (target instanceof HTMLInputElement && target.type==="checkbox")) return;
         const buttons = Array.from(
-          event.currentTarget.querySelectorAll<HTMLButtonElement>(".ws-results button"),
+          event.currentTarget.querySelectorAll<HTMLButtonElement>(".ws-results button:not(details button)"),
         );
         if (!buttons.length) return;
         if (event.key === "Enter" && target instanceof HTMLInputElement) {
@@ -67,6 +71,8 @@ export function SearchResults({
         <button onClick={close}>Close</button>
       </div>
       <div className="ws-results">
+        {document.querySelector("[data-canvas-mount][data-live]") && !document.body.classList.contains("presenting") &&
+          <HistorySearch query={query} projects={projects} inspect={(key,position)=>{close();openHit(key,position);}}/>}
         {!!commands.length && <h3>Commands</h3>}
         {commands.map(([label, fn]) => (
           <button
@@ -100,7 +106,7 @@ export function SearchResults({
           }}
         />
         {!commands.length && !found.length && !sessions.length && (
-          <p role="status">No matches. Try a project, model or session name.</p>
+          <p role="status">No matches. Try another title, project or command.</p>
         )}
       </div>
       <small className="ws-keys">↑ ↓ Navigate　 Enter Open　 Esc Close</small>

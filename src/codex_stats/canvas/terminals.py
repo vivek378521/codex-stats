@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from . import tasks, teams
+from . import local_tools, tasks, teams
 from .comms import Rooms, launch_config
 from .monitor import LiveIndex
 
@@ -290,6 +290,30 @@ class Terminals:
 
     def request(self, body: dict[str, Any]) -> Any:
         action = body["action"]
+        if action == "overlaps":
+            return local_tools.overlaps(self.index)
+        if action == "conflicts":
+            return local_tools.conflicts(self, body["directory"])
+        if action == "open-project":
+            return local_tools.open_project(body["directory"], body["editor"], body.get("file", ""))
+        if action == "attachment":
+            return local_tools.attachment(self.task_path.parent, body)
+        if action == "session-context":
+            source = body["session"].partition(":")[0]
+            with self.index.condition:
+                detail = self.index.details[source][body["session"]]
+            return dict(
+                directory=detail.session.cwd,
+                branch=detail.session.git_branch,
+                files=list(
+                    dict.fromkeys(os.path.relpath(p, detail.session.cwd) for p in local_tools.edit_paths(detail))
+                )[:40],
+                latest=[
+                    dict(name=c.name, verb=c.verb, file=c.file_path, status=c.status) for c in detail.tool_calls[-5:]
+                ],
+                checks=[[t.verb or t.name, t.status] for t in detail.tool_calls if t.is_verification][-6:],
+                errors=[c.name for c in detail.tool_calls if c.is_error][-10:],
+            )
         if action == "task-delete":
             with self.lock:
                 result = tasks.request(self.task_path, body)

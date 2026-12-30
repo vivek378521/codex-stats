@@ -1,3 +1,4 @@
+import type { TaskDraft } from "./QuickTask";
 import { TaskBoard } from "./TaskBoard";
 import { branch } from "./branches";
 import { matchesSession, searchTerms } from "./search";
@@ -63,11 +64,13 @@ function inRange(session: CanvasSession, bounds: [number, number] | null) {
   return time >= bounds[0] && time < bounds[1];
 }
 
-function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: CanvasSnapshot }) {
-  const [storedMode, setMode] = useSaved("stats.mode", document.querySelector("[data-canvas-mount][data-live]") ? "Board" : "Canvas");
-  const mode = ["List", "Board"].includes(storedMode) ? storedMode : "Canvas";
+type SurfaceProps = {bridge:CanvasBridge; snapshot:CanvasSnapshot; draft:React.RefObject<TaskDraft>};
+function CanvasSurface({ bridge, snapshot, draft }: SurfaceProps) {
+  const [storedMode, setMode] = useSaved("stats.mode", document.querySelector("[data-canvas-mount][data-live]") ? "Home" : "Canvas");
   const live = Boolean(document.querySelector("[data-canvas-mount][data-live]"));
-  const workspace = live && mode === "Board";
+  const views = live ? ["Home", "Board", "List", "Canvas"] : ["Board", "List", "Canvas"];
+  const mode = views.includes(storedMode) ? storedMode : "Canvas";
+  const workspace = live && (mode === "Board" || mode === "Home");
   const comms = useComms(live);
   const { rooms } = comms;
   const overlap = rooms.find(r => r.overlaps.length > 0);
@@ -97,6 +100,10 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     });
     return [...live, ...history.values()];
   }, [cards, snapshot.sessions]);
+  useEffect(()=>{
+    window.dispatchEvent(new CustomEvent("desk-rows",{detail:sessions}));
+    return ()=>{window.dispatchEvent(new CustomEvent("desk-rows",{detail:undefined}));};
+  },[sessions]);
   const [filters, setFilters] = useState<Filters>(() => ({
     ...EMPTY_FILTERS,
     ...bridge.preferences?.filters,
@@ -441,32 +448,34 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
     <div className="canvas-shell" data-mode={mode} ref={containerRef}
       data-quiet={quiet && mode==="Canvas"} data-inspecting={!!selected}
       style={{"--side-width":panelWidth+"px"} as React.CSSProperties}>
-      {live && (
-        <Terminals rooms={rooms} sessions={snapshot.sessions} onCards={setCards} />
-      )}
+      <div className="desk-nav">
+        <div className="agent-modes" role="group" aria-label="Agent views">
+          {views.map((m) => (
+            <button key={m} aria-pressed={mode === m} onClick={() => {focusBranch(null);setQuiet(false);setMode(m);}}>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
+                <path d={m === "Home" ? "M3 10L12 3L21 10V21H15V14H9V21H3Z" : m === "List" ? "M3 5h3m3 0h12M3 12h3m3 0h12M3 19h3m3 0h12" : m === "Board" ? "M3 4h7v16H3zM14 4h7v11h-7z" : "M3 4h7v6H3zM14 14h7v6h-7zM6 10v7h8"}/>
+              </svg>{m}
+            </button>
+          ))}
+          {live && (
+            <button onClick={() => comms.show()} aria-pressed={comms.panel !== null}>
+              Comms {rooms.reduce((n, r) => n + comms.unread(r), 0) || ""}
+              {comms.error ? " !" : ""}
+            </button>
+          )}
+        </div>
+        {live && (
+          <Terminals rooms={rooms} sessions={snapshot.sessions} onCards={setCards} />
+        )}
+      </div>
       {live && <RoomMenu comms={comms}/>}
       {live && comms.panel !== null && (
         <CommsPanel key={comms.panel + ":" + comms.member} comms={comms} sessions={sessions} />
       )}
-      <div className="agent-modes" role="group" aria-label="Agent views">
-        {["Board", "List", "Canvas"].map((m) => (
-          <button key={m} aria-pressed={mode === m} onClick={() => {focusBranch(null);setQuiet(false);setMode(m);}}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round">
-              <path d={m === "List" ? "M3 5h3m3 0h12M3 12h3m3 0h12M3 19h3m3 0h12" : m === "Board" ? "M3 4h7v16H3zM14 4h7v11h-7z" : "M3 4h7v6H3zM14 14h7v6h-7zM6 10v7h8"}/>
-            </svg>{m}
-          </button>
-        ))}
-        {live && (
-          <button onClick={() => comms.show()} aria-pressed={comms.panel !== null}>
-            Comms {rooms.reduce((n, r) => n + comms.unread(r), 0) || ""}
-            {comms.error ? " !" : ""}
-          </button>
-        )}
-      </div>
         {overlap && <button className="shared-warning" onClick={() => comms.show(overlap.id)}>
           Shared files · {overlap.name} ↗
         </button>}
-      {workspace ? <TaskBoard comms={comms} sessions={sessions} inspect={inspectDetails} connection={snapshot.mode}/> : <Toolbar
+      {workspace ? <TaskBoard draft={draft} home={mode==="Home"} comms={comms} sessions={sessions} inspect={inspectDetails} connection={snapshot.mode}/> : <Toolbar
         rows={filtered}
         sessions={sessions}
         page={currentPage}
@@ -676,6 +685,7 @@ function CanvasSurface({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: C
 
 export function CanvasApp({ bridge }: { bridge: CanvasBridge }) {
   const [active, setActive] = useState(bridge.active);
+  const draft = useRef<TaskDraft>({brief:""});
 
   useEffect(() => {
     bridge.setActive = setActive;
@@ -726,15 +736,15 @@ export function CanvasApp({ bridge }: { bridge: CanvasBridge }) {
   return (
     <>
       <Workspace snapshot={snapshot} />
-      {active && <Graph bridge={bridge} snapshot={snapshot} />}
+      {active && <Graph bridge={bridge} snapshot={snapshot} draft={draft} />}
     </>
   );
 }
 
-function Graph({ bridge, snapshot }: { bridge: CanvasBridge; snapshot: CanvasSnapshot }) {
+function Graph(props:SurfaceProps) {
   return (
     <ReactFlowProvider>
-      <CanvasSurface bridge={bridge} snapshot={snapshot} />
+      <CanvasSurface {...props} />
     </ReactFlowProvider>
   );
 }

@@ -33,13 +33,15 @@ curl -fsSL https://agenting.tech/desk/install.sh | bash
 
 On macOS or Linux, start in a trusted project directory with Codex, Claude Code or OpenCode installed and signed in. Windows supports session monitoring and usage reports. Launching interactive agents requires macOS or Linux.
 
-Open **Agents → Board**, type a task, check the project and agent, and press **Enter** to launch. **Shift+Enter** adds a line. Choose **Save for later** for the backlog. Open a card to read the conversation alongside changes and team activity. On macOS and Linux you can close the window and run `agenting-desk` again to reconnect to running terminals. [Workspace guide](docs/usage.md#task-workspace)
+Open **Agents → Home** and type a task, or choose a suggestion to get an editable draft. Check the project and agent, then press **Enter** to launch. Under **Options**, you can select a saved team or use a separate Git worktree. **Shift+Enter** adds a line. Choose **Save for later** for the backlog. Open a card to read the conversation alongside changes and team activity. On macOS and Linux you can close the window and run `agenting-desk` again to reconnect to running terminals. [Workspace guide](docs/usage.md#task-workspace)
 
 For example, try `Find the slowest test in this project and explain why it is slow.` When the agent finishes, send a follow-up from the conversation or open **Terminal** for an interactive prompt. Keep secrets out of task descriptions because they can appear in process arguments.
 
 **In progress** keeps conversations on the Board for 10 minutes after each reply. The badge changes from **Working** to **Ready for follow-up**. Adjust the **Follow-up window** to match your pace.
 
-Choose **Team** in the task launcher to assign a lead, workers and a reviewer across Codex, Claude Code and OpenCode. Start from a saved team, follow handoffs in a persistent Comms room and review the combined changes in a dedicated Git worktree. Use **＋ Add agent** to bring a teammate into an existing task. [Task teams and worktrees](docs/usage.md#task-teams)
+On **Board**, choose **Team** in the task launcher to assign a lead, workers and a reviewer across Codex, Claude Code and OpenCode. Start from a saved team, follow handoffs in a persistent Comms room and review the combined changes in a dedicated Git worktree. Use **＋ Add agent** to bring a teammate into an existing task. [Task teams and worktrees](docs/usage.md#task-teams)
+
+Open the **Inbox** beside Search to review waiting agents and recent failures. In **Search**, enable conversation search to find messages, recorded file paths and tools across local agents. Under **Activity**, prepare an editable handoff before choosing another agent. [Local search and privacy](docs/usage.md#inbox-and-local-search)
 
 Switch to **Canvas** for the agent graph or **List** for session history. Select **Catch up** to replay recent starts and updates. **Review input** opens a waiting session or a queue when several agents need you. Search and time are always visible. Open **Filters** for harness, project, status and session selection.
 

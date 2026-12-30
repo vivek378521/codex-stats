@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "agenting-desk"
-version = "1.43.2"
+version = "1.44.0"
 description = "Local desktop workspace for coding agents. Plan tasks, review changes and track sessions, tokens and costs across Codex, Claude Code, OpenCode, Hermes and DeepSeek Harness."
 readme = "README.md"
 requires-python = ">=3.11"

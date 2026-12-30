@@ -162,6 +162,8 @@ def start(registry, body):
         task["directory"] = body["directory"]
         if body.get("isolate"):
             task["directory"], team["branch"], team["base"] = worktree(task["directory"], key)
+        else:
+            team["start_commit"] = tasks.start_commit(task["directory"])
         if config:
             room = ensure_room(registry, task, team)
         try:

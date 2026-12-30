@@ -26,6 +26,7 @@ from ..leaderboard import LeaderboardSubmitServer
 from ..sources import _claude_projects_dir, _hermes_home, _opencode_root
 from . import service
 from .export import export_session
+from .history import History
 from .inspector import database_messages, messages
 from .monitor import LiveIndex, Rows
 from .terminals import Terminals
@@ -60,6 +61,12 @@ def _preferences(body: bytes) -> dict[str, str]:
         "workspace.dismissed",
         "workspace.followUp",
         "workspace.quick",
+        "workspace.excluded",
+        "workspace.workflows",
+        "workspace.read",
+        "workspace.projects",
+        "workspace.last",
+        "workspace.visit",
         "stats.names",
     }
     data = json.loads(body)
@@ -107,13 +114,12 @@ def _json(data: object) -> bytes:
 
 
 class CanvasServer(ThreadingHTTPServer):
-    def __init__(
-        self, paths: Paths, page: str, *, canvas_first: bool = False, background_report: bool = False
-    ) -> None:
+    def __init__(self, paths: Paths, page: str, *, canvas_first: bool = False, background_report: bool = False) -> None:
         self.paths = paths
         self.submit: LeaderboardSubmitServer | None = None
         self.refresh_lock = threading.Lock()
         self.export_lock = threading.Lock()
+        self.history = History()
         self.index = LiveIndex(paths)
         self.terminals = Terminals(self.index)
         self.control_slots = threading.BoundedSemaphore(4)
@@ -165,6 +171,7 @@ class CanvasServer(ThreadingHTTPServer):
                 if self.socket in ready:
                     self.handle_request()
         finally:
+            self.history.clear()
             self.terminals.close()
             self.index.stop.set()
             with self.index.condition:
@@ -292,10 +299,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.connection.settimeout(5)
                 size = int(self.headers.get("Content-Length", "0"))
-                if not 0 < size <= MAX_LAYOUT:
+                if not 0 < size <= (8 * 1024 * 1024 if route == "terminal" else MAX_LAYOUT):
                     raise ValueError
                 body = json.loads(self.rfile.read(size))
-                if not isinstance(body, dict):
+                if not isinstance(body, dict) or (size > MAX_LAYOUT and body.get("action") != "attachment"):
                     raise ValueError
                 self.server.last_seen = time.monotonic()
                 if route == "export-session":
@@ -303,7 +310,12 @@ class Handler(BaseHTTPRequestHandler):
                 elif route == "codex-control":
                     result = self._control(body)
                 else:
-                    result = self.server.terminals.request(body)
+                    if body.get("action") == "history-search":
+                        result = self.server.history.search(self.server.index, body)
+                    elif body.get("action") == "history-clear":
+                        result = self.server.history.clear()
+                    else:
+                        result = self.server.terminals.request(body)
             except (KeyError, TypeError, ValueError, OSError, RuntimeError, OverflowError, sqlite3.Error) as exc:
                 message = str(exc) if type(exc) is ValueError and str(exc) else "Terminal request failed."
                 if route == "export-session":
@@ -329,7 +341,8 @@ class Handler(BaseHTTPRequestHandler):
                 dashboard = _build_dashboard(self.server.paths)
                 submit = (
                     _start_leaderboard(dashboard)
-                    if initial or 'data-action="submit-leaderboard"' in self.server.page else None
+                    if initial or 'data-action="submit-leaderboard"' in self.server.page
+                    else None
                 )
                 if submit:
                     submit.start()

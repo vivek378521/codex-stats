@@ -31,6 +31,27 @@ def database(path: Path) -> Iterator[sqlite3.Connection]:
         raise ValueError("Cannot access the local task database.") from exc
 
 
+def start_commit(directory: str) -> str:
+    """Keep a baseline only for clean shared checkouts. Never stage files."""
+
+    def git(*args):
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", *args],
+            cwd=Path(directory).expanduser(),
+            stdin=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            check=True,
+            timeout=3,
+        ).stdout
+
+    try:
+        commit = git("rev-parse", "--verify", "HEAD").decode().strip()
+        return "" if git("status", "--porcelain", "--untracked-files=normal") else commit
+    except (OSError, subprocess.SubprocessError, UnicodeError):
+        return ""
+
+
 def changes(directory: str, base: str = "HEAD") -> dict[str, str]:
     def git(*args: str) -> str:
         with TemporaryFile() as output:
@@ -93,5 +114,6 @@ def request(path: Path, body: dict[str, Any]) -> Any:
             row = db.execute("SELECT directory FROM tasks WHERE id=?", (key,)).fetchone()
             if row and row[0]:
                 team = db.execute("SELECT data FROM teams WHERE id=?", (key,)).fetchone()
-                return changes(row[0], (json.loads(team[0])["base"] if team else "") or "HEAD")
+                config = json.loads(team[0]) if team else {}
+                return changes(row[0], config.get("base") or config.get("start_commit") or "HEAD")
         raise ValueError("Task unavailable.")
