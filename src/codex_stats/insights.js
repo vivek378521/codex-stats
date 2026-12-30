@@ -22,6 +22,71 @@ if (document.querySelector("[data-canvas-mount][data-live]")) {
     }
   };
 }
+// The desktop shell has live agents and projects immediately. Only switch
+// documents when the user requests a report, never while they are working.
+const reportActions = ["[data-settings]", '[data-action="open-wrapped"]', '[data-action="toggle-export"]'];
+const notice = document.querySelector(".report-loading");
+if (notice) {
+  const message = notice.querySelector('[role="status"]');
+  const title = notice.querySelector("h1");
+  window.addEventListener("canvas-health", ({detail}) => {
+    if (detail.indexed && !notice.classList.contains("failed")) {
+      message.textContent = detail.indexed.toLocaleString() +
+        (detail.indexed === 1 ? " session indexed" : " sessions indexed") + " · Calculating usage and costs…";
+    }
+  });
+  const retry = document.createElement("button");
+  retry.className = "action-button";
+  retry.textContent = "Retry";
+  let ready = false;
+  let action = "";
+  function showReport() {
+    const workspace = ["canvas", "projects"].includes(document.body.dataset.view);
+    notice.hidden = workspace && !action;
+    notice.classList.toggle("compact", workspace);
+    document.querySelector("main").hidden = !workspace;
+    if (!notice.hidden && ready) {
+      if (action) sessionStorage.setItem("report-action", action);
+      location.replace(location.pathname);
+    }
+  }
+  window.addEventListener("stats-view", () => { action = ""; showReport(); });
+  document.addEventListener("click", event => {
+    const selector = reportActions.find(item => event.target.closest(item));
+    if (!selector) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    action = selector;
+    showReport();
+  }, true);
+  async function prepare() {
+    notice.classList.remove("failed");
+    retry.remove();
+    title.textContent = "Preparing insights";
+    message.textContent = "Reading local session history…";
+    try {
+      const response = await fetch("refresh", {method:"POST",
+        headers:{"X-Canvas":"refresh", "X-Initial-Report":"1"}});
+      if (response.status === 409) return setTimeout(prepare, 1000);
+      if (!response.ok) throw Error();
+      ready = true;
+      showReport();
+    } catch {
+      notice.classList.add("failed");
+      title.textContent = "Insights couldn’t load";
+      message.textContent = "You can keep working in Agents or try again.";
+      notice.querySelector(".loading-head").append(retry);
+    }
+  }
+  retry.onclick = prepare;
+  showReport();
+  prepare();
+} else if (document.querySelector("[data-canvas-mount][data-live]")) {
+  const action = sessionStorage.getItem("report-action");
+  sessionStorage.removeItem("report-action");
+  if (reportActions.includes(action))
+    document.querySelector(action)?.click();
+}
 const open = document.querySelector("[data-insights]");
 if (!facts.rows) {
   document.querySelector("[data-share-card]").remove();

@@ -107,7 +107,9 @@ def _json(data: object) -> bytes:
 
 
 class CanvasServer(ThreadingHTTPServer):
-    def __init__(self, paths: Paths, page: str, *, canvas_first: bool = False) -> None:
+    def __init__(
+        self, paths: Paths, page: str, *, canvas_first: bool = False, background_report: bool = False
+    ) -> None:
         self.paths = paths
         self.submit: LeaderboardSubmitServer | None = None
         self.refresh_lock = threading.Lock()
@@ -120,6 +122,7 @@ class CanvasServer(ThreadingHTTPServer):
         self.prefix = f"/dashboard-{secrets.token_hex(8)}/"
         self.keys: dict[bytes, float] = {}
         self.cookie = f"canvas={secrets.token_urlsafe(32)}"
+        self.loading_report = background_report
         self.page = page
         if canvas_first:
             self.page = page.replace(
@@ -316,17 +319,24 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_error(409)
                 return
             try:
-                from ..cli import _build_dashboard, _leaderboard_preview, _start_leaderboard
+                from ..cli import _build_dashboard, _leaderboard_preview, _start_leaderboard, _write_dashboard_output
                 from ..display import format_dashboard_html
 
+                initial = self.server.loading_report
+                if self.headers.get("X-Initial-Report") and not initial:
+                    self._send(b"{}")
+                    return
                 dashboard = _build_dashboard(self.server.paths)
                 submit = (
-                    _start_leaderboard(dashboard) if 'data-action="submit-leaderboard"' in self.server.page else None
+                    _start_leaderboard(dashboard)
+                    if initial or 'data-action="submit-leaderboard"' in self.server.page else None
                 )
                 if submit:
                     submit.start()
                 try:
                     page = format_dashboard_html(dashboard, leaderboard=_leaderboard_preview(submit))
+                    if initial:
+                        _write_dashboard_output(page, self.server.paths.dashboard_file)
                 except Exception:
                     if submit:
                         submit.close()
@@ -334,6 +344,7 @@ class Handler(BaseHTTPRequestHandler):
                 old, self.server.submit = self.server.submit, submit
                 if old:
                     old.close()
+                self.server.loading_report = False
                 self.server.page = page.replace("data-canvas-mount></div>", "data-canvas-mount data-live></div>", 1)
             except Exception:
                 self.send_error(500)
@@ -460,13 +471,13 @@ class Handler(BaseHTTPRequestHandler):
             self.server.streams.release()
 
 
-def launch(paths: Paths, *, canvas_first: bool) -> str | None:
+def launch(paths: Paths, *, canvas_first: bool, background_report: bool = False) -> str | None:
     """Concurrent launches share a single local terminal registry."""
     with service.startup(paths):
-        return service.reconnect(paths) or _spawn(paths, canvas_first)
+        return service.reconnect(paths) or _spawn(paths, canvas_first, background_report)
 
 
-def _spawn(paths: Paths, canvas_first: bool) -> str | None:
+def _spawn(paths: Paths, canvas_first: bool, background_report: bool) -> str | None:
     with tempfile.TemporaryDirectory(prefix="codex-stats-") as tmp:
         ready = Path(tmp) / "ready"
         env = os.environ.copy()
@@ -477,6 +488,7 @@ def _spawn(paths: Paths, canvas_first: bool) -> str | None:
         else:
             args.extend(["-P", "-m", f"{__package__}.server"])
             env["PYTHONPATH"] = str(Path(__file__).resolve().parents[2])
+        env["CODEX_STATS_BACKGROUND_REPORT"] = "1" if background_report else "0"
         env["CODEX_STATS_READY"] = str(ready)
         env["CODEX_STATS_CANVAS_FIRST"] = "1" if canvas_first else "0"
         env["XDG_CACHE_HOME"] = str(paths.dashboard_file.parent.parent)
@@ -502,8 +514,16 @@ def _spawn(paths: Paths, canvas_first: bool) -> str | None:
 def worker() -> int:
     paths = Paths.discover()
     ready = Path(os.environ.pop("CODEX_STATS_READY"))
-    page = paths.dashboard_file.read_text(encoding="utf-8")
-    server = CanvasServer(paths, page, canvas_first=os.environ.pop("CODEX_STATS_CANVAS_FIRST") == "1")
+    background = os.environ.pop("CODEX_STATS_BACKGROUND_REPORT", "0") == "1"
+    if background:
+        from ..cli import _workspace_shell
+
+        page = _workspace_shell()
+    else:
+        page = paths.dashboard_file.read_text(encoding="utf-8")
+    server = CanvasServer(
+        paths, page, canvas_first=os.environ.pop("CODEX_STATS_CANVAS_FIRST") == "1", background_report=background
+    )
     with service.listener(paths) as sock:
         pending = ready.with_suffix(".tmp")
         pending.write_text(server.url, encoding="ascii")

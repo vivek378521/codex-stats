@@ -182,7 +182,7 @@ class CliTestCase(unittest.TestCase):
         url = "http://127.0.0.1:3333/#one-time"
         with (
             mock.patch("codex_stats.cli.Paths.discover"),
-            mock.patch("codex_stats.cli._build_dashboard"),
+            mock.patch("codex_stats.cli._build_dashboard") as build,
             mock.patch("codex_stats.cli._start_leaderboard", return_value=None),
             mock.patch("codex_stats.cli.format_dashboard_html", return_value=""),
             mock.patch("codex_stats.cli._write_dashboard_output", return_value=Path("/tmp/dashboard.html")),
@@ -192,6 +192,7 @@ class CliTestCase(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()) as stdout,
         ):
             self.assertEqual(main([]), 0)
+            build.assert_not_called()
             window.assert_called_once_with(url)
             self.assertEqual(main(["--new-agent"]), 0)
             window.assert_called_with(url.replace("/#", "/?launch#"))

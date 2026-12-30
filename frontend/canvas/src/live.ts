@@ -67,7 +67,7 @@ export function connect(bridge: CanvasBridge) {
         if (row.status.state === "working" || row.status.state === "repeating") working++;
         if (row.status.state === "waiting") waiting++;
       }
-      window.dispatchEvent(new CustomEvent("canvas-health", {detail: {working, waiting}}));
+      window.dispatchEvent(new CustomEvent("canvas-health", {detail: {working, waiting, indexed: sessions.size}}));
     } else {
       const summary = document.getElementById("private-live");
       if (summary) summary.hidden = true;

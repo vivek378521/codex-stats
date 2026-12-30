@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.43.1] - 2026-12-30
+
+- Open the desktop workspace while the usage report builds in the background. Agents and Projects stay available during indexing.
+- Show the indexed session count, animated logo, and chart placeholders while Insights loads. Open the report automatically when ready and offer a retry if loading fails.
+- Verify dashboard files and icons in standalone desktop builds before publishing.
+
 ## [1.43.0] - 2026-12-30
 
 - Create a desktop launcher on the first successful launch from the installed command. Use the Agenting Desk logo for shortcuts and desktop windows.

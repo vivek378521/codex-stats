@@ -71,6 +71,11 @@ if "--snapshot" in sys.argv:
     display.CANVAS_COMPRESSION_THRESHOLD = 1
 
 with patch.dict(os.environ, {"HOME": str(home), "CODEX_STATS_DISABLE_LEADERBOARD": "1"}, clear=True):
+    if "--desktop" in sys.argv:
+        with patch("codex_stats.cli.launch_window") as window:
+            assert main([]) == 0
+            print(window.call_args.args[0])
+            sys.exit(0)
     with patch("webbrowser.open", return_value=True) as browser:
         assert main(["--browser", *sys.argv[1:]]) == 0
         browser.assert_called_once()

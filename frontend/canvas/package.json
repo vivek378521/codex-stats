@@ -7,7 +7,7 @@
     "build": "vite build",
     "dev": "vite",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types test/conversations.mjs && node test/live.mjs && node test/canvas.mjs"
+    "test": "node --experimental-strip-types test/conversations.mjs && node test/startup.mjs && node test/live.mjs && node test/canvas.mjs"
   },
   "dependencies": {
     "@xterm/addon-fit": "^0.11.0",

@@ -197,6 +197,18 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"Open this private local URL: {existing}")
             return 0
 
+        if not getattr(args, "browser", False):
+            from .canvas.server import launch
+
+            try:
+                url = launch(paths, canvas_first=True, background_report=True)
+            except OSError:
+                url = None
+            if url:
+                if getattr(args, "new_agent", False):
+                    url = url.replace("/#", "/?launch#", 1)
+                return _open_desktop(url)
+
     dashboard = _build_dashboard(paths)
     submit_server = _start_leaderboard(dashboard)
     output_path = _write_dashboard_output(
@@ -512,6 +524,37 @@ def _menu_summary(paths: Paths) -> dict[str, object]:
 def _menu_status(paths: Paths) -> str:
     data = _menu_summary(paths)
     return f"{data['price']} · {data['active']} active · {data['waiting']} waiting"
+
+
+def _workspace_shell() -> str:
+    """Render the live controls without opening any history, caches or repositories."""
+    from .overview import icon
+
+    now = datetime.now().astimezone()
+    scope = _build_scope(key="overview", label="Overview", description="", source="all",
+                         details=[], pricing=PricingConfig(), now=now)
+    page = format_dashboard_html(DashboardData(generated_at=now, scopes=[scope]))
+    cards = "".join(
+        f'<div class="readout"><div><i>{icon(label)}</i>{label}</div><b></b><span></span></div>'
+        for label in ("Tokens", "Estimated cost", "Sessions", "Requests")
+    )
+    loading = f"""
+    <section class="report-loading" hidden>
+      <div class="loading-head">
+        <div class="loading-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+        <div><h1>Preparing insights</h1>
+          <p role="status">Reading local session history…</p></div>
+      </div>
+      <div class="loading-preview" aria-hidden="true">
+        <div class="readouts">{cards}</div>
+        <div class="analysis">
+          <section><h3>Daily usage</h3><div class="loading-plot"></div></section>
+          <section><h3>Tokens by project</h3><div class="loading-projects">
+            <i></i><i></i><i></i><i></i></div></section>
+        </div>
+      </div>
+    </section>"""
+    return page.replace("</header>", "</header>" + loading, 1)
 
 
 def _build_dashboard(paths: Paths, now: datetime | None = None) -> DashboardData:
