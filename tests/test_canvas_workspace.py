@@ -1,14 +1,17 @@
 import base64
 import json
+import os
 import subprocess
+import sys
 import tempfile
 import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
-from codex_stats.canvas import history, local_tools, tasks
+from codex_stats import desktop
+from codex_stats.canvas import history, local_tools, tasks, teams, terminals
 
 
 class WorkspaceTests(unittest.TestCase):
@@ -112,3 +115,135 @@ class WorkspaceTests(unittest.TestCase):
         self.record("codex:one")
         registry = SimpleNamespace(index=self.index, items={}, lock=threading.Lock())
         self.assertEqual(local_tools.conflicts(registry, str(self.root / "subdir"))["agents"], ["Codex"])
+
+    def test_desktop_geometry_and_private_start(self):
+        webview = MagicMock()
+        webview.screens = [SimpleNamespace(x=0, y=0, width=1920, height=1080)]
+        window = webview.create_window.return_value
+        window.width, window.height, window.x, window.y = 1100, 700, 90, 100
+        target = "http://127.0.0.1:1234/"
+        ready = self.root / "ready"
+
+        def start(url):
+            window.events = MagicMock()
+            events = window.events
+            loaded, closing = events.loaded, events.closing
+            with patch.dict(
+                os.environ,
+                {
+                    "XDG_CACHE_HOME": str(self.root),
+                    "CODEX_STATS_WINDOW_READY": str(ready),
+                    "CODEX_STATS_WINDOW_TARGET": url,
+                },
+            ):
+                desktop.worker()
+            loaded.__iadd__.call_args.args[0]()
+            closing.__iadd__.call_args.args[0]()
+            return webview.create_window.call_args.kwargs
+
+        with patch.dict(sys.modules, {"webview": webview}), patch.object(sys, "platform", "linux"):
+            self.assertIsNone(start(target)["x"])
+            self.assertTrue(ready.is_file())
+            saved = start(target)
+            self.assertEqual([saved[k] for k in ("width", "height", "x", "y")], [1100, 700, 90, 100])
+            webview.screens = []
+            self.assertIsNone(start(target)["x"])
+            with self.assertRaises(ValueError):
+                start("http://example.com")
+            webview.create_window.return_value = None
+            with self.assertRaises(RuntimeError):
+                start(target)
+
+    def test_workspace_actions_and_project_picker(self):
+        self.index.paths.dashboard_file = self.root / "dashboard.html"
+        registry = terminals.Terminals(self.index)
+        self.record("codex:test")
+        detail = self.index.details["codex"]["codex:test"]
+        detail.session.git_branch = "work"
+        detail.tool_calls = [
+            SimpleNamespace(
+                is_file_edit=True,
+                file_path="app/login.py",
+                name="test",
+                verb="pytest",
+                is_verification=True,
+                is_error=True,
+                status="error",
+            )
+        ]
+        data = registry.request(dict(action="session-context", session="codex:test"))
+        self.assertEqual(data["files"], ["app/login.py"])
+        self.assertEqual(data["checks"], [["pytest", "error"]])
+        self.assertEqual(data["errors"], ["test"])
+        self.assertEqual(registry.request(dict(action="overlaps")), {})
+        self.assertEqual(registry.request(dict(action="conflicts", directory=str(self.root)))["agents"], ["Codex"])
+        with patch.object(terminals, "executable", side_effect=lambda name: name == "codex"):
+            options = registry.request(dict(action="quick-options"))
+            self.assertIn(str(self.root), options["projects"])
+            self.assertEqual([t["name"] for t in options["tools"]], ["codex"])
+        (self.root / "project").mkdir()
+        (self.root / ".hidden").mkdir()
+        self.assertEqual(registry.request(dict(action="folders", directory=str(self.root)))["folders"], ["project"])
+        with self.assertRaises(ValueError):
+            registry.request(dict(action="folders", directory="relative"))
+        with patch("subprocess.Popen") as run, patch("shutil.which", return_value="/bin/code"):
+            registry.request(dict(action="open-project", directory=str(self.root), editor="code"))
+            self.assertEqual(run.call_args.args[0], ["/bin/code", str(self.root.resolve())])
+            with patch.object(sys, "platform", "linux"):
+                local_tools.open_project(str(self.root), "folder")
+                self.assertEqual(run.call_args.args[0][0], "xdg-open")
+            with self.assertRaises(ValueError):
+                local_tools.open_project(str(self.root), "unknown")
+        with patch("shutil.which", return_value=None), self.assertRaises(ValueError):
+            local_tools.open_project(str(self.root), "cursor")
+        with self.assertRaises(ValueError):
+            registry.request(dict(action="attachment", name="empty", data=""))
+        result = registry.request(dict(action="attachment", name="example.unknown", data="YWJj"))
+        self.assertEqual(Path(result["path"]).suffix, ".txt")
+        self.assertEqual(Path(result["path"]).read_bytes(), b"abc")
+
+    def test_worktree_review_and_archive(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True)
+
+        git("init", "-q")
+        file = repo / "example.txt"
+        file.write_text("start\n")
+        git("add", "example.txt")
+        git(
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-qm",
+            "example",
+        )
+        db_path = self.root / "tasks.sqlite3"
+        key = tasks.request(db_path, dict(action="task-save", brief="Worktree test"))["id"]
+        with patch.object(Path, "home", return_value=self.root):
+            directory, branch, base = teams.worktree(str(repo), key)
+            with self.assertRaises(ValueError):
+                teams.worktree("relative", key)
+            with self.assertRaises(ValueError):
+                teams.worktree(str(self.root), key)
+        self.assertTrue(branch.startswith("workspace/"))
+        (Path(directory) / "example.txt").write_text("change\n")
+        with tasks.database(db_path) as db:
+            db.execute("UPDATE tasks SET directory=?,terminal=? WHERE id=?", (directory, "terminal", key))
+            db.execute("INSERT INTO teams VALUES(?,?)", (key, json.dumps({"base": base})))
+        diff = tasks.request(db_path, dict(action="task-changes", id=key))
+        self.assertIn("+change", diff["diff"])
+        self.assertEqual(file.read_text(), "start\n")
+        tasks.request(db_path, dict(action="task-done", id=key, done=True))
+        self.assertEqual(tasks.request(db_path, dict(action="tasks"))[0]["done"], 1)
+        tasks.request(db_path, dict(action="task-delete", id=key))
+        with self.assertRaises(ValueError):
+            tasks.request(db_path, dict(action="task-changes", id=key))
+        with self.assertRaises(ValueError):
+            tasks.changes(str(self.root))

@@ -712,6 +712,56 @@ class LiveTests(unittest.TestCase):
         rooms.move("terminal:b", "")
         self.assertIsNone(call("b", "comms_read"))
 
+    def test_live_search_clear_and_report_refresh(self):
+        shell = "<div data-canvas-mount></div>"
+        server = CanvasServer(self.paths, shell, canvas_first=True, background_report=True)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(server.history.clear)
+
+        def post(route, data=None, **extra):
+            conn = HTTPConnection("127.0.0.1", server.server_port, timeout=5)
+            headers = {"Cookie": server.cookie, "Origin": server.origin, "X-Canvas": route, **extra}
+            try:
+                conn.request("POST", server.prefix + route, json.dumps(data), headers)
+                response = conn.getresponse()
+                return response.status, response.read()
+            finally:
+                conn.close()
+
+        search = dict(action="history-search", query="local")
+        self.assertEqual(post("terminal", search, Origin="https://example.org")[0], 403)
+        self.assertIsNone(server.history.db)
+        self.assertEqual(json.loads(post("terminal", search)[1])["total"], 0)
+        self.assertIsNotNone(server.history.db)
+        self.assertEqual(post("terminal", dict(action="history-clear")), (200, b"{}"))
+        self.assertIsNone(server.history.db)
+        self.assertIn("error", json.loads(post("terminal", dict(action="history-search", query=""))[1]))
+        self.assertEqual(post("refresh", **{"X-Canvas": "terminal"})[0], 403)
+        with server.refresh_lock:
+            self.assertEqual(post("refresh")[0], 409)
+        with (
+            patch("codex_stats.cli._build_dashboard") as build,
+            patch("codex_stats.cli._start_leaderboard", return_value=None),
+            patch("codex_stats.display.format_dashboard_html", return_value=shell) as render,
+            patch("codex_stats.cli._write_dashboard_output") as write,
+        ):
+            initial = {"X-Initial-Report": "1"}
+            self.assertEqual(post("refresh", **initial)[0], 200)
+            self.assertIn(b"data-live", server.dashboard())
+            self.assertFalse(server.loading_report)
+            write.assert_called_once_with(shell, self.paths.dashboard_file)
+            self.assertEqual(post("refresh", **initial)[0], 200)
+            build.assert_called_once()
+            render.side_effect = ValueError("temporary failure")
+            self.assertEqual(post("refresh")[0], 500)
+            self.assertFalse(server.refresh_lock.locked())
+            render.side_effect = None
+            self.assertEqual(post("refresh")[0], 200)
+            write.assert_called_once()
+
     def test_private_server_handshake_layout_and_idle_shutdown(self):
         server = CanvasServer(self.paths, "<div data-canvas-mount></div>", canvas_first=True)
         thread = threading.Thread(target=server.run, args=(0.6,), daemon=True)
