@@ -36,7 +36,8 @@ export function ReturnSummary({sessions,inspect}:{sessions:CanvasSession[];inspe
   const interrupted=changes.filter(s=>s.status.reason==="turn_aborted" || s.status.state==="failed");
   const replies=changes.filter(s=>s.status.state==="done" && !s.ended_at);
   return <details className="return-summary">
-    <summary>Since your last visit · {changes.length} updated · {replies.length} finished responding · {interrupted.length} interrupted or failed</summary>
+    <summary>{changes.length} updated since your last visit</summary>
+    <p>{replies.length} finished · {interrupted.length} interrupted or failed</p>
     {changes.map(s=><div key={s.id}>
       <button onClick={()=>s.openTerminal ? s.openTerminal() : inspect(s.id)}>{s.source_label} · {s.title}</button>
       {canResume(s) && <button onClick={()=>requestLaunch(s.id,true)}>Resume</button>}

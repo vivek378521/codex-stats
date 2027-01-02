@@ -23,12 +23,7 @@ type Changes = { status: string; diff: string };
 const lanes = ["Backlog", "In progress", "Needs me", "Review", "Recent"];
 const hints = ["Save an idea for later", "Start a task to see progress", "No requests for input", "Finished runs appear here", "No recent conversations"];
 
-const homeLabels = ["Saved for later","Working","Needs your attention","Ready for review","Recent","Between turns"];
-
-function lastAction(name:string) {
-  const labels:Record<string,string>={"exec command":"Ran a command","apply patch":"Edited files","request user input":"Asked for input","write stdin":"Checked a terminal"};
-  return labels[name.toLowerCase()] || name;
-}
+const homeLabels = ["Saved","Working","Needs you","Ready for review","Recent","Ready for a reply"];
 
 function QuickReply({session}: {session?:CanvasSession}) {
   const [open, toggle] = useState(false);
@@ -132,6 +127,7 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
     return ()=>clearTimeout(timer);
   },[undo]);
   const [filter, filterBy] = useState<number>();
+  const [more, setMore] = useState<string>();
   const [expanded, expand] = useState<number[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
   const [failure, setFailure] = useState("");
@@ -285,8 +281,6 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
       }} onClick={() => task.terminal ? navigate("task:"+task.id) : open(task)}>
         <strong>{task.brief}</strong>
         {s && !!overlaps[s.id] && <small role="alert">Shared edits · {overlaps[s.id]} files</small>}
-        {home && s?.status.state==="working" && s.latest_action && s.latest_action!=="Not recorded" &&
-          <small className="desk-action">Last action · {lastAction(s.latest_action)}</small>}
         {roles.length>1 ? <small>{roles.length} agents · {roles.filter(m=>m.state==="complete" || (m.kind==="solo" && lane(linked(m))===3)).length} complete · {task.directory?.split("/").pop()}</small> : task.terminal && <small>{s?.source_label || task.agent} · {task.directory?.split("/").pop()} · {roleStatus(s)}</small>}
       </button>
       {roles.length>1 && <div className="task-roles">{roles.map((m,i)=>
@@ -326,11 +320,12 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
       <button className="task-title" onKeyDown={e=>{
         if(e.key===" " && !e.repeat){e.preventDefault();inspect(s.id);}
       }} onClick={select}>
-        <span className="conversation-state">{label} <small>{elapsed}</small></span>
+        {(!home || archive || column===2 || s.status.reason==="turn_aborted") &&
+          <span className="conversation-state">{label} {(!home || archive) && <small>{elapsed}</small>}</span>}
         <strong>{s.title}</strong>
         {!!overlaps[s.id] && <small role="alert">Shared edits · {overlaps[s.id]} files</small>}
-        {home && active && s.latest_action && s.latest_action!=="Not recorded" && <small className="desk-action">Last action · {lastAction(s.latest_action)}</small>}
-        <small>{s.source_label} · {s.project_name} · {s.requests} {s.requests===1?"request":"requests"}</small>
+        <small title={home ? s.latest_action : undefined}>{s.source_label} · {s.project_name}
+          {home && !archive ? elapsed && " · "+elapsed : " · "+s.requests+(s.requests===1?" request":" requests")}</small>
       </button>
       {!!agents.length && <details>
         <summary>{agents.length} {agents.length===1?"subagent":"subagents"}</summary>
@@ -338,14 +333,16 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
           {child.title} · {activity(child).label}
         </button>)}
       </details>}
-      <footer>
+      {home && !archive && <button className="desk-more" aria-label={"More actions for "+s.title}
+        aria-expanded={more===s.id} onClick={()=>setMore(more===s.id ? undefined : s.id)}>•••</button>}
+      {(!home || archive || more===s.id) && <footer>
         {home && !archive && canResume(s) && <button onClick={()=>requestLaunch(s.id,true)}>Resume</button>}
         {home && !archive && <QuickReply session={s}/>}
         <button onClick={s.openTerminal || (()=>inspect(s.id))}>{s.openTerminal ? "Terminal" : "Inspect"} ↗</button>
         {!active && !s.openTerminal && <button onClick={()=>dismiss(s.id,archived?undefined:revision)}>
           {archived?"Reopen":"Mark done"}
         </button>}
-      </footer>
+      </footer>}
     </article>);
   }
   const task = tasks.find(t=>"task:"+t.id===focus);
@@ -380,13 +377,12 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
     document.addEventListener("keydown",keyboard);
     return ()=>document.removeEventListener("keydown",keyboard);
   });
-  const hour = new Date(now).getHours();
-  const greeting = hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
   const overview = home && !archive;
   const groups = [2,3,1,5,0,4].filter(i=>columns[i].length);
   const selectedGroup = filter!==undefined && groups.includes(filter) ? filter : undefined;
   const order = overview ? selectedGroup===undefined ? groups : [selectedGroup] : archive ? [0] : [0, 1, 2, 3, 4];
   const empty = columns.every(c=>!c.length);
+  const composer = !archive && <QuickTask draft={draft} home={home} saved={()=>{search("");filterBy(undefined);}} started={id=>navigate("task:"+id)}/>;
   return <div className="task-board" data-home={overview && !inWorkspace} ref={board}>
     {inWorkspace && <TaskWorkspace home={home}
       key={focus} title={task?.brief || conversation?.title || "Conversation"}
@@ -401,20 +397,9 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
         closed={!!task.done} close={()=>navigate()} inspect={inspect}/>}
     />}
     {!inWorkspace && <>
+    {overview && composer}
     <header>
-      {overview && <svg className="desk-sun" viewBox="0 0 64 64" aria-hidden="true">
-        <circle cx="32" cy="32" r="31" fill="currentColor" opacity=".09"/>
-        <g fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round">
-          <path d="M13 39h38M19 45h26M26 51h12M20 34a12 12 0 0 1 24 0M32 11v5M16 18l4 4M48 18l-4 4M10 31h4M50 31h4"/>
-        </g>
-      </svg>}
-      {overview ? <div className="desk-greeting">
-        <h2>{greeting}</h2>
-        <small>{query.trim() ? "Matching tasks and conversations" : empty ? "What would you like to build today?" :
-          [columns[2].length ? columns[2].length === 1 ? "1 needs attention" : columns[2].length + " need attention" : "All caught up",
-           columns[3].length && columns[3].length + " ready for review",
-           columns[1].length && columns[1].length + " working"].filter(Boolean).join(" · ")}</small>
-      </div> : <h2>{archive ? "Done" : "Workspace"}</h2>}
+      <h2>{overview ? "Your work" : archive ? "Done" : "Workspace"}</h2>
         {!home && !archive && <label className="follow-up" title="Keep a conversation here after a reply. Only a Working badge indicates live execution.">
           Follow-up window
           <select value={minutes} onChange={e=>{
@@ -426,12 +411,17 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
           </select>
         </label>}
       <span className={"canvas-mode mode-" + connection}>{connection}</span>
-      <input type="search" aria-label="Filter tasks" placeholder={overview ? "Search this desk" : "Filter tasks or projects"} value={query} onChange={e => {search(e.target.value); filterBy(undefined);}} />
-      <button onClick={() => showArchive(!archive)}>{archive ? (home ? "Back to Home" : "Back to board") : "Done · " + archivedCount}</button>
+      {overview && groups.length>1 && <select aria-label="Filter by status" value={selectedGroup ?? ""}
+        onChange={e=>filterBy(e.target.value ? Number(e.target.value) : undefined)}>
+        <option value="">All statuses</option>
+        {groups.map(i=><option key={i} value={i}>{homeLabels[i]}</option>)}
+      </select>}
+      <input type="search" aria-label="Filter tasks" placeholder={overview ? "Find a task" : "Filter tasks or projects"} value={query} onChange={e => {search(e.target.value); filterBy(undefined);}} />
+      {(!overview || archivedCount>0) && <button onClick={() => showArchive(!archive)}>{archive ? (home ? "Back to Home" : "Back to board") : "Done · " + archivedCount}</button>}
       {!overview && <button className="task-primary" onClick={() => open()}>＋ New task</button>}
     </header>
     {overview && <ReturnSummary sessions={sessions} inspect={inspect}/>}
-    {!archive && <QuickTask draft={draft} home={home} saved={()=>{search("");filterBy(undefined);}} started={id=>navigate("task:"+id)}/>}
+    {!home && composer}
     {overview && last && lastTitle && !query.trim() && selectedGroup===undefined &&
       <button className="desk-continue" title={"Reopen · ⌘/Ctrl Shift R · "+lastTitle} onClick={()=>navigate(last)}>
         <span>Continue</span><strong>{lastTitle}</strong><span aria-hidden="true">→</span>
@@ -446,12 +436,6 @@ export function TaskBoard({draft, home, sessions, inspect, connection, comms}: {
         } catch(e){setFailure((e as Error).message);}
       }}>Undo</button></div>}
     {failure && <p role="alert">{failure}</p>}
-    {overview && groups.length>1 && <nav className="desk-filters" aria-label="Filter by status">
-      <button aria-pressed={selectedGroup===undefined} onClick={()=>filterBy(undefined)}>All</button>
-      {groups.map(i=><button key={i} aria-pressed={selectedGroup===i} onClick={()=>filterBy(selectedGroup===i ? undefined : i)}>
-        {["Saved","Working","Needs you","Review","Recent","Between turns"][i]} <span>{columns[i].length}</span>
-      </button>)}
-    </nav>}
     <div className="task-columns">
       {overview && empty && <p>{query.trim() ? <>No matching tasks. <button onClick={()=>search("")}>Clear search</button></> : "Your tasks and conversations will appear here."}</p>}
       {order.map(i => {

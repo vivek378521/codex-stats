@@ -323,6 +323,13 @@ class Terminals:
                 return result
         if action in ("tasks", "task-save", "task-done", "task-changes"):
             return tasks.request(self.task_path, body)
+        if action == "session-changes":
+            key = body["id"]
+            with self.index.condition:
+                directory = self.index.directories[key.partition(":")[0]][key]
+            if not directory or not os.path.isabs(directory):
+                raise ValueError("No local checkout for this session.")
+            return dict(directory=directory, **tasks.changes(directory))
         if action == "quick-options":
             with self.index.condition:
                 directories = [

@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.45.0] - 2027-01-02
+
+- Start a task from a simpler Home screen. Filter conversations by status and open the three-dot menu for more actions.
+- Read user and agent messages in distinct bubbles with Markdown formatting for agent replies.
+- Open Changes beside a conversation to review Git additions and deletions. Standalone sessions show all uncommitted edits in the checkout, including edits from other sessions.
+
 ## [1.44.0] - 2026-12-30
 
 - Publish the Python package as `agenting-desk` and label desktop downloads `AgentingDesk`.

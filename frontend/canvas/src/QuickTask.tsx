@@ -17,6 +17,7 @@ function defaults() {
 
 export function QuickTask({draft, home, saved:onSaved, started}: {draft:React.RefObject<TaskDraft>; home:boolean; saved:()=>void; started:(id:string)=>void}) {
   const input = useRef<HTMLTextAreaElement>(null);
+  const [ideas, showIdeas] = useState(false);
   const [advanced, toggle] = useState(false);
   const [options, setOptions] = useState<Options>();
   const [brief, write] = useState(draft.current.brief);
@@ -106,6 +107,7 @@ export function QuickTask({draft, home, saved:onSaved, started}: {draft:React.Re
     {home && <span className="desk-spark" aria-hidden="true">✦</span>}
     <textarea ref={input} aria-label="Quick task" maxLength={8000} rows={2} readOnly={busy}
       placeholder="What would you like to work on?"
+      onFocus={()=>showIdeas(true)}
       onDragOver={e=>e.preventDefault()}
       onDrop={e=>{if(e.dataTransfer.files.length){e.preventDefault();void attach(e.dataTransfer.files);}}}
       onPaste={e=>{if(e.clipboardData.files.length){e.preventDefault();void attach(e.clipboardData.files);}}}
@@ -116,7 +118,7 @@ export function QuickTask({draft, home, saved:onSaved, started}: {draft:React.Re
           if(!e.repeat) void launch(false);
         }
       }}/>
-    {home && !brief && <div className="desk-ideas">
+    {home && ideas && !brief && <div className="desk-ideas">
       {["Review my changes", "Explain this project", "Find a slow test"].map((idea,i)=>
         <button type="button" disabled={busy} key={idea} onClick={()=>{
           write(["Review my uncommitted changes and flag potential bugs.", "Explain how this project works and where to start.", "Find the slowest test and explain why it takes so long."][i]);
@@ -159,14 +161,14 @@ export function QuickTask({draft, home, saved:onSaved, started}: {draft:React.Re
         <Workflows directory={directory} brief={brief} apply={text=>{write(text);input.current?.focus();}}/>
         <small>Drop a file or paste an image in the task box to keep a local copy and attach its path. Up to 5 MB per file.</small>
       </div>}
-      <button type="button" disabled={!brief.trim()} onClick={()=>launch(true)}>Save for later</button>
+      {(!home || !!brief.trim()) && <button type="button" onClick={()=>launch(true)} disabled={!brief.trim()}>Save for later</button>}
       <button className="task-primary" disabled={!agent || !brief.trim() || !directory.trim()}>
         {busy?"Starting…":preset?"Start team ↵":"Start task ↵"}
       </button>
     </fieldset>
     {home && !brief && <kbd className="desk-shortcut">/</kbd>}
     <small className="desk-help" role="status">{notice ? notice : !options || options.tools.length ?
-      "Enter to start · Shift + Enter for a new line · Keep secrets out of task descriptions." :
+      home ? brief ? "Shift + Enter for a new line · Keep secrets out of tasks." : "" : "Enter to start · Shift + Enter for a new line · Keep secrets out of task descriptions." :
       "No local agent found. Save your task for later or set up Codex, Claude Code or OpenCode."}</small>
     {error && <span role="alert">{error}</span>}
   </form>;

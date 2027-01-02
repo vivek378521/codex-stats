@@ -29,6 +29,7 @@ with sqlite3.connect(codex / "state_5.sqlite") as db:
             ("event_msg", {"type": "task_started", "turn_id": name}),
             ("event_msg", {"type": "user_message", "message": f"Codex session {name} task"}),
             ("event_msg", {"type": "user_message", "message": "PRIVATE-SYNTHETIC-PROMPT"}),
+            ("event_msg", {"type": "agent_message", "message": "**Updated** *example* `code`"}),
             (
                 "response_item",
                 {

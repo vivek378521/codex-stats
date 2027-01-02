@@ -1,3 +1,4 @@
+import { SessionChanges } from "./SessionChanges";
 import { Handoff } from "./Handoff";
 import { useState, type ReactNode } from "react";
 import { CodexControl } from "./CodexControl";
@@ -49,6 +50,7 @@ export function TaskWorkspace({home, title, session, status, close, changes, tea
 }) {
   const [focus, toggle]=useState(false);
   const [tab, select] = useState(changes?"Changes":"Activity");
+  const review = changes || (session && !session.pendingUsage && <SessionChanges key={session.id} id={session.id}/>);
   return <div className="task-workspace" data-focus={focus}>
     <header>
       <button onClick={close}>← {home ? "Home" : "Board"}</button>
@@ -70,10 +72,10 @@ export function TaskWorkspace({home, title, session, status, close, changes, tea
         {session && <Reply session={session} key={session.terminalId || session.id}/>}
       </div>
       <div className="workspace-side">
-        <header>{[...(changes?["Changes"]:[]),...(team?["Team"]:[]),"Activity"].map(name=>
+        <header>{[...(review?["Changes"]:[]),...(team?["Team"]:[]),"Activity"].map(name=>
           <button key={name} aria-pressed={tab===name} onClick={()=>select(name)}>{name}</button>)}</header>
         <div className="workspace-content">
-          {tab==="Changes" ? changes : tab==="Team" ? team : session ? <>
+          {tab==="Changes" && review ? review : tab==="Team" ? team : session ? <>
             <h3>{session.project_name}</h3>
             {!session.pendingUsage && <Handoff key={session.id} session={session} title={title}/>}
             <p>{session.model || session.source_label} · {session.total_tokens.toLocaleString()} tokens</p>

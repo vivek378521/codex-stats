@@ -15,7 +15,9 @@
     "@xyflow/react": "12.12.1",
     "fflate": "^0.8.4",
     "react": "19.2.0",
-    "react-dom": "19.2.0"
+    "react-dom": "19.2.0",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1"
   },
   "devDependencies": {
     "@types/react": "19.2.18",

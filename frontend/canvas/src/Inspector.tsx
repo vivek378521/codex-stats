@@ -1,3 +1,6 @@
+import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { SessionChanges } from "./SessionChanges";
 import { IconButton } from "./IconButton";
 import {ContextMeter} from "./ActivityReport";
 import {canResume,requestLaunch} from "./Terminals";
@@ -100,8 +103,16 @@ export function Conversation({ session, match }: { session: CanvasSession; match
       {!page.messages.length && <p>No readable messages yet. Canvas will check again as the session updates.</p>}
       {page.messages.map((message, i) => (
         <div key={i} className="inspector-message" data-match={!!match && match===before && i===page.messages.length-1} data-role={message.role}>
-          <strong>{message.role === "user" ? "You" : session.agent_name}</strong>
-          <p>{message.text}</p>
+          <strong>{message.role === "user" ? "You" : session.agent_name || "Agent"}</strong>
+          {message.role === "user" ? <p>{message.text}</p> :
+            <div className="agent-markdown">
+              <Markdown remarkPlugins={[remarkGfm]} components={{
+                img: ({alt}) => <span>{alt || "Image"}</span>,
+                a: ({href, children}) => href && /^https?:\/\//i.test(href)
+                  ? <a href={href} target="_blank" rel="noopener noreferrer">{children}</a>
+                  : <span>{children}</span>,
+              }}>{message.text}</Markdown>
+            </div>}
         </div>
       ))}
       <div ref={end} />
@@ -183,6 +194,8 @@ function InspectorComponent({ match, treeCost, session, snapshot, onClose, onIns
   const tabs: Tab[] = ["usage", "tools"];
   if (snapshot.mode === "live" && ["codex", "claude", "dsh", "opencode", "hermes"].includes(session.source)) tabs.push("conversation");
   const active = tabs.includes(tab) ? tab : "usage";
+  const [compare, setCompare] = useState(false);
+  const reviewing = active === "conversation" && compare && !session.pendingUsage;
   const parent = snapshot.sessions.find(item => item.id === session.parent_id);
   const children = snapshot.sessions.filter(item => item.parent_id === session.id);
   const reasons: Record<string, string> = {
@@ -195,7 +208,7 @@ function InspectorComponent({ match, treeCost, session, snapshot, onClose, onIns
     turn_completed: "The last turn ended. The session may continue.",
   };
   return (
-    <aside className="canvas-inspector" role="dialog" aria-label={`Inspector: ${session.title}`}>
+    <aside data-reviewing={reviewing} className="canvas-inspector" role="dialog" aria-label={`Inspector: ${session.title}`}>
       <div className="inspector-head">
         <div>
           <button type="button" className="inspector-eyebrow ws-project-link" onClick={()=>{
@@ -227,7 +240,11 @@ function InspectorComponent({ match, treeCost, session, snapshot, onClose, onIns
             {item[0].toUpperCase() + item.slice(1)}
           </button>
         ))}
+        {active === "conversation" && <button aria-pressed={compare} onClick={() => setCompare(!compare)}>
+          {compare ? "Hide changes" : "Changes"}
+        </button>}
       </div>
+      <div className="inspector-panes">
       <div className="inspector-body">
         <section className="inspector-section">
           <button className="ws-rename" onClick={()=>{
@@ -284,6 +301,8 @@ function InspectorComponent({ match, treeCost, session, snapshot, onClose, onIns
         {active !== "conversation" && <section className="inspector-section">
           <p className="inspector-muted">Saved HTML excludes conversations and tool arguments.</p>
         </section>}
+      </div>
+      {reviewing && <SessionChanges key={session.id} id={session.id}/>}
       </div>
       {snapshot.mode === "live" && session.source === "codex" && !session.openTerminal &&
         <CodexControl key={session.id} id={session.id} />}
